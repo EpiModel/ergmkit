@@ -1,7 +1,8 @@
 //! ERGM models: lists of terms, and their coefficients.
 
-use crate::term::{Context, Term};
+use crate::term::{AnyTerm, Context, Term};
 use crate::{AttrId, Attributes, Dyad, Error};
+use std::ops::Range;
 
 /// An ERGM's statistics: its terms, in order.
 ///
@@ -14,8 +15,9 @@ use crate::{AttrId, Attributes, Dyad, Error};
 /// ```
 #[derive(Debug, Default)]
 pub struct Model {
-    terms: Vec<Box<dyn Term>>,
-    offsets: Vec<usize>,
+    terms: Vec<AnyTerm>,
+    // where each term's statistics are
+    ranges: Vec<Range<usize>>,
     len: usize,
 }
 
@@ -25,17 +27,19 @@ impl Model {
         Self::default()
     }
 
-    /// The model with `term` appended.
+    /// The model with `term` appended: a built-in term, or
+    /// [`AnyTerm::custom`]`(term)`.
     #[must_use]
-    pub fn with(mut self, term: impl Term + 'static) -> Self {
-        self.push(Box::new(term));
+    pub fn with(mut self, term: impl Into<AnyTerm>) -> Self {
+        self.push(term.into());
         self
     }
 
     /// Appends a term.
-    pub fn push(&mut self, term: Box<dyn Term>) {
-        self.offsets.push(self.len);
-        self.len += term.len();
+    pub fn push(&mut self, term: AnyTerm) {
+        let end = self.len + term.len();
+        self.ranges.push(self.len..end);
+        self.len = end;
         self.terms.push(term);
     }
 
@@ -50,27 +54,27 @@ impl Model {
     }
 
     /// The terms.
-    pub fn terms(&self) -> impl Iterator<Item = &dyn Term> {
-        self.terms.iter().map(AsRef::as_ref)
+    pub fn terms(&self) -> impl Iterator<Item = &AnyTerm> {
+        self.terms.iter()
     }
 
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
     #[inline]
     pub fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
-        for (term, &offset) in self.terms.iter().zip(&self.offsets) {
-            term.add_change(ctx, dyad, is_edge, &mut out[offset..offset + term.len()]);
+        for (term, range) in self.terms.iter().zip(&self.ranges) {
+            term.add_change(ctx, dyad, is_edge, &mut out[range.clone()]);
         }
     }
 
     /// Whether every term is dyad-independent.
     pub fn is_dyad_independent(&self) -> bool {
-        self.terms.iter().all(|t| t.is_dyad_independent())
+        self.terms.iter().all(super::term::Term::is_dyad_independent)
     }
 
     /// The attributes the terms read, in order of first use.
     pub fn attributes(&self) -> Vec<AttrId> {
         let mut ids = Vec::new();
-        for id in self.terms.iter().flat_map(|t| t.attributes()) {
+        for id in self.terms.iter().flat_map(super::term::Term::attributes) {
             if !ids.contains(&id) {
                 ids.push(id);
             }

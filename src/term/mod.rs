@@ -5,6 +5,10 @@
 //! a list of terms ([`Model`](crate::Model)), so a new model needs no new code,
 //! and a new term is one `impl Term`.
 //!
+//! A model keeps its terms as [`AnyTerm`]: the built-in terms are enum
+//! variants, so their change statistics are dispatched statically and inlined
+//! in the hot loop; any other term is `AnyTerm::Dyn`, behind the trait.
+//!
 //! Terms see the network through a [`Context`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
@@ -55,4 +59,75 @@ pub trait Term: Debug + Send + Sync {
 
     /// The names of its statistics, as ergm names them.
     fn labels(&self, attrs: &Attributes) -> Vec<String>;
+}
+
+/// A term of a [`Model`](crate::Model): a built-in term, dispatched
+/// statically, or any other [`Term`] through the trait.
+///
+/// The built-in terms convert into it (`Model::new().with(Edges)`); another
+/// term goes in with [`AnyTerm::custom`].
+#[derive(Debug)]
+pub enum AnyTerm {
+    /// [`Edges`].
+    Edges(Edges),
+    /// [`NodeMatch`].
+    NodeMatch(NodeMatch),
+    /// [`NodeFactor`].
+    NodeFactor(NodeFactor),
+    /// [`DegRange`].
+    DegRange(DegRange),
+    /// Any other term.
+    Dyn(Box<dyn Term>),
+}
+
+impl AnyTerm {
+    /// A term that is not built in.
+    pub fn custom(term: impl Term + 'static) -> Self {
+        Self::Dyn(Box::new(term))
+    }
+}
+
+macro_rules! built_in {
+    ($($variant:ident),*) => {
+        $(impl From<$variant> for AnyTerm {
+            fn from(term: $variant) -> Self {
+                Self::$variant(term)
+            }
+        })*
+
+        /// `$term.$call` on whichever term `$self` holds.
+        macro_rules! dispatch {
+            ($self:expr, $term:ident => $call:expr) => {
+                match $self {
+                    $(AnyTerm::$variant($term) => $call,)*
+                    AnyTerm::Dyn($term) => $call,
+                }
+            };
+        }
+    };
+}
+
+built_in!(Edges, NodeMatch, NodeFactor, DegRange);
+
+impl Term for AnyTerm {
+    fn len(&self) -> usize {
+        dispatch!(self, t => t.len())
+    }
+
+    #[inline]
+    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+        dispatch!(self, t => t.add_change(ctx, dyad, is_edge, out));
+    }
+
+    fn is_dyad_independent(&self) -> bool {
+        dispatch!(self, t => t.is_dyad_independent())
+    }
+
+    fn attributes(&self) -> Vec<AttrId> {
+        dispatch!(self, t => t.attributes())
+    }
+
+    fn labels(&self, attrs: &Attributes) -> Vec<String> {
+        dispatch!(self, t => t.labels(attrs))
+    }
 }

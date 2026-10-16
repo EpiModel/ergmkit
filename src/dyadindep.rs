@@ -23,21 +23,40 @@ struct Types {
 
 impl Types {
     fn of(attrs: &Attributes, model: &Model) -> Self {
+        // the code of a node: its attribute tuple in mixed radix
         let ids = model.attributes();
-        let mut type_ids = HashMap::new();
-        let type_of: Vec<usize> = (0..attrs.n_nodes() as u32)
-            .map(|v| {
-                let key: Vec<u32> = ids.iter().map(|&id| attrs.code(id, v)).collect();
-                let next = type_ids.len();
-                *type_ids.entry(key).or_insert(next)
-            })
-            .collect();
+        let mut codes = vec![0u64; attrs.n_nodes()];
+        let mut n_codes = 1u64;
+        for &id in &ids {
+            let levels = u64::from(attrs.levels(id));
+            n_codes = n_codes.saturating_mul(levels);
+            for (code, &x) in codes.iter_mut().zip(attrs.codes(id)) {
+                *code = *code * levels + u64::from(x);
+            }
+        }
+        // type ids in order of first appearance: a table over the code space if
+        // small, a hash map otherwise
+        let mut n_types = 0;
+        let mut new_type = |slot: &mut usize| {
+            if *slot == usize::MAX {
+                *slot = n_types;
+                n_types += 1;
+            }
+            *slot
+        };
+        let type_of: Vec<usize> = if n_codes <= 1 << 20 {
+            let mut table = vec![usize::MAX; n_codes as usize];
+            codes.iter().map(|&c| new_type(&mut table[c as usize])).collect()
+        } else {
+            let mut map = HashMap::new();
+            codes.iter().map(|&c| new_type(map.entry(c).or_insert(usize::MAX))).collect()
+        };
         // counting sort of the nodes by type
-        let mut offsets = vec![0; type_ids.len() + 1];
+        let mut offsets = vec![0; n_types + 1];
         for &t in &type_of {
             offsets[t + 1] += 1;
         }
-        for t in 0..type_ids.len() {
+        for t in 0..n_types {
             offsets[t + 1] += offsets[t];
         }
         let mut next = offsets.clone();

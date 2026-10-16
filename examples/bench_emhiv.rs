@@ -27,6 +27,10 @@ struct Network {
     duration: bool,
 }
 
+fn coefs_formation(model: &StergmModel, form: &[f64]) -> libergm::Coefs {
+    libergm::Coefs::new(&model.formation, form).unwrap()
+}
+
 #[allow(clippy::too_many_lines)] // a script
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -133,6 +137,30 @@ fn main() {
         }
         let same = dn.network().edges().iter().map(|d| d.nodes()).eq(c_dn.edges());
         assert!(same, "{}: edges differ", net.name);
+        if !net.duration {
+            // the exact draw of the same model (C's uncached draw)
+            let (mut t_rust_x, mut t_c_x) = (0.0, 0.0);
+            let mut draw_rng = Rng::seed_from(7);
+            cref::rng::seed(7);
+            for _ in 0..n_steps {
+                let t0 = Instant::now();
+                dn.draw_dyadindep(&model.formation, &coefs_formation(&model, &form), &attrs, &mut draw_rng)
+                    .unwrap();
+                let t1 = Instant::now();
+                c_dn.draw_dyadindep(&c_form);
+                t_rust_x += (t1 - t0).as_secs_f64();
+                t_c_x += t1.elapsed().as_secs_f64();
+            }
+            let same = dn.network().edges().iter().map(|d| d.nodes()).eq(c_dn.edges());
+            println!(
+                "{:8} exact draw, {:6} edges: Rust {:6.2} ms/draw, C {:6.2} ms/draw (Rust/C {:.2}); same draws: {same}",
+                net.name,
+                dn.network().n_edges(),
+                1e3 * t_rust_x / f64::from(n_steps),
+                1e3 * t_c_x / f64::from(n_steps),
+                t_rust_x / t_c_x,
+            );
+        }
         println!(
             "{:8} {:6} edges, {:7.0} proposals/step: Rust {:6.2} ms/step, C {:6.2} ms/step (Rust/C {:.2}); same chain: {same}",
             net.name,

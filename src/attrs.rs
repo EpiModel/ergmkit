@@ -109,6 +109,11 @@ impl Attributes {
         &self.columns[id.0].name
     }
 
+    /// The number of levels of a column.
+    pub fn levels(&self, id: AttrId) -> u32 {
+        self.columns[id.0].levels
+    }
+
     /// The codes of a column.
     pub fn codes(&self, id: AttrId) -> &[u32] {
         &self.columns[id.0].codes

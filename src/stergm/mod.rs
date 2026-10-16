@@ -196,14 +196,14 @@ impl DynNet {
         rng: &mut Rng,
         observer: &mut impl Observer,
     ) -> u32 {
-        let mut changes = vec![0.0; model.change_len()];
+        let mut scorer = Scorer::new(model, coefs, attrs);
         let mut accepted = 0;
         let mut step = 0;
         stop.start();
         loop {
             let before = self.discord.n_edges();
             let toggle = proposal.propose(self, rng);
-            let cutoff = self.change_ip(model, coefs, attrs, &toggle, &mut changes) + toggle.logratio;
+            let cutoff = scorer.score(self, &toggle) + toggle.logratio;
             if cutoff >= 0.0 || rng.unif().ln() < cutoff {
                 self.toggle(&toggle);
                 accepted += 1;
@@ -219,31 +219,6 @@ impl DynNet {
         observer.finish(step, self, accepted, stop);
         self.end_step();
         step
-    }
-
-    /// The log acceptance odds of a toggle before its proposal ratio: the
-    /// linear predictor of its change statistics, on y & y0 with the
-    /// persistence model for a dyad of y0, on y | y0 with the formation model
-    /// otherwise (on y without persistence), negated when it removes an edge.
-    /// `changes` is zero on entry and on exit.
-    fn change_ip(
-        &self,
-        model: &StergmModel,
-        coefs: &StergmCoefs,
-        attrs: &Attributes,
-        toggle: &Toggle,
-        changes: &mut [f64],
-    ) -> f64 {
-        let (degrees, model, coefs) = match (&model.persistence, &coefs.persistence) {
-            (Some(pm), Some(pc)) if toggle.in_y0() => (self.pers.degrees(), pm, pc),
-            (Some(_), Some(_)) => (self.form.degrees(), &model.formation, &coefs.formation),
-            _ => (self.y.degrees().expect("degrees tracked"), &model.formation, &coefs.formation),
-        };
-        let changes = &mut changes[..model.len()];
-        model.add_change(&Context { degrees, attrs }, toggle.dyad, toggle.in_network, changes);
-        let ip = coefs.eta(changes);
-        changes.fill(0.0);
-        if toggle.in_network { -ip } else { ip }
     }
 
     fn toggle(&mut self, toggle: &Toggle) {
@@ -263,5 +238,38 @@ impl DynNet {
                 self.form.toggle(dyad, true);
             }
         }
+    }
+}
+
+/// The log acceptance odds of a toggle, before its proposal ratio: the linear
+/// predictor of its change statistics, on y & y0 with the persistence model
+/// for a dyad of y0, on y | y0 with the formation model otherwise (on y
+/// without persistence), negated when it removes an edge. Keeps the change
+/// buffer of a step.
+struct Scorer<'a> {
+    model: &'a StergmModel,
+    coefs: &'a StergmCoefs,
+    attrs: &'a Attributes,
+    // zero between calls
+    changes: Vec<f64>,
+}
+
+impl<'a> Scorer<'a> {
+    fn new(model: &'a StergmModel, coefs: &'a StergmCoefs, attrs: &'a Attributes) -> Self {
+        Self { model, coefs, attrs, changes: vec![0.0; model.change_len()] }
+    }
+
+    #[inline]
+    fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
+        let (degrees, model, coefs) = match (&self.model.persistence, &self.coefs.persistence) {
+            (Some(pm), Some(pc)) if toggle.in_y0() => (dn.pers.degrees(), pm, pc),
+            (Some(_), Some(_)) => (dn.form.degrees(), &self.model.formation, &self.coefs.formation),
+            _ => (dn.y.degrees().expect("degrees tracked"), &self.model.formation, &self.coefs.formation),
+        };
+        let changes = &mut self.changes[..model.len()];
+        model.add_change(&Context { degrees, attrs: self.attrs }, toggle.dyad, toggle.in_network, changes);
+        let ip = coefs.eta(changes);
+        changes.fill(0.0);
+        if toggle.in_network { -ip } else { ip }
     }
 }

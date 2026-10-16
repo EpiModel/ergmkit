@@ -52,9 +52,9 @@ impl Term for NodeMatch {
     }
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let (i, j) = dyad.nodes();
-        let a = ctx.attrs.code(self.attr.id, i);
-        if a == ctx.attrs.code(self.attr.id, j) {
+        let codes = ctx.attrs.codes(self.attr.id);
+        let a = codes[dyad.low() as usize];
+        if a == codes[dyad.high() as usize] {
             out[if self.diff { a as usize } else { 0 }] += 1.0;
         }
     }
@@ -97,9 +97,9 @@ impl Term for NodeFactor {
     }
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let (i, j) = dyad.nodes();
-        out[ctx.attrs.code(self.attr.id, i) as usize] += 1.0;
-        out[ctx.attrs.code(self.attr.id, j) as usize] += 1.0;
+        let codes = ctx.attrs.codes(self.attr.id);
+        out[codes[dyad.low() as usize] as usize] += 1.0;
+        out[codes[dyad.high() as usize] as usize] += 1.0;
     }
 
     fn is_dyad_independent(&self) -> bool {
