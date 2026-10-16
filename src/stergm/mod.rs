@@ -24,6 +24,7 @@ pub use observe::{Observer, Trace, TraceRow};
 pub use proposal::{DiscordTnt, Proposal, Toggle};
 pub use stop::{FixedSteps, StopRule, TergmControl, TergmStop};
 
+use crate::dyadindep::{DrawCache, draw_dyadindep_cached};
 use crate::network::{DegreeNetwork, Network};
 use crate::term::Context;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
@@ -73,6 +74,8 @@ pub struct DynNet {
     discord: Network,
     form: DegreeNetwork,
     pers: DegreeNetwork,
+    // exact draws' hazards, kept across draws and population changes
+    draw_cache: DrawCache,
 }
 
 impl DynNet {
@@ -83,7 +86,7 @@ impl DynNet {
         y.track_degrees();
         let form = DegreeNetwork::of(&y);
         let pers = DegreeNetwork::of(&y);
-        Self { y, discord: Network::new(n_nodes), form, pers }
+        Self { y, discord: Network::new(n_nodes), form, pers, draw_cache: DrawCache::default() }
     }
 
     /// The current network.
@@ -129,7 +132,8 @@ impl DynNet {
                 (i != GONE && j != GONE).then(|| Dyad::new(i, j))
             })
             .collect();
-        *self = Self::new(n - ids.len() as u32, kept);
+        let draw_cache = std::mem::take(&mut self.draw_cache);
+        *self = Self { draw_cache, ..Self::new(n - ids.len() as u32, kept) };
         Ok(())
     }
 
@@ -151,8 +155,9 @@ impl DynNet {
     }
 
     /// Replaces the edges with an exact draw from a dyad-independent ERGM,
-    /// in place of a time step (duration-1 networks). Returns the number of
-    /// node types (see [`crate::draw_dyadindep`]).
+    /// in place of a time step (duration-1 networks), with the network's
+    /// [`DrawCache`]. Returns the number of node types (see
+    /// [`crate::draw_dyadindep`]).
     ///
     /// # Errors
     ///
@@ -164,7 +169,7 @@ impl DynNet {
         attrs: &Attributes,
         rng: &mut Rng,
     ) -> Result<u32, Error> {
-        let n_types = crate::draw_dyadindep(&mut self.y, model, coefs, attrs, rng)?;
+        let n_types = draw_dyadindep_cached(&mut self.y, model, coefs, attrs, rng, &mut self.draw_cache)?;
         self.form.copy_from(&self.y);
         self.pers.copy_from(&self.y);
         Ok(n_types)

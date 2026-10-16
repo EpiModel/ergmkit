@@ -53,7 +53,7 @@ pub mod term;
 
 pub use attrs::{AttrId, Attributes, Categorical};
 pub use dyad::Dyad;
-pub use dyadindep::draw_dyadindep;
+pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
 pub use error::Error;
 pub use model::{Coefs, Model};
 pub use network::{DegreeNetwork, Network};
