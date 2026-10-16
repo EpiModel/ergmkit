@@ -1,0 +1,150 @@
+//! The time step's exact distribution, on a network small enough to list
+//! every state (4 nodes, 6 dyads, 64 networks). Port of the C engine's
+//! `test_stergm.c`.
+//!
+//! With a fixed number of proposals long enough to mix, a step from y0 is a
+//! draw from P(y | y0), proportional to exp(eta . g(y | y0)) for Form +
+//! Persist (formation on y | y0, persistence on y & y0), or exp(eta . g(y))
+//! for the formation model alone. A chi-square test compares the step's
+//! outcomes with it.
+
+use libergm::term::{DegRange, Edges, NodeMatch};
+use libergm::{Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, Rng, StergmModel};
+
+const N: u32 = 4;
+const DYADS: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+const Y0: u32 = 0b00_1011; // dyads 0-1, 0-2, 1-2
+
+fn edges_of(state: u32) -> impl Iterator<Item = Dyad> {
+    (0..6).filter(move |k| state >> k & 1 == 1).map(|k| Dyad::from(DYADS[k]))
+}
+
+fn state_of(nw: &Network) -> u32 {
+    (0..6).filter(|&k| nw.contains(Dyad::from(DYADS[k]))).map(|k| 1 << k).sum()
+}
+
+/// edges and concurrent (nodes of degree 2+)
+fn stats_of(state: u32) -> (f64, f64) {
+    let mut degree = [0u32; N as usize];
+    let mut edges = 0.0;
+    for d in edges_of(state) {
+        edges += 1.0;
+        degree[d.low() as usize] += 1;
+        degree[d.high() as usize] += 1;
+    }
+    (edges, degree.iter().filter(|&&k| k >= 2).count() as f64)
+}
+
+/// 99.9% quantile of the chi-square distribution
+fn chi2_crit(df: usize) -> f64 {
+    match df {
+        63 => 103.4,
+        15 => 37.7,
+        _ => unreachable!(),
+    }
+}
+
+fn chi2(counts: &[u32], p: &[f64]) -> (f64, usize) {
+    let n: u32 = counts.iter().sum();
+    let total: f64 = p.iter().sum();
+    let mut stat = 0.0;
+    let mut cells = 0;
+    for (&c, &w) in counts.iter().zip(p) {
+        if w > 0.0 {
+            let expected = f64::from(n) * w / total;
+            stat += (f64::from(c) - expected).powi(2) / expected;
+            cells += 1;
+        } else {
+            assert_eq!(c, 0, "a state of probability 0 was reached");
+        }
+    }
+    (stat, cells - 1)
+}
+
+fn check_distribution(separable: bool, discordance_fraction: f64) {
+    let (form, pers) = ([-0.4, -0.8], [1.1]);
+    let attrs = Attributes::new(N as usize);
+    let model = StergmModel {
+        formation: Model::new().with(Edges).with(DegRange::concurrent()),
+        persistence: separable.then(|| Model::new().with(Edges)),
+    };
+    let coefs = model.coefs(&form, separable.then_some(&pers[..])).unwrap();
+    let p: Vec<f64> = (0..64)
+        .map(|s| {
+            let eta = if separable {
+                let (eu, cu) = stats_of(s | Y0);
+                let (ex, _) = stats_of(s & Y0);
+                form[0] * eu + form[1] * cu + pers[0] * ex
+            } else {
+                let (e, c) = stats_of(s);
+                form[0] * e + form[1] * c
+            };
+            eta.exp()
+        })
+        .collect();
+
+    let proposal = DiscordTnt::new(discordance_fraction).unwrap();
+    let mut rng = Rng::seed_from(42);
+    let mut counts = [0u32; 64];
+    for _ in 0..20_000 {
+        let mut dn = DynNet::new(N, edges_of(Y0));
+        let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+        assert_eq!(n_mh, 200);
+        counts[state_of(dn.network()) as usize] += 1;
+    }
+    let (stat, df) = chi2(&counts, &p);
+    assert!(
+        stat < chi2_crit(df),
+        "separable {separable}, discordance_fraction {discordance_fraction}: chi2 = {stat:.1} ({df} df)"
+    );
+}
+
+#[test]
+fn form_and_persist() {
+    for df in [0.5, 0.2, 0.0] {
+        check_distribution(true, df);
+    }
+}
+
+#[test]
+fn formation_only() {
+    for df in [0.0, 0.5] {
+        check_distribution(false, df);
+    }
+}
+
+/// Formation edges + concurrent + nodematch(a) with a -Inf coefficient: the
+/// two dyads within a class (0-1 and 2-3, not in y0) never form.
+#[test]
+fn structural_zero() {
+    let mut attrs = Attributes::new(N as usize);
+    let a = attrs.insert("a", 2, vec![0, 0, 1, 1]).unwrap();
+    let model = StergmModel {
+        formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeMatch::new(a)),
+        persistence: Some(Model::new().with(Edges)),
+    };
+    let (form, pers) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
+    let coefs = model.coefs(&form, Some(&pers)).unwrap();
+    let y0 = 0b00_0010; // dyad 0-2
+    let same_class = |s: u32| s & 0b10_0001 != 0; // dyads 0-1 or 2-3
+    let p: Vec<f64> = (0..64)
+        .map(|s| {
+            if same_class(s) {
+                return 0.0;
+            }
+            let (eu, cu) = stats_of(s | y0);
+            let (ex, _) = stats_of(s & y0);
+            (form[0] * eu + form[1] * cu + pers[0] * ex).exp()
+        })
+        .collect();
+    let proposal = DiscordTnt::new(0.5).unwrap();
+    let mut rng = Rng::seed_from(7);
+    let mut counts = [0u32; 64];
+    for _ in 0..20_000 {
+        let mut dn = DynNet::new(N, edges_of(y0));
+        dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+        counts[state_of(dn.network()) as usize] += 1;
+    }
+    let (stat, df) = chi2(&counts, &p);
+    assert!(stat < chi2_crit(df), "chi2 = {stat:.1} ({df} df)");
+}

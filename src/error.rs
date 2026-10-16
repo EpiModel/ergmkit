@@ -1,0 +1,85 @@
+//! Errors of the checked constructors.
+//!
+//! Inputs are validated once, when attributes, coefficients and controls are
+//! built. The simulation itself (`DynNet::step`, `draw_dyadindep`) then runs
+//! without checks.
+
+use std::fmt;
+
+/// An invalid input to one of the checked constructors.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Error {
+    /// No attribute of that name.
+    UnknownAttribute(String),
+    /// An attribute's codes do not cover the population.
+    AttributeLength {
+        /// Attribute name.
+        name: String,
+        /// Number of nodes.
+        expected: usize,
+        /// Number of codes given.
+        found: usize,
+    },
+    /// An attribute code at or above its number of levels.
+    CodeOutOfRange {
+        /// Attribute name.
+        name: String,
+        /// Node with the bad code.
+        node: usize,
+        /// The code.
+        code: u32,
+        /// Number of levels of the attribute.
+        levels: u32,
+    },
+    /// Coefficients and statistics differ in number.
+    CoefLength {
+        /// Statistics of the model.
+        expected: usize,
+        /// Coefficients given.
+        found: usize,
+    },
+    /// A coefficient that is NaN or +Inf (-Inf is a structural zero).
+    InvalidCoef {
+        /// Position of the coefficient.
+        index: usize,
+        /// Its value.
+        value: f64,
+    },
+    /// Persistence coefficients for a model without persistence, or the reverse.
+    PersistenceMismatch,
+    /// An exact draw needs a dyad-independent model.
+    NotDyadIndependent,
+    /// A control setting out of its range.
+    InvalidControl(&'static str),
+    /// A node id outside the network, or repeated.
+    InvalidNode(u32),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnknownAttribute(name) => write!(f, "unknown attribute `{name}`"),
+            Self::AttributeLength { name, expected, found } => {
+                write!(f, "attribute `{name}` has {found} codes for {expected} nodes")
+            }
+            Self::CodeOutOfRange { name, node, code, levels } => {
+                write!(f, "attribute `{name}`: node {node} has code {code}, above its {levels} levels")
+            }
+            Self::CoefLength { expected, found } => {
+                write!(f, "{found} coefficients for {expected} statistics")
+            }
+            Self::InvalidCoef { index, value } => write!(
+                f,
+                "coefficient {index} is {value}: coefficients are finite or -Inf (structural zeros)"
+            ),
+            Self::PersistenceMismatch => {
+                write!(f, "persistence coefficients must be given exactly when the model has persistence")
+            }
+            Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
+            Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
+            Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

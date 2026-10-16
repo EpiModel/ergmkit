@@ -1,0 +1,269 @@
+//! Undirected networks without loops.
+//!
+//! [`Network`] keeps its edges in an array (so that a uniform edge is one
+//! random index) with an index from dyad to position, and optionally the node
+//! degrees. Removal swaps the last edge into the freed position, as the C
+//! engine does: the order of the array, and so every random edge pick, is the
+//! same in both. [`DegreeNetwork`] keeps only the degrees and the edge count,
+//! all the change statistics of degree terms need.
+
+mod index;
+
+use crate::{Dyad, Rng};
+use index::EdgeIndex;
+
+/// An undirected network without loops, on nodes `0..n_nodes`.
+#[derive(Clone, Debug)]
+pub struct Network {
+    n_nodes: u32,
+    edges: Vec<Dyad>,
+    index: EdgeIndex,
+    degrees: Option<Vec<u32>>,
+}
+
+impl Network {
+    /// A network without edges.
+    pub fn new(n_nodes: u32) -> Self {
+        Self::with_capacity(n_nodes, 0)
+    }
+
+    /// A network without edges, with room for `capacity` edges.
+    pub fn with_capacity(n_nodes: u32, capacity: usize) -> Self {
+        Self {
+            n_nodes,
+            edges: Vec::with_capacity(capacity),
+            index: EdgeIndex::with_capacity(capacity),
+            degrees: None,
+        }
+    }
+
+    /// A network with `edges` (distinct dyads), added in order.
+    pub fn from_edges(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
+        let edges = edges.into_iter();
+        let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
+        for dyad in edges {
+            nw.insert(dyad);
+        }
+        nw
+    }
+
+    /// Computes the degrees and keeps them up to date from now on.
+    pub fn track_degrees(&mut self) {
+        let mut degrees = vec![0; self.n_nodes as usize];
+        for dyad in &self.edges {
+            degrees[dyad.low() as usize] += 1;
+            degrees[dyad.high() as usize] += 1;
+        }
+        self.degrees = Some(degrees);
+    }
+
+    /// Number of nodes.
+    pub fn n_nodes(&self) -> u32 {
+        self.n_nodes
+    }
+
+    /// Number of edges.
+    pub fn n_edges(&self) -> usize {
+        self.edges.len()
+    }
+
+    /// The edges, in storage order.
+    pub fn edges(&self) -> &[Dyad] {
+        &self.edges
+    }
+
+    /// The degrees, if tracked.
+    pub fn degrees(&self) -> Option<&[u32]> {
+        self.degrees.as_deref()
+    }
+
+    /// Whether `dyad` is an edge.
+    pub fn contains(&self, dyad: Dyad) -> bool {
+        self.index.get(dyad.key()).is_some()
+    }
+
+    /// Adds `dyad`, which must not be an edge.
+    pub fn insert(&mut self, dyad: Dyad) {
+        debug_assert!(!self.contains(dyad), "{dyad:?} is already an edge");
+        debug_assert!(dyad.high() < self.n_nodes, "{dyad:?} is outside the network");
+        self.edges.push(dyad);
+        self.index.insert(dyad.key(), (self.edges.len() - 1) as u32, self.edges.len());
+        if let Some(degrees) = &mut self.degrees {
+            degrees[dyad.low() as usize] += 1;
+            degrees[dyad.high() as usize] += 1;
+        }
+    }
+
+    /// Removes `dyad`; false (and no change) if it is not an edge.
+    pub fn remove(&mut self, dyad: Dyad) -> bool {
+        let Some(position) = self.index.remove(dyad.key()) else {
+            return false;
+        };
+        self.edges.swap_remove(position as usize);
+        if let Some(&moved) = self.edges.get(position as usize) {
+            self.index.set_position(moved.key(), position);
+        }
+        if let Some(degrees) = &mut self.degrees {
+            degrees[dyad.low() as usize] -= 1;
+            degrees[dyad.high() as usize] -= 1;
+        }
+        true
+    }
+
+    /// Removes `dyad` if `is_edge`, adds it otherwise.
+    pub fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
+        if is_edge {
+            self.remove(dyad);
+        } else {
+            self.insert(dyad);
+        }
+    }
+
+    /// Removes and returns the first edge of the array, if any.
+    pub fn pop_first(&mut self) -> Option<Dyad> {
+        let dyad = *self.edges.first()?;
+        self.remove(dyad);
+        Some(dyad)
+    }
+
+    /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more.
+    pub fn random_dyad(&self, rng: &mut Rng) -> Dyad {
+        loop {
+            let i = rng.below(self.n_nodes);
+            let j = rng.below(self.n_nodes);
+            if i != j {
+                return Dyad::new(i, j);
+            }
+        }
+    }
+
+    /// A uniform edge. Needs at least one edge.
+    pub fn random_edge(&self, rng: &mut Rng) -> Dyad {
+        self.edges[rng.below(self.edges.len() as u32) as usize]
+    }
+
+    /// Removes every edge, keeping the node set.
+    pub fn clear(&mut self) {
+        self.edges.clear();
+        self.index.clear();
+        if let Some(degrees) = &mut self.degrees {
+            degrees.fill(0);
+        }
+    }
+
+    /// Adds `n_add` nodes without edges, ids `n_nodes..n_nodes + n_add`.
+    pub fn add_nodes(&mut self, n_add: u32) {
+        self.n_nodes += n_add;
+        if let Some(degrees) = &mut self.degrees {
+            degrees.resize(self.n_nodes as usize, 0);
+        }
+    }
+}
+
+/// The degrees and edge count of a network, without its edges.
+#[derive(Clone, Debug)]
+pub struct DegreeNetwork {
+    degrees: Vec<u32>,
+    n_edges: usize,
+}
+
+impl DegreeNetwork {
+    /// The degrees and edge count of `nw`.
+    ///
+    /// # Panics
+    ///
+    /// If `nw` does not track its degrees.
+    pub fn of(nw: &Network) -> Self {
+        Self { degrees: nw.degrees().expect("degrees tracked").to_vec(), n_edges: nw.n_edges() }
+    }
+
+    /// Takes the degrees and edge count of `nw`.
+    ///
+    /// # Panics
+    ///
+    /// If `nw` does not track its degrees, or has another number of nodes.
+    pub fn copy_from(&mut self, nw: &Network) {
+        self.degrees.copy_from_slice(nw.degrees().expect("degrees tracked"));
+        self.n_edges = nw.n_edges();
+    }
+
+    /// The degrees.
+    pub fn degrees(&self) -> &[u32] {
+        &self.degrees
+    }
+
+    /// Number of edges.
+    pub fn n_edges(&self) -> usize {
+        self.n_edges
+    }
+
+    /// Removes `dyad` if `is_edge`, adds it otherwise.
+    pub fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
+        let (i, j) = (dyad.low() as usize, dyad.high() as usize);
+        if is_edge {
+            self.degrees[i] -= 1;
+            self.degrees[j] -= 1;
+            self.n_edges -= 1;
+        } else {
+            self.degrees[i] += 1;
+            self.degrees[j] += 1;
+            self.n_edges += 1;
+        }
+    }
+
+    /// No edges.
+    pub fn clear(&mut self) {
+        self.degrees.fill(0);
+        self.n_edges = 0;
+    }
+
+    /// Adds `n_add` nodes of degree 0.
+    pub fn add_nodes(&mut self, n_add: u32) {
+        self.degrees.resize(self.degrees.len() + n_add as usize, 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn matches_a_set_under_random_toggles() {
+        let n = 30;
+        let mut nw = Network::new(n);
+        nw.track_degrees();
+        let mut set = HashSet::new();
+        let mut rng = Rng::seed_from(3);
+        for _ in 0..20_000 {
+            let dyad = nw.random_dyad(&mut rng);
+            let is_edge = set.contains(&dyad);
+            assert_eq!(nw.contains(dyad), is_edge);
+            nw.toggle(dyad, is_edge);
+            if is_edge {
+                set.remove(&dyad);
+            } else {
+                set.insert(dyad);
+            }
+        }
+        assert_eq!(nw.n_edges(), set.len());
+        let stored: HashSet<Dyad> = nw.edges().iter().copied().collect();
+        assert_eq!(stored, set);
+        let mut degrees = vec![0; n as usize];
+        for d in &set {
+            degrees[d.low() as usize] += 1;
+            degrees[d.high() as usize] += 1;
+        }
+        assert_eq!(nw.degrees().unwrap(), degrees.as_slice());
+    }
+
+    #[test]
+    fn removal_swaps_the_last_edge_in() {
+        let mut nw = Network::from_edges(5, [(0, 1), (1, 2), (2, 3), (3, 4)].map(Dyad::from));
+        assert!(nw.remove(Dyad::new(0, 1)));
+        assert_eq!(nw.edges(), &[(3, 4), (1, 2), (2, 3)].map(Dyad::from));
+        assert!(!nw.remove(Dyad::new(0, 1)));
+        assert_eq!(nw.pop_first(), Some(Dyad::new(3, 4)));
+        assert_eq!(nw.edges(), &[(2, 3), (1, 2)].map(Dyad::from));
+    }
+}

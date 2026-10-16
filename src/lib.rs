@@ -1,0 +1,64 @@
+//! Simulation of separable temporal ERGMs (STERGMs), one time step at a time.
+//!
+//! A Rust draft of libergm, the C engine of epimodel-libergm. It runs tergm's
+//! time step (discordTNT proposals, `Form(formation) + Persist(persistence)`,
+//! tergm's adaptive number of Metropolis-Hastings proposals) and exact draws
+//! from dyad-independent ERGMs, and gives the C engine's results draw for
+//! draw for the same seed (tests in `tests/c_parity.rs`).
+//!
+//! The pieces:
+//! - [`Network`]: an undirected network without loops, with uniform edge picks;
+//! - [`Attributes`]: the node attributes the terms read;
+//! - [`term::Term`]: a block of change statistics; a [`Model`] is a list of
+//!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
+//! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
+//!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
+//! - [`draw_dyadindep`]: exact draws;
+//! - [`emhiv`]: the models of EpiModelHIV-p's three networks;
+//! - [`Rng`]: the random number generator, passed explicitly.
+//!
+//! ```
+//! use libergm::{emhiv, Attributes, DiscordTnt, DynNet, Rng, TergmControl, TergmStop};
+//!
+//! let n = 200;
+//! let mut attrs = Attributes::new(n);
+//! for (name, levels) in [("age.grp", 5), ("race", 3), ("deg.casl", 4), ("role.class", 3)] {
+//!     let codes = (0..n as u32).map(|v| v % levels).collect();
+//!     attrs.insert(name, levels, codes).unwrap();
+//! }
+//! let model = emhiv::main(&attrs).unwrap();
+//! let mut form = vec![0.0; model.formation.len()];
+//! form[0] = -5.0;
+//! let coefs = model.coefs(&form, Some(&[3.0, 0.0, 0.0, 0.0, 0.0, 0.0])).unwrap();
+//!
+//! let mut rng = Rng::seed_from(1);
+//! let mut dn = DynNet::new(n as u32, []);
+//! let proposal = DiscordTnt::new(0.5).unwrap();
+//! let mut stop = TergmStop::new(TergmControl::default()).unwrap();
+//! let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+//! assert!(n_mh >= 10_000);
+//! ```
+
+mod attrs;
+mod dyad;
+mod dyadindep;
+pub mod emhiv;
+mod error;
+mod math;
+mod model;
+mod network;
+mod rng;
+mod stergm;
+pub mod term;
+
+pub use attrs::{AttrId, Attributes, Categorical};
+pub use dyad::Dyad;
+pub use dyadindep::draw_dyadindep;
+pub use error::Error;
+pub use model::{Coefs, Model};
+pub use network::{DegreeNetwork, Network};
+pub use rng::Rng;
+pub use stergm::{
+    DiscordTnt, DynNet, FixedSteps, Observer, Proposal, StergmCoefs, StergmModel, StopRule, TergmControl,
+    TergmStop, Toggle, Trace, TraceRow,
+};

@@ -1,0 +1,15 @@
+[package]
+name = "libergm"
+version = "0.1.0"
+description = "Simulation of separable temporal ERGMs (STERGMs), a Rust draft of libergm"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+libergm-cref = { path = "../libergm-cref" }
+
+[lints]
+workspace = true
