@@ -270,3 +270,55 @@ fn cached_exact_draws_match() {
         assert_eq!(rust_edges(&dn), c_dn.edges(), "draw {t}");
     }
 }
+
+/// A network kept between steps, as EpiModel's modules change it: nodes
+/// deleted and added, the edges of some nodes removed (sexual cessation),
+/// then `sync_edges` to the edited edgelist, then a step. Both engines keep
+/// the same edges in the same order throughout.
+#[test]
+fn kept_networks_match() {
+    let _c_rng = cref::lock();
+    let control = TergmControl { min_steps: 1_000, max_steps: 30_000, pval: 0.2, add: 1.0 };
+    let spec = specs().swap_remove(0); // main
+    let mut pop = Population::new(2_000, 21);
+    let mut c_dn = CDynNet::new(pop.n(), &[]);
+    let mut dn = DynNet::new(pop.n(), []);
+    cref::rng::seed(5);
+    let mut rng = Rng::seed_from(5);
+    let mut edit = Rng::seed_from(6);
+    let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
+    let mut stop = TergmStop::new(control).unwrap();
+    for t in 0..16 {
+        if t > 0 {
+            let ids = pop.churn(3, 4);
+            c_dn.delete_nodes(&ids);
+            c_dn.add_nodes(4);
+            dn.delete_nodes(&ids).unwrap();
+            dn.add_nodes(4);
+            // another module's edits: the edges of 20 nodes go, and the
+            // edgelist comes back sorted
+            let gone: Vec<u32> = (0..20).map(|_| edit.below(pop.n())).collect();
+            let mut el: Vec<(u32, u32)> =
+                rust_edges(&dn).into_iter().filter(|(i, j)| !gone.contains(i) && !gone.contains(j)).collect();
+            el.sort_unstable();
+            let target: Vec<Dyad> = el.iter().map(|&e| Dyad::from(e)).collect();
+            let (removed, added) = dn.sync_edges(&target);
+            let (c_removed, c_added) = c_dn.sync_edges(&el);
+            assert_eq!((removed as u32, added as u32), (c_removed, c_added), "sync at step {t}");
+            assert_eq!(added, 0);
+            assert_eq!(rust_edges(&dn), c_dn.edges(), "edges after the sync at step {t}");
+        }
+        let attrs = pop.attributes();
+        let model = (spec.model)(&attrs).unwrap();
+        let coefs = model.coefs(&spec.form, spec.pers.as_deref()).unwrap();
+        let n_rust = dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+        let c_attrs: Vec<&[u32]> = spec.c_form_attrs.iter().map(|&a| pop.codes(a)).collect();
+        let c_form = CModel { name: spec.c_form, coefs: &spec.form, attrs: &c_attrs };
+        let age = [pop.codes("age.grp")];
+        let pers = spec.pers.as_deref().unwrap();
+        let c_pers = CModel { name: "diss_agemix", coefs: pers, attrs: &age };
+        let n_c = c_dn.step(&c_form, Some(&c_pers), [1_000.0, 30_000.0, 0.2, 1.0, 0.5]);
+        assert_eq!(n_rust, n_c, "MH proposals at step {t}");
+        assert_eq!(rust_edges(&dn), c_dn.edges(), "edges after step {t}");
+    }
+}

@@ -146,6 +146,38 @@ impl DynNet {
         self.pers.add_nodes(n_add);
     }
 
+    /// Makes the edges `edges` (distinct dyads) between time steps, changing as
+    /// few as possible: for a network kept between steps when something else
+    /// edited its edgelist (EpiModel modules). The edges not in `edges` are
+    /// removed first, scanning the edge array from the start (a removal moves
+    /// the last edge into the gap, which is then examined), then the missing
+    /// ones are added in the order of `edges`: the C engine's
+    /// `dn_sync_edges()`. Returns the numbers removed and added.
+    pub fn sync_edges(&mut self, edges: &[Dyad]) -> (usize, usize) {
+        let target = Network::from_edges(self.n_nodes(), edges.iter().copied());
+        let mut removed = 0;
+        let mut i = 0;
+        while i < self.y.n_edges() {
+            let dyad = self.y.edges()[i];
+            if target.contains(dyad) {
+                i += 1;
+            } else {
+                self.y.remove(dyad);
+                removed += 1;
+            }
+        }
+        let mut added = 0;
+        for &dyad in target.edges() {
+            if !self.y.contains(dyad) {
+                self.y.insert(dyad);
+                added += 1;
+            }
+        }
+        self.form.copy_from(&self.y);
+        self.pers.copy_from(&self.y);
+        (removed, added)
+    }
+
     /// Removes every edge between time steps (the next step starts from the
     /// empty network).
     pub fn clear_edges(&mut self) {
