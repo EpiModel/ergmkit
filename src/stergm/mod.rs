@@ -201,7 +201,28 @@ impl DynNet {
         attrs: &Attributes,
         rng: &mut Rng,
     ) -> Result<u32, Error> {
-        let n_types = draw_dyadindep_cached(&mut self.y, model, coefs, attrs, rng, &mut self.draw_cache)?;
+        let mut cache = std::mem::take(&mut self.draw_cache);
+        let n_types = self.draw_dyadindep_with(model, coefs, attrs, rng, &mut cache);
+        self.draw_cache = cache;
+        n_types
+    }
+
+    /// The same draw with a [`DrawCache`] kept by the caller, so the cache can
+    /// outlive the network: for a network rebuilt at every step, keep one
+    /// cache per model. The draws are the same as with the network's own.
+    ///
+    /// # Errors
+    ///
+    /// If `model` is not dyad-independent.
+    pub fn draw_dyadindep_with(
+        &mut self,
+        model: &Model,
+        coefs: &Coefs,
+        attrs: &Attributes,
+        rng: &mut Rng,
+        cache: &mut DrawCache,
+    ) -> Result<u32, Error> {
+        let n_types = draw_dyadindep_cached(&mut self.y, model, coefs, attrs, rng, cache)?;
         self.form.copy_from(&self.y);
         self.pers.copy_from(&self.y);
         Ok(n_types)

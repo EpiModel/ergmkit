@@ -3,7 +3,7 @@
 //! and the same edges in the same storage order.
 
 use libergm::{
-    Attributes, Coefs, DiscordTnt, Dyad, DynNet, Rng, StergmModel, TergmControl, TergmStop, emhiv,
+    Attributes, Coefs, DiscordTnt, DrawCache, Dyad, DynNet, Rng, StergmModel, TergmControl, TergmStop, emhiv,
 };
 use libergm_cref::{self as cref, CDynNet, CModel};
 
@@ -266,6 +266,52 @@ fn cached_exact_draws_match() {
         let c_model = CModel { name: "emhiv_ooff", coefs: &values, attrs: &c_attrs };
         let c_types = c_dn.draw_dyadindep_cached(&c_model);
         let types = dn.draw_dyadindep(&model, &coefs, &attrs, &mut rng).unwrap();
+        assert_eq!(types, c_types, "draw {t}");
+        assert_eq!(rust_edges(&dn), c_dn.edges(), "draw {t}");
+    }
+}
+
+/// A cache kept by the caller across networks rebuilt at every draw (the
+/// EpiModel module): the same draws as C's network kept with its own cache,
+/// while coefficients, attributes and the population change.
+#[test]
+fn kept_cache_draws_match() {
+    let _c_rng = cref::lock();
+    let mut pop = Population::new(3_000, 9);
+    let mut values = vec![0.0; 23];
+    values[0] = -6.0;
+    values[3] = 0.8;
+    values[20] = f64::NEG_INFINITY;
+    let names = ["age.grp", "race", "risk.grp", "deg.tot", "role.class"];
+    let mut c_dn = CDynNet::new(pop.n(), &[]);
+    let mut cache = DrawCache::default();
+    cref::rng::seed(5);
+    let mut rng = Rng::seed_from(5);
+    let mut redraw = Rng::seed_from(6);
+    for t in 0..12 {
+        match t % 3 {
+            1 => values[0] += 0.05,
+            2 => {
+                let deg_tot = LEVELS.iter().position(|&(n, _)| n == "deg.tot").unwrap();
+                for code in &mut pop.codes[deg_tot] {
+                    *code = redraw.below(4);
+                }
+            }
+            _ if t > 0 => {
+                let ids = pop.churn(4, 6);
+                c_dn.delete_nodes(&ids);
+                c_dn.add_nodes(6);
+            }
+            _ => {}
+        }
+        let attrs = pop.attributes();
+        let model = emhiv::one_off_formation(&attrs).unwrap();
+        let coefs = Coefs::new(&model, &values).unwrap();
+        let c_attrs: Vec<&[u32]> = names.iter().map(|&a| pop.codes(a)).collect();
+        let c_model = CModel { name: "emhiv_ooff", coefs: &values, attrs: &c_attrs };
+        let c_types = c_dn.draw_dyadindep_cached(&c_model);
+        let mut dn = DynNet::new(pop.n(), []);
+        let types = dn.draw_dyadindep_with(&model, &coefs, &attrs, &mut rng, &mut cache).unwrap();
         assert_eq!(types, c_types, "draw {t}");
         assert_eq!(rust_edges(&dn), c_dn.edges(), "draw {t}");
     }
