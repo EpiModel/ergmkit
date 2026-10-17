@@ -18,8 +18,8 @@
 mod degree;
 mod dyadic;
 
-pub use degree::DegRange;
-pub use dyadic::{Edges, NodeFactor, NodeMatch};
+pub use degree::{DegRange, Isolates};
+pub use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
 
 use crate::{AttrId, Attributes, Dyad};
 use std::fmt::Debug;
@@ -76,6 +76,10 @@ pub enum AnyTerm {
     NodeFactor(NodeFactor),
     /// [`DegRange`].
     DegRange(DegRange),
+    /// [`Isolates`].
+    Isolates(Isolates),
+    /// [`NodeMix`].
+    NodeMix(NodeMix),
     /// Any other term.
     Dyn(Box<dyn Term>),
 }
@@ -107,7 +111,7 @@ macro_rules! built_in {
     };
 }
 
-built_in!(Edges, NodeMatch, NodeFactor, DegRange);
+built_in!(Edges, NodeMatch, NodeFactor, DegRange, Isolates, NodeMix);
 
 impl Term for AnyTerm {
     fn len(&self) -> usize {

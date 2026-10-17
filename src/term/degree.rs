@@ -3,6 +3,36 @@
 use super::{Context, Term};
 use crate::{Attributes, Dyad};
 
+/// ergm's `isolates`: the number of nodes of degree 0.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Isolates;
+
+impl Term for Isolates {
+    fn len(&self) -> usize {
+        1
+    }
+
+    /// Adding the dyad takes each end of degree 0 without it out of the
+    /// isolates: degree 1 now if the dyad is an edge, 0 if not.
+    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+        let at = u32::from(is_edge);
+        let (i, j) = dyad.nodes();
+        for node in [i, j] {
+            if ctx.degrees[node as usize] == at {
+                out[0] -= 1.0;
+            }
+        }
+    }
+
+    fn is_dyad_independent(&self) -> bool {
+        false
+    }
+
+    fn labels(&self, _: &Attributes) -> Vec<String> {
+        vec!["isolates".to_owned()]
+    }
+}
+
 /// ergm's `degrange(from)`: the number of nodes of degree `from` or more.
 /// `concurrent` is `degrange(from = 2)`.
 #[derive(Clone, Copy, Debug)]

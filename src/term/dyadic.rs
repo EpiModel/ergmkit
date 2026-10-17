@@ -77,6 +77,48 @@ impl Term for NodeMatch {
     }
 }
 
+/// ergm's `nodemix(attr, levels2 = TRUE)` on an undirected network: per
+/// unordered pair of levels `a <= b`, the number of edges between them, in
+/// ergm's order (by `b`, then `a`).
+#[derive(Clone, Copy, Debug)]
+pub struct NodeMix {
+    attr: Categorical,
+}
+
+impl NodeMix {
+    /// `nodemix(attr, levels2 = TRUE)`: one statistic per pair of levels.
+    pub fn new(attr: Categorical) -> Self {
+        Self { attr }
+    }
+}
+
+impl Term for NodeMix {
+    fn len(&self) -> usize {
+        let k = self.attr.levels as usize;
+        k * (k + 1) / 2
+    }
+
+    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let codes = ctx.attrs.codes(self.attr.id);
+        let (a, b) = (codes[dyad.low() as usize] as usize, codes[dyad.high() as usize] as usize);
+        let (a, b) = if a <= b { (a, b) } else { (b, a) };
+        out[b * (b + 1) / 2 + a] += 1.0;
+    }
+
+    fn is_dyad_independent(&self) -> bool {
+        true
+    }
+
+    fn attributes(&self) -> Vec<AttrId> {
+        vec![self.attr.id]
+    }
+
+    fn labels(&self, attrs: &Attributes) -> Vec<String> {
+        let name = attrs.name(self.attr.id);
+        (0..self.attr.levels).flat_map(|b| (0..=b).map(move |a| format!("mix.{name}.{a}.{b}"))).collect()
+    }
+}
+
 /// ergm's `nodefactor(attr, levels = TRUE)`: per level, the number of edge
 /// ends at nodes of that level.
 #[derive(Clone, Copy, Debug)]
