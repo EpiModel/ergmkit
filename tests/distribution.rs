@@ -8,8 +8,10 @@
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 
-use libergm::term::{DegRange, Edges, NodeMatch};
-use libergm::{Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, Rng, StergmModel};
+use libergm::term::{DegRange, Edges, NodeFactor, NodeMatch};
+use libergm::{
+    Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, Rng, StergmModel, WeightedTnt,
+};
 
 const N: u32 = 4;
 const DYADS: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
@@ -147,4 +149,42 @@ fn structural_zero() {
     }
     let (stat, df) = chi2(&counts, &p);
     assert!(stat < chi2_crit(df), "chi2 = {stat:.1} ({df} df)");
+}
+
+/// The weighted TNT proposal (non-edges drawn by the propensity of the model's
+/// dyad-independent terms) keeps the formation model's distribution, with a
+/// dyad-dependent term (concurrent) and heterogeneous propensities
+/// (nodefactor), from y0 and from the empty network.
+#[test]
+fn weighted_tnt_formation() {
+    let mut attrs = Attributes::new(N as usize);
+    let a = attrs.insert("a", 2, vec![0, 0, 0, 1]).unwrap();
+    let model = StergmModel {
+        formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeFactor::new(a)),
+        persistence: None,
+    };
+    let form = [-0.6, -0.7, 0.0, 1.3];
+    let coefs = model.coefs(&form, None).unwrap();
+    let codes = [0u32, 0, 0, 1];
+    let p: Vec<f64> = (0..64)
+        .map(|s| {
+            let (e, c) = stats_of(s);
+            let ends_1: f64 =
+                edges_of(s).map(|d| f64::from(codes[d.low() as usize] + codes[d.high() as usize])).sum();
+            (form[0] * e + form[1] * c + form[3] * ends_1).exp()
+        })
+        .collect();
+    let form_coefs = libergm::Coefs::new(&model.formation, &form).unwrap();
+    let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
+    for start in [Y0, 0] {
+        let mut rng = Rng::seed_from(7);
+        let mut counts = [0u32; 64];
+        for _ in 0..20_000 {
+            let mut dn = DynNet::new(N, edges_of(start));
+            dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+            counts[state_of(dn.network()) as usize] += 1;
+        }
+        let (stat, df) = chi2(&counts, &p);
+        assert!(stat < chi2_crit(df), "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)");
+    }
 }

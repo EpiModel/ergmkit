@@ -22,16 +22,17 @@ use std::collections::HashMap;
 /// members of each type in node order. The code of a node is its tuple of the
 /// attributes the model reads, in mixed radix with radix the range (largest
 /// code + 1) of each attribute; `n_codes` is the size of that code space.
-struct Types {
+pub(crate) struct Types {
     offsets: Vec<usize>,
     members: Vec<u32>,
+    type_of: Vec<u32>,
     codes: Vec<u64>,
     radix: Vec<u64>,
     n_codes: u64,
 }
 
 impl Types {
-    fn of(attrs: &Attributes, model: &Model) -> Self {
+    pub(crate) fn of(attrs: &Attributes, model: &Model) -> Self {
         let ids = model.attributes();
         let radix: Vec<u64> =
             ids.iter().map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1).collect();
@@ -74,15 +75,21 @@ impl Types {
             members[next[t]] = v as u32;
             next[t] += 1;
         }
-        Self { offsets, members, codes, radix, n_codes }
+        let type_of = type_of.into_iter().map(|t| t as u32).collect();
+        Self { offsets, members, type_of, codes, radix, n_codes }
     }
 
-    fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.offsets.len() - 1
     }
 
-    fn members(&self, t: usize) -> &[u32] {
+    pub(crate) fn members(&self, t: usize) -> &[u32] {
         &self.members[self.offsets[t]..self.offsets[t + 1]]
+    }
+
+    /// The type of each node.
+    pub(crate) fn type_of(&self) -> &[u32] {
+        &self.type_of
     }
 }
 

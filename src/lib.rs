@@ -60,5 +60,5 @@ pub use network::{DegreeNetwork, Network};
 pub use rng::Rng;
 pub use stergm::{
     DiscordTnt, DynNet, FixedSteps, Observer, Proposal, StergmCoefs, StergmModel, StopRule, TergmControl,
-    TergmStop, Toggle, Trace, TraceRow,
+    TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
 };
