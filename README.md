@@ -15,9 +15,9 @@ their levels in code order. It is the language-agnostic description bindings bui
 feature: `{"ergmkit": 1, "attributes": [...], "terms": [{"term": "nodefactor", "attr": "race"}, ...]}`), and it
 gives ergm's names of its statistics, so a fit's coefficients map onto it by name.
 
-**The R package** is in `r/` (`R CMD INSTALL r`, see `r/README.md`): ergm formulas and fits become specs, and
-the simulations take and return edgelists. It stops at statnet: simulators built on it (EpiModel's) live
-elsewhere.
+**The R package** is [ergmkit-R](https://github.com/AdrienLeGuillou/ergmkit-R) (package `ergmkit`): ergm
+formulas and fits become specs, and the simulations take and return edgelists. It stops at statnet: simulators
+built on it (EpiModel's) live elsewhere. It carries this crate as a git subtree.
 
 ergmkit started as the Rust port of libergm, the C engine of
 [epimodel-libergm](https://github.com/AdrienLeGuillou/epimodel-libergm), and gives that engine's chains **draw for draw**: the same
@@ -111,8 +111,8 @@ See `DESIGN.md` for the choices behind this and what is left.
 - **Parity with the C engine** is checked against the C code in epimodel-libergm (`rust/checks`:
   `tests/c_parity.rs` and `bench_emhiv`, on its `rust/emhiv` models); `tests/golden.rs` keeps that check
   here, as digests, with a copy of those models.
-- **R:** the package in `r/` (extendr). epimodel-libergm also has `libergmrs` (`rust/r`), the C engine's R
-  API on this crate, for swapping engines in its experiments.
+- **R:** the package ergmkit, in its own repository (ergmkit-R). epimodel-libergm also has `libergmrs`
+  (`rust/r`), the C engine's R API on this crate, for swapping engines in its experiments.
 - **In epimodel-libergm** this crate is a git subtree (`rust/ergmkit`); changes made there come back here with
   `git subtree push`.
 
