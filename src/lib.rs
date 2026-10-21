@@ -17,35 +17,38 @@
 //!   types or by Poisson thinning;
 //! - [`ModelSpec`]: a model as data, the language-agnostic description
 //!   bindings build (JSON with the `serde` feature);
-//! - [`emhiv`]: the models of EpiModelHIV-p's three networks;
 //! - [`Rng`]: the random number generator, passed explicitly.
 //!
 //! ```
-//! use ergmkit::{emhiv, Attributes, DiscordTnt, DynNet, Rng, TergmControl, TergmStop};
+//! use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
+//! use ergmkit::{Attributes, DiscordTnt, DynNet, Model, Rng, StergmModel, TergmControl, TergmStop};
 //!
 //! let n = 200;
 //! let mut attrs = Attributes::new(n);
-//! for (name, levels) in [("age.grp", 5), ("race", 3), ("deg.casl", 4), ("role.class", 3)] {
-//!     let codes = (0..n as u32).map(|v| v % levels).collect();
-//!     attrs.insert(name, levels, codes).unwrap();
-//! }
-//! let model = emhiv::main(&attrs).unwrap();
-//! let mut form = vec![0.0; model.formation.len()];
-//! form[0] = -5.0;
-//! let coefs = model.coefs(&form, Some(&[3.0, 0.0, 0.0, 0.0, 0.0, 0.0])).unwrap();
+//! let age = attrs.insert("age.grp", 5, (0..n as u32).map(|v| v % 5).collect()).unwrap();
+//! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
+//! // persistence: ~ edges
+//! let model = StergmModel {
+//!     formation: Model::new()
+//!         .with(Edges)
+//!         .with(NodeMatch::new(age))
+//!         .with(NodeFactor::new(age))
+//!         .with(DegRange::concurrent()),
+//!     persistence: Some(Model::new().with(Edges)),
+//! };
+//! let coefs = model.coefs(&[-5.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5], Some(&[3.0])).unwrap();
 //!
 //! let mut rng = Rng::seed_from(1);
 //! let mut dn = DynNet::new(n as u32, []);
 //! let proposal = DiscordTnt::new(0.5).unwrap();
 //! let mut stop = TergmStop::new(TergmControl::default()).unwrap();
 //! let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
-//! assert!(n_mh >= 10_000);
+//! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
 
 mod attrs;
 mod dyad;
 mod dyadindep;
-pub mod emhiv;
 mod error;
 mod math;
 mod model;

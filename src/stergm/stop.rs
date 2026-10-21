@@ -51,9 +51,9 @@ pub struct TergmControl {
 }
 
 impl Default for TergmControl {
-    /// EpiModelHIV-p's `control_msm()` (tergm's defaults, but `MCMC.burnin.min`).
+    /// tergm's defaults (`control.simulate.formula.tergm()`).
     fn default() -> Self {
-        Self { min_steps: 5000, max_steps: 100_000, pval: 0.2, add: 1.0 }
+        Self { min_steps: 1000, max_steps: 100_000, pval: 0.5, add: 1.0 }
     }
 }
 

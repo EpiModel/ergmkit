@@ -3,7 +3,11 @@
 
 use ergmkit::{
     AttrColumn, AttrSpec, BlockSpec, DiscordTnt, DynNet, Error, ModelSpec, Rng, StergmModel, TergmControl,
-    TergmStop, TermSpec, emhiv,
+    TergmStop, TermSpec,
+};
+use ergmkit::{
+    Model,
+    term::{DegRange, Edges, NodeFactor, NodeMatch},
 };
 
 fn race_age() -> Vec<AttrSpec> {
@@ -94,8 +98,8 @@ fn coefficients_by_name() {
     assert!(matches!(twice.coef_index(&["edges"]), Err(Error::InvalidSpec(_))));
 }
 
-/// EpiModelHIV-p's main network as a spec: the same model as `emhiv::main`,
-/// so the same chain from the same seed.
+/// EpiModelHIV-p's main network as a spec: the same model as built from its
+/// terms by hand, so the same chain from the same seed.
 #[test]
 fn spec_model_gives_the_hand_written_chain() {
     let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
@@ -137,7 +141,25 @@ fn spec_model_gives_the_hand_written_chain() {
         formation: formation.build(&attrs).unwrap(),
         persistence: Some(persistence.build(&attrs).unwrap()),
     };
-    let reference = emhiv::main(&attrs).unwrap();
+    let (age, race, deg, role) = (
+        attrs.get("age.grp").unwrap(),
+        attrs.get("race").unwrap(),
+        attrs.get("deg.casl").unwrap(),
+        attrs.get("role.class").unwrap(),
+    );
+    let reference = StergmModel {
+        formation: Model::new()
+            .with(Edges)
+            .with(NodeMatch::diff(age))
+            .with(NodeFactor::new(age))
+            .with(NodeMatch::new(race))
+            .with(NodeFactor::new(race))
+            .with(NodeFactor::new(deg))
+            .with(DegRange::concurrent())
+            .with(DegRange::from(3))
+            .with(NodeMatch::diff(role)),
+        persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))),
+    };
     let mut edges = Vec::new();
     for model in [&built, &reference] {
         let coefs = model.coefs(&form, Some(&pers)).unwrap();

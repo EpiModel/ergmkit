@@ -69,7 +69,8 @@ for _ in 0..52 {
 println!("{} edges", dn.network().n_edges());
 ```
 
-`emhiv` has EpiModelHIV-p's three networks (main, casual, one-off) built the same way.
+The crate holds no particular project's models: epimodel-libergm's `rust/emhiv`, for one, builds
+EpiModelHIV-p's three networks the same way.
 
 ## Layout
 
@@ -89,7 +90,6 @@ src/
   spec.rs         ModelSpec: models as data, ergm's names, coefficients by name (JSON with `serde`)
   dyadindep.rs    draw_dyadindep(), by node types, and its DrawCache
   thinning.rs     draw_dyadindep_thinned(), by Poisson thinning
-  emhiv.rs        the EpiModelHIV-p models, built from terms
   math.rs         the libm erfc
 tests/
   distribution.rs exact distribution of a step on a 4-node network
@@ -98,7 +98,6 @@ tests/
   spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON
 examples/
   stergm.rs          the example above
-  bench_thinning.rs  time of a one-off draw, by thinning and by types
 ```
 
 See `DESIGN.md` for the choices behind this and what is left.
@@ -110,7 +109,8 @@ See `DESIGN.md` for the choices behind this and what is left.
   model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on EpiModelHIV-p's one-off
   network, but tergm has no counterpart.
 - **Parity with the C engine** is checked against the C code in epimodel-libergm (`rust/checks`:
-  `tests/c_parity.rs` and `bench_emhiv`); `tests/golden.rs` keeps that check here, as digests.
+  `tests/c_parity.rs` and `bench_emhiv`, on its `rust/emhiv` models); `tests/golden.rs` keeps that check
+  here, as digests, with a copy of those models.
 - **R:** the package in `r/` (extendr). epimodel-libergm also has `libergmrs` (`rust/r`), the C engine's R
   API on this crate, for swapping engines in its experiments.
 - **In epimodel-libergm** this crate is a git subtree (`rust/ergmkit`); changes made there come back here with
