@@ -19,10 +19,12 @@
 mod observe;
 mod proposal;
 mod stop;
+mod weighted;
 
 pub use observe::{Observer, Trace, TraceRow};
 pub use proposal::{DiscordTnt, Proposal, Toggle};
 pub use stop::{FixedSteps, StopRule, TergmControl, TergmStop};
+pub use weighted::WeightedTnt;
 
 use crate::dyadindep::{DrawCache, draw_dyadindep_cached};
 use crate::network::{DegreeNetwork, Network};
