@@ -1,10 +1,10 @@
-//! Simulation of separable temporal ERGMs (STERGMs), one time step at a time.
+//! Simulation of ERGMs and separable temporal ERGMs (STERGMs).
 //!
-//! A Rust draft of libergm, the C engine of epimodel-libergm. It runs tergm's
-//! time step (discordTNT proposals, `Form(formation) + Persist(persistence)`,
-//! tergm's adaptive number of Metropolis-Hastings proposals) and exact draws
-//! from dyad-independent ERGMs, and gives the C engine's results draw for
-//! draw for the same seed (tests in `tests/c_parity.rs`).
+//! It runs tergm's time step (discordTNT proposals, `Form(formation) +
+//! Persist(persistence)`, tergm's adaptive number of Metropolis-Hastings
+//! proposals) and exact draws from dyad-independent ERGMs. It started as the
+//! Rust port of libergm, the C engine of epimodel-libergm, and gives that
+//! engine's results draw for draw for the same seed (`tests/golden.rs`).
 //!
 //! The pieces:
 //! - [`Network`]: an undirected network without loops, with uniform edge picks;
@@ -13,12 +13,13 @@
 //!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
 //! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
 //!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
-//! - [`draw_dyadindep`]: exact draws;
+//! - [`draw_dyadindep`], [`draw_dyadindep_thinned`]: exact draws, by node
+//!   types or by Poisson thinning;
 //! - [`emhiv`]: the models of EpiModelHIV-p's three networks;
 //! - [`Rng`]: the random number generator, passed explicitly.
 //!
 //! ```
-//! use libergm::{emhiv, Attributes, DiscordTnt, DynNet, Rng, TergmControl, TergmStop};
+//! use ergmkit::{emhiv, Attributes, DiscordTnt, DynNet, Rng, TergmControl, TergmStop};
 //!
 //! let n = 200;
 //! let mut attrs = Attributes::new(n);

@@ -1,4 +1,4 @@
-//! libergm's random number generator.
+//! The random number generator.
 //!
 //! xoshiro256\*\* 1.0, seeded with splitmix64, after the public-domain
 //! reference implementations by David Blackman and Sebastiano Vigna

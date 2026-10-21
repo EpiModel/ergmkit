@@ -3,12 +3,12 @@
 //!
 //! `cargo run --release --example bench_thinning <scenario> [draws]`
 //!
-//! `<scenario>`: a one-off scenario of `R/experiments/dump-scenarios.R`
-//! (`data/scenarios/ooff-<n>.txt`). Also a model with `absdiff` on a
+//! `<scenario>`: a one-off scenario written by epimodel-libergm's
+//! `R/experiments/dump-scenarios.R` (`data/scenarios/ooff-<n>.txt`). Also a model with `absdiff` on a
 //! continuous age (the draw by types cannot group it) on the same population.
 
-use libergm::term::{AbsDiff, Edges, NodeFactor};
-use libergm::{
+use ergmkit::term::{AbsDiff, Edges, NodeFactor};
+use ergmkit::{
     Attributes, Coefs, Dyad, DynNet, Model, Network, Rng, draw_dyadindep, draw_dyadindep_thinned, emhiv,
 };
 use std::time::Instant;

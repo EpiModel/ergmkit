@@ -4,7 +4,7 @@
 //! dyads differ widely in edge probability, the dyads that hold most edges are
 //! then proposed rarely: a dyad of probability p relaxes in about 2 D p
 //! proposals, millions in EpiModelHIV-p's one-off network at 100k nodes
-//! (`R/experiments/ooff-mixing-theory.R`). [`WeightedTnt`] keeps TNT's edge
+//! (epimodel-libergm's `R/experiments/ooff-mixing-theory.R`). [`WeightedTnt`] keeps TNT's edge
 //! branch (half the time, an edge drawn uniformly) and draws the dyad of the
 //! other branch from weights per pair of node types: the expected edges of the
 //! pair under the model's dyad-independent terms, mixed with a uniform dyad so

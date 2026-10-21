@@ -8,8 +8,8 @@
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 
-use libergm::term::{DegRange, Edges, NodeFactor, NodeMatch};
-use libergm::{
+use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
+use ergmkit::{
     Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, Rng, StergmModel, WeightedTnt,
 };
 
@@ -174,7 +174,7 @@ fn weighted_tnt_formation() {
             (form[0] * e + form[1] * c + form[3] * ends_1).exp()
         })
         .collect();
-    let form_coefs = libergm::Coefs::new(&model.formation, &form).unwrap();
+    let form_coefs = ergmkit::Coefs::new(&model.formation, &form).unwrap();
     let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
         let mut rng = Rng::seed_from(7);

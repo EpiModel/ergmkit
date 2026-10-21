@@ -7,7 +7,7 @@ use std::ops::Range;
 /// An ERGM's statistics: its terms, in order.
 ///
 /// ```
-/// use libergm::{Attributes, Model, term::{DegRange, Edges, NodeFactor}};
+/// use ergmkit::{Attributes, Model, term::{DegRange, Edges, NodeFactor}};
 /// let mut attrs = Attributes::new(4);
 /// let race = attrs.insert("race", 3, vec![0, 1, 2, 1]).unwrap();
 /// let model = Model::new().with(Edges).with(NodeFactor::new(race)).with(DegRange::concurrent());
