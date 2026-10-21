@@ -6,13 +6,12 @@
 \alias{ergmkit-package}
 \title{ergmkit: simulation of ERGMs and STERGMs with the Rust engine ergmkit}
 \description{
-ergm formulas and fits become model specs, the language-agnostic
-description the Rust crate ergmkit builds its models from
-(\code{\link[=ergm_spec]{ergm_spec()}}, \code{\link[=from_netest]{from_netest()}}, \code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs
-then drive tergm's time step (\code{\link[=simulate_stergm]{simulate_stergm()}}) and exact draws from
-dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists. For EpiModel,
-\code{\link[=simulate_dat]{simulate_dat()}} is a drop-in for \code{EpiModel::simulate_dat()}, and
-\code{\link[=resim_nets]{resim_nets()}} for \code{EpiModel::resim_nets()}.
+The statnet side of the Rust crate ergmkit: ergm formulas and fits become
+model specs, the language-agnostic description the crate builds its models
+from (\code{\link[=ergm_spec]{ergm_spec()}}, \code{\link[=from_ergm]{from_ergm()}}, \code{\link[=spec_coefs]{spec_coefs()}}). The specs then drive
+tergm's time step (\code{\link[=simulate_stergm]{simulate_stergm()}}) and exact draws from
+dyad-independent models (\code{\link[=simulate_exact]{simulate_exact()}}), on edgelists, so that any
+simulator (an EpiModel network step, for one) can call them.
 }
 \author{
 \strong{Maintainer}: Adrien Le Guillou \email{git@aleguillou.org}

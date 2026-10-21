@@ -129,14 +129,21 @@ read_spec <- function(json) {
 #' @export
 spec_coefs <- function(spec, coef) {
   out <- stats::setNames(numeric(length(spec$names)), spec$names)
-  out[coef_index(spec, coef)] <- coef
+  out[spec_coef_index(spec, coef)] <- coef
   out
 }
 
-#' The positions among a spec's statistics of a fit's coefficients: by name,
-#' or in order when they have no names
-#' @noRd
-coef_index <- function(spec, coef) {
+#' Positions of coefficients among a spec's statistics
+#'
+#' Where [spec_coefs()] puts each coefficient: by name, or in order when
+#' `coef` has no names. For a caller that maps coefficients at every step
+#' (they change, their names do not): compute the positions once, then
+#' `full[index] <- coef`.
+#'
+#' @inheritParams spec_coefs
+#' @return The 1-based positions, one per coefficient.
+#' @export
+spec_coef_index <- function(spec, coef) {
   if (is.null(names(coef))) {
     if (length(coef) != length(spec$names)) {
       stop(length(coef), " unnamed coefficients for ", length(spec$names), " statistics", call. = FALSE)
@@ -146,31 +153,12 @@ coef_index <- function(spec, coef) {
   .Call(wrap__rs_coef_index, spec$json, names(coef))
 }
 
-#' Specs and coefficients of fitted models
+#' The spec and coefficients of an ergm fit
 #'
-#' `from_netest()`: the formation and persistence specs of an EpiModel netest
-#' fit and their coefficients (the persistence ones `coef.diss$coef.adj`, as
-#' `EpiModel::simulate_dat()` uses them). A duration of 1 has no persistence
-#' model. `from_ergm()`: the spec of an ergm fit and its coefficients.
-#'
-#' @param est A netest object (`EpiModel::netest()`).
 #' @param fit An `ergm` object.
 #' @param attrs The nodes' attributes, as in [ergm_spec()]; by default those
 #'   of the fit's network.
-#' @return `from_netest()`: a list of `formation`, `persistence` (or `NULL`),
-#'   `coef_form`, `coef_pers` (or `NULL`) and `duration`. `from_ergm()`: a list
-#'   of `spec` and `coef`.
-#' @export
-from_netest <- function(est, attrs = NULL) {
-  attrs <- attrs %||% est$newnetwork %||% est$fit$network
-  form <- ergm_spec(est$formation, attrs, est$constraints)
-  duration <- est$coef.diss$duration[1]
-  pers <- if (duration > 1) ergm_spec(est$coef.diss$dissolution, attrs)
-  list(formation = form, persistence = pers, coef_form = spec_coefs(form, est$coef.form),
-       coef_pers = if (!is.null(pers)) spec_coefs(pers, est$coef.diss$coef.adj), duration = duration)
-}
-
-#' @rdname from_netest
+#' @return A list of `spec` and `coef` (one per statistic, [spec_coefs()]).
 #' @export
 from_ergm <- function(fit, attrs = NULL) {
   spec <- ergm_spec(fit$formula, attrs %||% fit$network, fit$constraints)

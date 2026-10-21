@@ -122,8 +122,9 @@ duration-1 chains early. A rule sized by the network (proposals ∝ edges / acce
 no change to the step.
 
 **Bindings.**
-- R: `r/` is the R package `ergmkit` (extendr): formulas and fits to specs, simulation on edgelists, an
-  EpiModel `simulate_dat()` drop-in. Stateless: specs go to Rust as JSON at every call, so nothing can go stale.
+- R: `r/` is the R package `ergmkit` (extendr), the statnet side only: formulas and fits to specs, simulation
+  on edgelists. Stateless: specs go to Rust as JSON at every call, so nothing can go stale. Simulators built
+  on it (EpiModel's network step) live outside it.
 - R, for epimodel-libergm's experiments: its `rust/r` is the R package `libergmrs`, the C engine's R API on
   this crate.
   - It exposes `libergmr`'s functions with the same arguments: `dn_new`, `stergm_step`,

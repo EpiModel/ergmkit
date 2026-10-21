@@ -16,7 +16,8 @@ feature: `{"ergmkit": 1, "attributes": [...], "terms": [{"term": "nodefactor", "
 gives ergm's names of its statistics, so a fit's coefficients map onto it by name.
 
 **The R package** is in `r/` (`R CMD INSTALL r`, see `r/README.md`): ergm formulas and fits become specs, and
-`ergmkit::simulate_dat()` is a drop-in for EpiModel's per-network simulation.
+the simulations take and return edgelists. It stops at statnet: simulators built on it (EpiModel's) live
+elsewhere.
 
 ergmkit started as the Rust port of libergm, the C engine of
 [epimodel-libergm](https://github.com/AdrienLeGuillou/epimodel-libergm), and gives that engine's chains **draw for draw**: the same
