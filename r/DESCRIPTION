@@ -1,0 +1,19 @@
+Package: ergmkit
+Title: Simulation of ERGMs and STERGMs with the Rust Engine ergmkit
+Version: 0.1.0
+Authors@R: person("Adrien", "Le Guillou", email = "git@aleguillou.org", role = c("aut", "cre"))
+Description: Simulates separable temporal ERGMs (tergm's time step:
+    discordTNT proposals and tergm's adaptive number of them) and draws
+    dyad-independent ERGMs exactly, with the Rust crate ergmkit. ergm
+    formulas and fits (ergm, EpiModel's netest) become model specs, the
+    language-agnostic description the engine builds its models from. For
+    EpiModel, simulate_dat() is a drop-in for its per-network simulation.
+License: GPL-3
+Encoding: UTF-8
+Depends: R (>= 4.2)
+Imports: jsonlite, stats, utils
+Suggests: EpiModel (>= 2.7.0), ergm, network, networkLite, testthat (>= 3.0.0)
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.85
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.0

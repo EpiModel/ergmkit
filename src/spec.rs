@@ -475,6 +475,19 @@ impl ModelSpec {
     /// [`Attributes::insert_numeric`] (lengths, codes out of range, values
     /// not finite).
     pub fn attributes(&self, n_nodes: usize, columns: Vec<AttrColumn>) -> Result<Attributes, Error> {
+        let mut attrs = Attributes::new(n_nodes);
+        self.insert_attributes(&mut attrs, columns)?;
+        Ok(attrs)
+    }
+
+    /// Adds (or replaces) the spec's attributes in `attrs`, from one column
+    /// per attribute, in the spec's order: for a table shared by two models
+    /// (formation and persistence).
+    ///
+    /// # Errors
+    ///
+    /// As [`attributes`](Self::attributes).
+    pub fn insert_attributes(&self, attrs: &mut Attributes, columns: Vec<AttrColumn>) -> Result<(), Error> {
         self.validate()?;
         if columns.len() != self.attributes.len() {
             return Err(invalid(format!(
@@ -483,7 +496,6 @@ impl ModelSpec {
                 self.attributes.len()
             )));
         }
-        let mut attrs = Attributes::new(n_nodes);
         for (a, column) in self.attributes.iter().zip(columns) {
             match column {
                 AttrColumn::Codes(codes) if !a.numeric => {
@@ -498,7 +510,7 @@ impl ModelSpec {
                 }
             }
         }
-        Ok(attrs)
+        Ok(())
     }
 
     /// The model, on attributes made by [`attributes`](Self::attributes): the
@@ -551,6 +563,17 @@ impl ModelSpec {
     ///
     /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf).
     pub fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
+        Coefs::new(model, &self.model_coefs(values)?)
+    }
+
+    /// The coefficient vector of the model [`build`](Self::build) makes: those
+    /// of the spec's statistics, then the blocks' (-Inf on the blocked pairs, 0
+    /// elsewhere). For `StergmModel::coefs`.
+    ///
+    /// # Errors
+    ///
+    /// If the spec is invalid, or `values` is not one per statistic.
+    pub fn model_coefs(&self, values: &[f64]) -> Result<Vec<f64>, Error> {
         let n = self.n_stats()?;
         if values.len() != n {
             return Err(Error::CoefLength { expected: n, found: values.len() });
@@ -566,7 +589,7 @@ impl ModelSpec {
             }
             all.extend(cells);
         }
-        Coefs::new(model, &all)
+        Ok(all)
     }
 }
 

@@ -1,1 +1,4 @@
 /target/
+/r/src/rust/target/
+/r/src/*.o
+/r/src/*.so

@@ -1,0 +1,17 @@
+# Builds the Rust crate in rust/ (which depends on the ergmkit crate, ../../..,
+# through a relative path: install from this directory, not from a tarball)
+# and links its static library. cargo is incremental, so it runs on every
+# install. CARGO_BUILD_JOBS: 1 by default, for small machines.
+TARGET_DIR = $(CURDIR)/rust/target
+LIBDIR = $(TARGET_DIR)/release
+STATLIB = $(LIBDIR)/libergmkit_r.a
+PKG_LIBS = -L$(LIBDIR) -lergmkit_r -lm
+CARGO_BUILD_JOBS ?= 1
+
+$(SHLIB): cargo_build
+
+cargo_build:
+	cargo build --lib --release --manifest-path=$(CURDIR)/rust/Cargo.toml \
+	  --target-dir $(TARGET_DIR) -j $(CARGO_BUILD_JOBS)
+
+.PHONY: cargo_build

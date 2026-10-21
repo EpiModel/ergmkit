@@ -55,6 +55,22 @@ the stopping rule as type parameters. The hot loop is monomorphised, with no vir
   `Coefs::new` (lengths; NaN and +Inf rejected), `TergmStop::new`, `DiscordTnt::new`;
 - the step and the draw take only checked types, so they cannot fail and carry no checks.
 
+## Models as data (`spec`)
+
+A binding should not re-implement what a model is. `ModelSpec` is the one description every binding builds:
+- **terms with every level kept** (ergm's `levels = TRUE`), so a spec does not depend on which levels a fit
+  dropped;
+- **attributes with their levels in code order**, explicit, so every language codes nodes the same way (R's
+  string sort depends on the locale, Python's does not);
+- **blocks** (`blocks()` constraints) as structural zeros, built into the model as a `nodemix` with fixed
+  coefficients, outside the spec's statistics.
+
+The crate gives what bindings would otherwise each write: validation, ergm's names of the statistics
+(`names()`), the mapping of a fit's named coefficients (`coef_index()`, `coefs_by_name()`), attribute tables and
+the model (`attributes()`, `build()`, `model_coefs()`). With the `serde` feature a spec is JSON, each term
+taking only its own fields (a misspelt or unsupported argument is an error, not dropped). The front ends stay
+in their languages: the R package parses ergm formulas into specs; it has no ergm logic beyond that.
+
 ## Draw-for-draw parity
 
 Same draws means:
@@ -106,14 +122,17 @@ duration-1 chains early. A rule sized by the network (proposals ∝ edges / acce
 no change to the step.
 
 **Bindings.**
-- R: epimodel-libergm's `rust/r` is the R package `libergmrs`, an extendr crate over this one.
+- R: `r/` is the R package `ergmkit` (extendr): formulas and fits to specs, simulation on edgelists, an
+  EpiModel `simulate_dat()` drop-in. Stateless: specs go to Rust as JSON at every call, so nothing can go stale.
+- R, for epimodel-libergm's experiments: its `rust/r` is the R package `libergmrs`, the C engine's R API on
+  this crate.
   - It exposes `libergmr`'s functions with the same arguments: `dn_new`, `stergm_step`,
     `dn_draw_dyadindep`, `set_seed`, ...
   - Its models are named as in `libergmr` and built from terms, in a table (`SPECS`) of attribute names,
     levels and a builder, or defined from R (`define_model`).
   - The RNG is one stream per R session, seeded like the C engine's, so a caller can swap engines and get
     the same chains.
-- Python: PyO3 + maturin.
+- Python: PyO3 + maturin, taking specs as JSON (or dicts through serde).
 - Julia, or anything that speaks C: a small `ergmkit-capi` crate with `extern "C"` functions and a cbindgen
   header.
 
