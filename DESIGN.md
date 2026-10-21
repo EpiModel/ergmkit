@@ -69,7 +69,7 @@ Same draws means:
 3. The same data-structure order: edge arrays with swap-remove, nodes grouped by type in order of first
    appearance, members in node order.
 
-epimodel-libergm's `rust/libergm/tests/c_parity.rs` checks all three against the C code: 24 steps of each
+epimodel-libergm's `rust/checks/tests/c_parity.rs` checks all three against the C code: 24 steps of each
 EpiModelHIV-p network from the same seed in both engines, with the edges coefficient moving and nodes deleted
 and added between steps, and exact draws through every path of the hazard cache. Its `bench_emhiv` checks it
 again at 10k and 100k nodes. Here, `tests/golden.rs` runs the same scenarios and compares digests of the

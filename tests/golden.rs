@@ -1,6 +1,6 @@
 //! The chains of the C engine, draw for draw, as recorded digests.
 //!
-//! These are the scenarios of epimodel-libergm's `rust/libergm/tests/c_parity.rs`, which runs them in this
+//! These are the scenarios of epimodel-libergm's `rust/checks/tests/c_parity.rs`, which runs them in this
 //! crate and in the C engine (libergm) from the same seeds and checks that both give the same number of MH
 //! proposals per step and the same edges in the same storage order. Here the C side is replaced by a
 //! digest of what both engines gave: the MH proposal counts and the edges, in storage order, after every

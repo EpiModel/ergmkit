@@ -98,9 +98,11 @@ See `DESIGN.md` for the choices behind this and what is left.
 - **`WeightedTnt` is an experiment:** a TNT proposal whose non-edges are drawn by propensity. It keeps the
   model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on EpiModelHIV-p's one-off
   network, but tergm has no counterpart.
-- **Parity with the C engine** is checked against the C code in epimodel-libergm (`rust/libergm/tests/c_parity.rs`
-  and `bench_emhiv`); `tests/golden.rs` keeps that check here, as digests.
+- **Parity with the C engine** is checked against the C code in epimodel-libergm (`rust/checks`:
+  `tests/c_parity.rs` and `bench_emhiv`); `tests/golden.rs` keeps that check here, as digests.
 - **R binding:** `libergmrs` in epimodel-libergm (`rust/r`), through extendr.
+- **In epimodel-libergm** this crate is a git subtree (`rust/ergmkit`); changes made there come back here with
+  `git subtree push`.
 
 ## License
 
