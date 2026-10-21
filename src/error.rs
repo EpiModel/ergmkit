@@ -53,6 +53,15 @@ pub enum Error {
     InvalidControl(&'static str),
     /// A node id outside the network, or repeated.
     InvalidNode(u32),
+    /// A numeric attribute value that is NaN or infinite.
+    NonFiniteValue {
+        /// Attribute name.
+        name: String,
+        /// Node with the bad value.
+        node: usize,
+    },
+    /// The exact draw by node types reads categorical attributes only.
+    NumericAttributes,
 }
 
 impl fmt::Display for Error {
@@ -78,6 +87,13 @@ impl fmt::Display for Error {
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
+            Self::NonFiniteValue { name, node } => {
+                write!(f, "attribute `{name}`: node {node} has a non-finite value")
+            }
+            Self::NumericAttributes => write!(
+                f,
+                "the exact draw by node types needs categorical attributes only; draw by thinning instead"
+            ),
         }
     }
 }

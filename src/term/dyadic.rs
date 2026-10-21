@@ -1,7 +1,7 @@
 //! Dyad-independent terms: their change statistics depend only on the two
 //! nodes' attributes.
 
-use super::{Context, Term};
+use super::{Context, Split, Term, largest_coef};
 use crate::{AttrId, Attributes, Categorical, Dyad};
 
 /// ergm's `edges`: the number of edges.
@@ -24,6 +24,10 @@ impl Term for Edges {
     fn labels(&self, _: &Attributes) -> Vec<String> {
         vec!["edges".to_owned()]
     }
+
+    fn split(&self) -> Option<Split> {
+        Some(Split::Constant)
+    }
 }
 
 /// ergm's `nodematch(attr)`: edges between nodes of the same level; with
@@ -32,17 +36,33 @@ impl Term for Edges {
 pub struct NodeMatch {
     attr: Categorical,
     diff: bool,
+    /// the levels whose matches count (bit l for level l), for `diff = FALSE`
+    keep: u64,
 }
 
 impl NodeMatch {
     /// `nodematch(attr)`: one statistic.
     pub fn new(attr: Categorical) -> Self {
-        Self { attr, diff: false }
+        Self { attr, diff: false, keep: u64::MAX }
     }
 
     /// `nodematch(attr, diff = TRUE)`: one statistic per level.
     pub fn diff(attr: Categorical) -> Self {
-        Self { attr, diff: true }
+        Self { attr, diff: true, keep: u64::MAX }
+    }
+
+    /// `nodematch(attr, levels = ...)` with `diff = FALSE`: one statistic, the
+    /// matches on `levels` only.
+    ///
+    /// # Panics
+    ///
+    /// If a level is 64 or more.
+    pub fn among(attr: Categorical, levels: &[u32]) -> Self {
+        let keep = levels.iter().fold(0u64, |m, &l| {
+            assert!(l < 64, "nodematch levels: 64 at most");
+            m | 1 << l
+        });
+        Self { attr, diff: false, keep }
     }
 }
 
@@ -54,7 +74,8 @@ impl Term for NodeMatch {
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         let a = codes[dyad.low() as usize];
-        if a == codes[dyad.high() as usize] {
+        if a == codes[dyad.high() as usize] && (self.keep == u64::MAX || (a < 64 && self.keep >> a & 1 == 1))
+        {
             out[if self.diff { a as usize } else { 0 }] += 1.0;
         }
     }
@@ -74,6 +95,14 @@ impl Term for NodeMatch {
         } else {
             vec![format!("nodematch.{name}")]
         }
+    }
+
+    fn split(&self) -> Option<Split> {
+        Some(Split::Dyadic)
+    }
+
+    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+        largest_coef(coefs)
     }
 }
 
@@ -117,6 +146,14 @@ impl Term for NodeMix {
         let name = attrs.name(self.attr.id);
         (0..self.attr.levels).flat_map(|b| (0..=b).map(move |a| format!("mix.{name}.{a}.{b}"))).collect()
     }
+
+    fn split(&self) -> Option<Split> {
+        Some(Split::Dyadic)
+    }
+
+    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+        largest_coef(coefs)
+    }
 }
 
 /// ergm's `nodefactor(attr, levels = TRUE)`: per level, the number of edge
@@ -155,5 +192,13 @@ impl Term for NodeFactor {
     fn labels(&self, attrs: &Attributes) -> Vec<String> {
         let name = attrs.name(self.attr.id);
         (0..self.attr.levels).map(|l| format!("nodefactor.{name}.{l}")).collect()
+    }
+
+    fn split(&self) -> Option<Split> {
+        Some(Split::Nodal)
+    }
+
+    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        coefs[attrs.code(self.attr.id, node) as usize]
     }
 }

@@ -14,7 +14,7 @@
 //! cached one its `dn_draw_dyadindep()`.
 
 use crate::network::Network;
-use crate::term::Context;
+use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 use std::collections::HashMap;
 
@@ -291,6 +291,9 @@ fn draw(
 ) -> Result<u32, Error> {
     if !model.is_dyad_independent() {
         return Err(Error::NotDyadIndependent);
+    }
+    if !model.terms().all(Term::is_categorical) {
+        return Err(Error::NumericAttributes);
     }
     nw.clear();
     let types = Types::of(attrs, model);

@@ -1,9 +1,9 @@
 //! Node attributes.
 //!
-//! Categorical attributes only for now: per node, a code in `0..levels`.
-//! Terms refer to a column through a [`Categorical`] handle, resolved by name
-//! once when the model is built. Numeric attributes would be another column
-//! kind with their own handle type (see the crate's `DESIGN.md`).
+//! Two kinds of columns: categorical (per node, a code in `0..levels`) and
+//! numeric (per node, a finite value, such as age). Terms refer to a column
+//! through a [`Categorical`] or a [`Numeric`] handle, resolved by name once
+//! when the model is built.
 
 use crate::Error;
 
@@ -20,6 +20,17 @@ pub struct Categorical {
     pub levels: u32,
 }
 
+/// A numeric attribute: its column among the numeric ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Numeric {
+    /// The column.
+    pub id: NumId,
+}
+
+/// Position of a numeric column in an [`Attributes`] table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NumId(usize);
+
 #[derive(Clone, Debug)]
 struct Column {
     name: String,
@@ -27,17 +38,24 @@ struct Column {
     codes: Vec<u32>,
 }
 
+#[derive(Clone, Debug)]
+struct NumColumn {
+    name: String,
+    values: Vec<f64>,
+}
+
 /// The attributes of the nodes `0..n_nodes`.
 #[derive(Clone, Debug, Default)]
 pub struct Attributes {
     n_nodes: usize,
     columns: Vec<Column>,
+    numeric: Vec<NumColumn>,
 }
 
 impl Attributes {
     /// A table for `n_nodes` nodes, without columns.
     pub fn new(n_nodes: usize) -> Self {
-        Self { n_nodes, columns: Vec::new() }
+        Self { n_nodes, columns: Vec::new(), numeric: Vec::new() }
     }
 
     /// Number of nodes.
@@ -104,6 +122,57 @@ impl Attributes {
         Ok(())
     }
 
+    /// Adds (or replaces) the numeric attribute `name`, one finite value per
+    /// node.
+    ///
+    /// # Errors
+    ///
+    /// If there is not one value per node, or a value is not finite.
+    pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
+        if values.len() != self.n_nodes {
+            return Err(Error::AttributeLength {
+                name: name.to_owned(),
+                expected: self.n_nodes,
+                found: values.len(),
+            });
+        }
+        if let Some(node) = values.iter().position(|v| !v.is_finite()) {
+            return Err(Error::NonFiniteValue { name: name.to_owned(), node });
+        }
+        let column = NumColumn { name: name.to_owned(), values };
+        let index = if let Some(i) = self.numeric.iter().position(|c| c.name == name) {
+            self.numeric[i] = column;
+            i
+        } else {
+            self.numeric.push(column);
+            self.numeric.len() - 1
+        };
+        Ok(Numeric { id: NumId(index) })
+    }
+
+    /// The numeric attribute `name`.
+    ///
+    /// # Errors
+    ///
+    /// If there is no such numeric attribute.
+    pub fn get_numeric(&self, name: &str) -> Result<Numeric, Error> {
+        self.numeric
+            .iter()
+            .position(|c| c.name == name)
+            .map(|i| Numeric { id: NumId(i) })
+            .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
+    }
+
+    /// The values of a numeric column.
+    pub fn values(&self, id: NumId) -> &[f64] {
+        &self.numeric[id.0].values
+    }
+
+    /// The name of a numeric column.
+    pub fn numeric_name(&self, id: NumId) -> &str {
+        &self.numeric[id.0].name
+    }
+
     /// The name of a column.
     pub fn name(&self, id: AttrId) -> &str {
         &self.columns[id.0].name
@@ -138,6 +207,14 @@ impl Attributes {
                 codes: nodes.iter().map(|&v| c.codes[v as usize]).collect(),
             })
             .collect();
-        Self { n_nodes: nodes.len(), columns }
+        let numeric = self
+            .numeric
+            .iter()
+            .map(|c| NumColumn {
+                name: c.name.clone(),
+                values: nodes.iter().map(|&v| c.values[v as usize]).collect(),
+            })
+            .collect();
+        Self { n_nodes: nodes.len(), columns, numeric }
     }
 }

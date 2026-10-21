@@ -50,8 +50,9 @@ mod network;
 mod rng;
 mod stergm;
 pub mod term;
+mod thinning;
 
-pub use attrs::{AttrId, Attributes, Categorical};
+pub use attrs::{AttrId, Attributes, Categorical, NumId, Numeric};
 pub use dyad::Dyad;
 pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
 pub use error::Error;
@@ -62,3 +63,4 @@ pub use stergm::{
     DiscordTnt, DynNet, FixedSteps, Observer, Proposal, StergmCoefs, StergmModel, StopRule, TergmControl,
     TergmStop, Toggle, Trace, TraceRow,
 };
+pub use thinning::draw_dyadindep_thinned;

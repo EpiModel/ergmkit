@@ -1,0 +1,154 @@
+//! The exact draw by Poisson thinning: every dyad is an edge with its
+//! probability, numeric attributes included, and it draws the same networks
+//! in distribution as the draw by node types.
+
+#![allow(clippy::many_single_char_names)] // the attributes a, b, x of a toy model
+
+use libergm::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term};
+use libergm::{Attributes, Coefs, Dyad, Error, Model, Network, Rng, draw_dyadindep, draw_dyadindep_thinned};
+
+/// The edge probability of every dyad under `model`
+fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
+    let zero = vec![0; n as usize];
+    let ctx = libergm::term::Context { degrees: &zero, attrs };
+    let mut out = Vec::new();
+    let mut changes = vec![0.0; model.len()];
+    for i in 0..n {
+        for j in i + 1..n {
+            let d = Dyad::new(i, j);
+            changes.fill(0.0);
+            model.add_change(&ctx, d, false, &mut changes);
+            let eta = coefs.eta(&changes);
+            out.push((d, if eta == f64::NEG_INFINITY { 0.0 } else { 1.0 / (1.0 + (-eta).exp()) }));
+        }
+    }
+    out
+}
+
+/// Every term the draw supports, with structural zeros, positive dyadic
+/// coefficients (the bound matters) and a positive absdiff coefficient.
+#[test]
+fn every_dyad_has_its_probability() {
+    let n = 7;
+    let mut attrs = Attributes::new(n as usize);
+    let a = attrs.insert("a", 3, vec![0, 1, 2, 0, 1, 2, 1]).unwrap();
+    let b = attrs.insert("b", 2, vec![0, 0, 1, 1, 0, 1, 1]).unwrap();
+    let x = attrs.insert_numeric("x", vec![18.0, 25.5, 33.0, 41.2, 52.0, 60.7, 29.9]).unwrap();
+    let model = Model::new()
+        .with(Edges)
+        .with(NodeFactor::new(a))
+        .with(NodeCov::new(x))
+        .with(NodeMatch::diff(b))
+        .with(NodeMix::new(a))
+        .with(AbsDiff::new(x, 1.0))
+        .with(NodeMatch::among(a, &[1]));
+    // edges; nodefactor a (3); nodecov x; nodematch b diff (2); nodemix a (6);
+    // absdiff x; nodematch a among level 1
+    let values =
+        [-0.5, 0.0, 0.4, -0.3, -0.01, 0.8, -0.6, 0.0, 0.3, f64::NEG_INFINITY, -0.2, 0.5, 0.1, 0.015, 0.9];
+    let coefs = Coefs::new(&model, &values).unwrap();
+    let p = probabilities(&model, &coefs, &attrs, n);
+    assert!(p.iter().any(|&(_, q)| q == 0.0), "the model should have structural zeros");
+
+    let draws = 40_000;
+    let mut rng = Rng::seed_from(11);
+    let mut nw = Network::new(n);
+    let mut counts = vec![0u32; p.len()];
+    for _ in 0..draws {
+        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        for (k, &(d, _)) in p.iter().enumerate() {
+            counts[k] += u32::from(nw.contains(d));
+        }
+    }
+    for (k, &(d, q)) in p.iter().enumerate() {
+        let f = f64::from(counts[k]) / f64::from(draws);
+        if q == 0.0 {
+            assert_eq!(counts[k], 0, "dyad {d:?} is a structural zero");
+            continue;
+        }
+        let z = (f - q) / (q * (1.0 - q) / f64::from(draws)).sqrt();
+        assert!(z.abs() < 4.5, "dyad {d:?}: frequency {f:.4} against probability {q:.4} (z = {z:.1})");
+    }
+}
+
+/// Same distribution as the draw by types on a categorical model: the edge
+/// count and the statistics, over many draws.
+#[test]
+fn same_as_the_draw_by_types() {
+    let n = 400;
+    let mut rng = Rng::seed_from(3);
+    let mut attrs = Attributes::new(n as usize);
+    let age = attrs.insert("age", 5, (0..n).map(|_| rng.below(5)).collect()).unwrap();
+    let race = attrs.insert("race", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
+    let role = attrs.insert("role", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
+    let model = Model::new()
+        .with(Edges)
+        .with(NodeMatch::new(age))
+        .with(NodeFactor::new(age))
+        .with(NodeMatch::new(race))
+        .with(NodeMix::new(race))
+        .with(NodeMatch::diff(role));
+    let mut values = vec![-6.0, 0.8, 0.0, 0.5, 0.7, 0.9, 1.1, 0.6];
+    values.extend([0.0, 0.3, -0.2, 0.1, 0.4, -0.1]); // nodemix race (6)
+    values.extend([f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0]); // nodematch role diff
+    let coefs = Coefs::new(&model, &values).unwrap();
+    let zero = vec![0; n as usize];
+    let ctx = libergm::term::Context { degrees: &zero, attrs: &attrs };
+    let stats = |nw: &Network| {
+        let mut s = vec![0.0; model.len()];
+        for &d in nw.edges() {
+            model.add_change(&ctx, d, false, &mut s);
+        }
+        s
+    };
+    let draws = 3000;
+    let mut nw = Network::new(n);
+    let mut by_types = Vec::new();
+    let mut thinned = Vec::new();
+    for _ in 0..draws {
+        draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        by_types.push(stats(&nw));
+        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        thinned.push(stats(&nw));
+    }
+    let mean_var = |x: &[Vec<f64>], s: usize| {
+        let m = x.iter().map(|v| v[s]).sum::<f64>() / x.len() as f64;
+        let v = x.iter().map(|v| (v[s] - m).powi(2)).sum::<f64>() / (x.len() as f64 - 1.0);
+        (m, v)
+    };
+    for s in 0..model.len() {
+        let ((ma, va), (mb, vb)) = (mean_var(&by_types, s), mean_var(&thinned, s));
+        if va + vb == 0.0 {
+            assert!((ma - mb).abs() < 1e-12, "statistic {s}: {ma} against {mb}");
+            continue;
+        }
+        let z = (ma - mb) / ((va + vb) / f64::from(draws)).sqrt();
+        assert!(z.abs() < 4.5, "statistic {s}: types {ma:.2}, thinning {mb:.2} (z = {z:.1})");
+    }
+}
+
+#[test]
+fn the_draw_by_types_refuses_numeric_terms() {
+    let mut attrs = Attributes::new(4);
+    let x = attrs.insert_numeric("x", vec![1.0, 2.0, 3.0, 4.0]).unwrap();
+    let model = Model::new().with(Edges).with(AbsDiff::new(x, 1.0));
+    let coefs = Coefs::new(&model, &[-1.0, -0.2]).unwrap();
+    let mut nw = Network::new(4);
+    let mut rng = Rng::seed_from(1);
+    assert_eq!(draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng), Err(Error::NumericAttributes));
+    assert!(draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).is_ok());
+}
+
+#[test]
+fn the_thinning_draw_refuses_dyad_dependent_terms() {
+    let attrs = Attributes::new(4);
+    let model = Model::new().with(Edges).with(DegRange::concurrent());
+    assert!(!model.terms().all(|t| t.split().is_some()));
+    let coefs = Coefs::new(&model, &[-1.0, -0.5]).unwrap();
+    let mut nw = Network::new(4);
+    let mut rng = Rng::seed_from(1);
+    assert_eq!(
+        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng),
+        Err(Error::NotDyadIndependent)
+    );
+}

@@ -228,6 +228,27 @@ impl DynNet {
         Ok(n_types)
     }
 
+    /// Replaces the edges with an exact draw from a dyad-independent ERGM by
+    /// Poisson thinning ([`crate::draw_dyadindep_thinned`]), in place of a time
+    /// step; unlike [`draw_dyadindep`](Self::draw_dyadindep), it handles numeric
+    /// attributes and needs no cache. Returns the number of candidate pairs.
+    ///
+    /// # Errors
+    ///
+    /// If a term of `model` cannot be drawn this way (a dyad-dependent term).
+    pub fn draw_dyadindep_thinned(
+        &mut self,
+        model: &Model,
+        coefs: &Coefs,
+        attrs: &Attributes,
+        rng: &mut Rng,
+    ) -> Result<u64, Error> {
+        let candidates = crate::draw_dyadindep_thinned(&mut self.y, model, coefs, attrs, rng)?;
+        self.form.copy_from(&self.y);
+        self.pers.copy_from(&self.y);
+        Ok(candidates)
+    }
+
     /// One time step: returns the number of MH proposals.
     pub fn step(
         &mut self,
