@@ -15,6 +15,8 @@
 //!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
 //! - [`draw_dyadindep`], [`draw_dyadindep_thinned`]: exact draws, by node
 //!   types or by Poisson thinning;
+//! - [`ModelSpec`]: a model as data, the language-agnostic description
+//!   bindings build (JSON with the `serde` feature);
 //! - [`emhiv`]: the models of EpiModelHIV-p's three networks;
 //! - [`Rng`]: the random number generator, passed explicitly.
 //!
@@ -49,6 +51,7 @@ mod math;
 mod model;
 mod network;
 mod rng;
+pub mod spec;
 mod stergm;
 pub mod term;
 mod thinning;
@@ -60,6 +63,7 @@ pub use error::Error;
 pub use model::{Coefs, Model};
 pub use network::{DegreeNetwork, Network};
 pub use rng::Rng;
+pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
 pub use stergm::{
     DiscordTnt, DynNet, FixedSteps, Observer, Proposal, StergmCoefs, StergmModel, StopRule, TergmControl,
     TergmStop, Toggle, Trace, TraceRow, WeightedTnt,

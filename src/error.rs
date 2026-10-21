@@ -62,6 +62,8 @@ pub enum Error {
     },
     /// The exact draw by node types reads categorical attributes only.
     NumericAttributes,
+    /// A model spec that does not describe a model (`spec::ModelSpec::validate`).
+    InvalidSpec(String),
 }
 
 impl fmt::Display for Error {
@@ -94,6 +96,7 @@ impl fmt::Display for Error {
                 f,
                 "the exact draw by node types needs categorical attributes only; draw by thinning instead"
             ),
+            Self::InvalidSpec(message) => write!(f, "invalid model spec: {message}"),
         }
     }
 }

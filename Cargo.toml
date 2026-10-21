@@ -8,8 +8,18 @@ license = "GPL-3.0-only"
 keywords = ["ergm", "stergm", "network", "mcmc", "epidemiology"]
 categories = ["science", "simulation"]
 publish = false
+# the R package (its own crate, built by R CMD INSTALL)
+exclude = ["r/"]
+
+[features]
+# Serialize and Deserialize for the model specs (`spec`), e.g. as JSON
+serde = ["dep:serde"]
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"
 
 [profile.release]
 codegen-units = 1
