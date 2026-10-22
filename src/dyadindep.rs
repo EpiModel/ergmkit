@@ -8,10 +8,9 @@
 //! skips over its dyads. Cost: `O(n_nodes + n_types^2 + n_edges)`, one random
 //! number per edge plus one per draw.
 //!
-//! [`DrawCache`] keeps the hazards of pairs of node codes across draws, as the
-//! C engine's cache does (`DynNet::draw_dyadindep` uses one). Both are the C
-//! engine's draws, draw for draw: [`draw_dyadindep`] its uncached draw, the
-//! cached one its `dn_draw_dyadindep()`.
+//! [`DrawCache`] keeps the hazards of pairs of node codes across draws
+//! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
+//! draw for draw.
 
 use crate::network::Network;
 use crate::term::{Context, Term};
@@ -148,7 +147,7 @@ impl HazardTable {
 
     /// The shift of the linear predictors from `old` to `new` coefficients, if
     /// only constant terms changed (and stay finite).
-    #[allow(clippy::float_cmp)] // exact comparisons, as the C cache's
+    #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
     fn shift(&self, old: &[f64], new: &[f64]) -> Option<f64> {
         let mut shift = 0.0;
         for (i, (&o, &c)) in old.iter().zip(new).enumerate() {
@@ -182,7 +181,7 @@ impl HazardTable {
     }
 
     /// Records a newly evaluated pair's changes in the constant-term flags.
-    #[allow(clippy::float_cmp)] // exact comparisons, as the C cache's
+    #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
     fn note_changes(&mut self, changes: &[f64]) {
         if self.any {
             for ((constant, &c0), &c) in self.constant.iter_mut().zip(&self.change0).zip(changes) {

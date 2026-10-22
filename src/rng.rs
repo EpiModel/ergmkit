@@ -2,9 +2,9 @@
 //!
 //! xoshiro256\*\* 1.0, seeded with splitmix64, after the public-domain
 //! reference implementations by David Blackman and Sebastiano Vigna
-//! (<https://prng.di.unimi.it>). The same seed gives the same sequence as the
-//! C engine, on every platform. Unlike the C engine, the state is a value
-//! passed explicitly: independent streams are independent `Rng`s.
+//! (<https://prng.di.unimi.it>). The same seed gives the same sequence on every
+//! platform. The state is a value passed explicitly: independent streams are
+//! independent `Rng`s.
 
 /// A xoshiro256\*\* generator.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,7 +67,7 @@ impl Rng {
 }
 
 impl Default for Rng {
-    /// The generator seeded with 0, the C engine's initial state.
+    /// The generator seeded with 0.
     fn default() -> Self {
         Self::seed_from(0)
     }
@@ -78,8 +78,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_the_c_initial_state() {
-        // the C engine's `state` before any rng_seed() call
+    fn default_is_seed_zero() {
+        // splitmix64's expansion of seed 0
         let c = [0xe220_a839_7b1d_cdaf, 0x6e78_9e6a_a1b9_65f4, 0x06c4_5d18_8009_454f, 0xf88b_b8a8_724c_81ec];
         assert_eq!(Rng::default().state, c);
     }

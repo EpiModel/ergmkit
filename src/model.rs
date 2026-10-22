@@ -128,7 +128,8 @@ impl Coefs {
 
     /// The linear predictor of change statistics `changes`: -Inf if one of
     /// the structural zeros changes, the dot product with the finite
-    /// coefficients otherwise (summed in order, as the C engine does).
+    /// coefficients otherwise (summed in statistic order, for reproducible
+    /// chains).
     #[inline]
     pub fn eta(&self, changes: &[f64]) -> f64 {
         if self.zero_terms.iter().any(|&i| changes[i] != 0.0) {

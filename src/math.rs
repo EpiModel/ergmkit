@@ -3,10 +3,10 @@
 #[allow(unsafe_code)]
 mod libm {
     unsafe extern "C" {
-        /// The C library's complementary error function. std links libm on
-        /// every platform Rust targets with a C library, and calling the same
-        /// function as the C engine keeps the stopping rule's decisions
-        /// identical.
+        /// libm's complementary error function (std links libm on every
+        /// platform with a system math library). The stopping rule's decisions
+        /// can depend on its last bit near the threshold, so the recorded
+        /// chains (`tests/golden.rs`) assume this implementation.
         pub safe fn erfc(x: f64) -> f64;
     }
 }

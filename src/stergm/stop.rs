@@ -94,7 +94,7 @@ impl TergmStop {
         }
         // Pr(Z > z) > pval <=> z < z_crit, with z_crit found once by
         // bisection; the tail itself only near z_crit, so that the decisions
-        // are the C engine's bit for bit
+        // are reproducible bit for bit
         let (mut lo, mut hi) = (-40.0_f64, 40.0_f64);
         for _ in 0..200 {
             let mid = 0.5 * (lo + hi);

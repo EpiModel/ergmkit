@@ -2,9 +2,9 @@
 //!
 //! It runs tergm's time step (discordTNT proposals, `Form(formation) +
 //! Persist(persistence)`, tergm's adaptive number of Metropolis-Hastings
-//! proposals) and exact draws from dyad-independent ERGMs. It started as the
-//! Rust port of libergm, the C engine of epimodel-libergm, and gives that
-//! engine's results draw for draw for the same seed (`tests/golden.rs`).
+//! proposals) and exact draws from dyad-independent ERGMs: statnet's
+//! simulations, for the terms it supports. The same seed gives the same chain
+//! on every platform (`tests/golden.rs`).
 //!
 //! The pieces:
 //! - [`Network`]: an undirected network without loops, with uniform edge picks;

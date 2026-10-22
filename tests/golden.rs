@@ -1,22 +1,21 @@
-//! The chains of the C engine, draw for draw, as recorded digests.
+//! Reference chains, as recorded digests.
 //!
-//! These are the scenarios of epimodel-libergm's `rust/checks/tests/c_parity.rs`, which runs them in this
-//! crate and in the C engine (libergm) from the same seeds and checks that both give the same number of MH
-//! proposals per step and the same edges in the same storage order. Here the C side is replaced by a
-//! digest of what both engines gave: the MH proposal counts and the edges, in storage order, after every
-//! step or draw. A change to any draw, any floating-point operation that decides an acceptance, or the
-//! order of the edge array changes the digest.
+//! From fixed seeds and inputs: STERGM steps of three networks with the edges coefficient moving and nodes
+//! deleted and added, kept networks edited between steps, and exact draws through every path of the hazard
+//! cache. Each test folds into a digest the MH proposal counts and the edges, in storage order, after every
+//! step or draw. A change to any draw, any floating-point operation that decides an acceptance, or the order
+//! of the edge array changes the digest. The recorded chains were checked draw for draw against an
+//! independent reference implementation.
 //!
-//! If a change is meant to change the chains, rerun `c_parity.rs` (or check the new chains otherwise) before
-//! recording new digests: a test fails with the digest it got.
+//! If a change is meant to change the chains, check the new chains (statistically, or against a reference)
+//! before recording new digests: a test fails with the digest it got.
 
 use ergmkit::{
     Attributes, Coefs, DiscordTnt, DrawCache, Dyad, DynNet, Rng, StergmModel, TergmControl, TergmStop,
 };
 
-/// The models of the scenarios: EpiModelHIV-p's three networks, as
-/// epimodel-libergm's `rust/emhiv` builds them (and its C engine's `emhiv_*`
-/// models).
+/// The models of the scenarios: an EpiModel HIV model's three networks (main,
+/// casual and one-off partnerships).
 mod emhiv {
     use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
     use ergmkit::{Attributes, Error, Model, StergmModel};

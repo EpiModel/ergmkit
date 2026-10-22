@@ -153,8 +153,8 @@ impl DynNet {
     /// edited its edgelist (EpiModel modules). The edges not in `edges` are
     /// removed first, scanning the edge array from the start (a removal moves
     /// the last edge into the gap, which is then examined), then the missing
-    /// ones are added in the order of `edges`: the C engine's
-    /// `dn_sync_edges()`. Returns the numbers removed and added.
+    /// ones are added in the order of `edges`. Returns the numbers removed and
+    /// added.
     pub fn sync_edges(&mut self, edges: &[Dyad]) -> (usize, usize) {
         let target = Network::from_edges(self.n_nodes(), edges.iter().copied());
         let mut removed = 0;

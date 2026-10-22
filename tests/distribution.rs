@@ -1,6 +1,5 @@
 //! The time step's exact distribution, on a network small enough to list
-//! every state (4 nodes, 6 dyads, 64 networks). Port of the C engine's
-//! `test_stergm.c`.
+//! every state (4 nodes, 6 dyads, 64 networks).
 //!
 //! With a fixed number of proposals long enough to mix, a step from y0 is a
 //! draw from P(y | y0), proportional to exp(eta . g(y | y0)) for Form +

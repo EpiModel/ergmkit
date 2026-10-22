@@ -29,7 +29,7 @@ impl Dyad {
         (self.low, self.high)
     }
 
-    /// A 64-bit key, never 0 (`high` > 0): the C engine's dyad id.
+    /// A 64-bit key, never 0 (`high` > 0): the edge index's key.
     pub(crate) fn key(self) -> u64 {
         u64::from(self.low) | (u64::from(self.high) << 32)
     }

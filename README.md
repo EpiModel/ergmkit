@@ -1,14 +1,20 @@
 # ergmkit
 
 Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
-- **tergm's time step:** discordTNT proposals, `Form(formation) + Persist(persistence)`, and tergm's adaptive
-  number of Metropolis-Hastings proposals;
-- **exact draws from dyad-independent ERGMs:** by node types, with a hazard cache for repeated draws, or by
-  Poisson thinning, which also handles continuous attributes (`nodecov`, `absdiff`).
+- **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
+  discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals;
+- **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
+  without MCMC: by node types, with a hazard cache for repeated draws, or by Poisson thinning, which also
+  handles continuous attributes (`nodecov`, `absdiff`).
 
-Models are lists of terms, built at run time: `edges`, `nodematch` (with `diff` and levels), `nodefactor`,
-`nodemix`, `concurrent` and `degrange`, `isolates`, `nodecov`, `absdiff`. Coefficients come from fits made
-elsewhere (ergm, EpiModel's `netest`): there is no estimation. Structural zeros are -Inf coefficients.
+ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
+terms, the coefficients of an ergm or tergm fit mapped by name, the same distribution. Its STERGM step matches
+tergm's statistically (formation statistics, degree distributions, partnership durations, formation and
+dissolution counts, over many replicates), in a fraction of the time.
+
+Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `nodemix`, `concurrent` and
+`degrange`, `isolates`, `nodecov`, `absdiff`, in undirected networks. Coefficients come from fits made with
+ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
 
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
 their levels in code order. It is the language-agnostic description bindings build (JSON with the `serde`
@@ -16,15 +22,18 @@ feature: `{"ergmkit": 1, "attributes": [...], "terms": [{"term": "nodefactor", "
 gives ergm's names of its statistics, so a fit's coefficients map onto it by name.
 
 **The R package** is [ergmkit-R](https://github.com/AdrienLeGuillou/ergmkit-R) (package `ergmkit`): ergm
-formulas and fits become specs, and the simulations take and return edgelists. It stops at statnet: simulators
-built on it (EpiModel's) live elsewhere. It carries this crate as a git subtree.
+formulas and fits become specs, and the simulations take and return edgelists. It stops at statnet:
+applications built on it live elsewhere.
 
-ergmkit started as the Rust port of libergm, the C engine of
-[epimodel-libergm](https://github.com/AdrienLeGuillou/epimodel-libergm), and gives that engine's chains **draw for draw**: the same
-seed gives the same proposal counts and the same edges, in the same storage order. The C engine matches tergm
-statistically (formation statistics, degree distributions, durations, formation and dissolution counts).
+**Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
+at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
+models, the network steps then run 8 to 9 times faster than with tergm.
 
-No dependencies, no `unsafe` (but one libm binding, `erfc`, so that the stopping rule decides as C does).
+**Reproducible chains.** The same seed gives the same chain on every platform: the same random numbers, the
+same floating-point operations and the same edge order. `tests/golden.rs` records digests of reference
+chains, so a change to any draw fails the tests.
+
+No dependencies (`serde` is optional), no `unsafe` but one binding to libm's `erfc`.
 
 ```sh
 cargo test -j1 --features serde                  # unit, distribution, digest and spec tests
@@ -69,8 +78,8 @@ for _ in 0..52 {
 println!("{} edges", dn.network().n_edges());
 ```
 
-The crate holds no particular project's models: epimodel-libergm's `rust/emhiv`, for one, builds
-EpiModelHIV-p's three networks the same way.
+The crate holds no particular project's models: an application builds its own the same way, from terms or
+from a `ModelSpec`.
 
 ## Layout
 
@@ -94,7 +103,7 @@ src/
 tests/
   distribution.rs exact distribution of a step on a 4-node network
   thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types
-  golden.rs       the C engine's chains, as digests
+  golden.rs       reference chains, as digests
   spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON
 examples/
   stergm.rs          the example above
@@ -105,17 +114,12 @@ See `DESIGN.md` for the choices behind this and what is left.
 ## Status
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
+- **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms.
 - **`WeightedTnt` is an experiment:** a TNT proposal whose non-edges are drawn by propensity. It keeps the
-  model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on EpiModelHIV-p's one-off
-  network, but tergm has no counterpart.
-- **Parity with the C engine** is checked against the C code in epimodel-libergm (`rust/checks`:
-  `tests/c_parity.rs` and `bench_emhiv`, on its `rust/emhiv` models); `tests/golden.rs` keeps that check
-  here, as digests, with a copy of those models.
-- **R:** the package ergmkit, in its own repository (ergmkit-R). epimodel-libergm also has `libergmrs`
-  (`rust/r`), the C engine's R API on this crate, for swapping engines in its experiments.
-- **In epimodel-libergm** this crate is a git subtree (`rust/ergmkit`); changes made there come back here with
-  `git subtree push`.
+  model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on large duration-1
+  networks (an EpiModel HIV model's one-off partnerships, at 100k nodes), but tergm has no counterpart.
+- **R:** the package ergmkit, in its own repository (ergmkit-R).
 
 ## License
 
-GPL-3.0 (`LICENSE`), as ergm, tergm and EpiModel.
+GPL-3.0 (`LICENSE`), as ergm and tergm.

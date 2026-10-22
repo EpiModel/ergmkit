@@ -1,7 +1,8 @@
 # Design of ergmkit
 
-ergmkit started as the Rust port of libergm, the C engine of epimodel-libergm. The goals were:
-- the C engine's results, draw for draw, so the port is checked by equality instead of by statistics;
+The goals:
+- reproducible chains: the same seed gives the same chain on every platform and across versions, so changes
+  are checked by equality (`tests/golden.rs`) on top of the statistical tests;
 - code that reads like the method;
 - room to grow: new terms, attribute kinds, proposals, stopping rules and bindings, without touching the
   engine's core.
@@ -19,13 +20,13 @@ Term (trait) ──► Model ──► Coefs                Proposal (trait)   S
                                   DynNet::step(...)  ──► Network, DegreeNetwork, Rng
 ```
 
-- **`Network`** is the C network: an edge array, so a uniform edge is one random index; an open-addressing
-  index from dyad to position; and the degrees if asked for. Removal swaps the last edge into the hole, as in
-  C, so the array order, and every random edge pick, is the same.
+- **`Network`** is an edge array, so a uniform edge is one random index; an open-addressing index from dyad to
+  position; and the degrees if asked for. Removal swaps the last edge into the hole, so the array order, and
+  every random edge pick, follows from the network's history.
 - **`Rng`** is a value, not a global. Two chains on two threads have two generators, and nothing hidden
   changes between calls.
-- **`DynNet`** holds y, the discord set y xor y0, and the degrees of y | y0 and y & y0 (`DegreeNetwork`), as
-  in C after its optimization O1.
+- **`DynNet`** holds y, the discord set y xor y0, and the degrees of y | y0 and y & y0 (`DegreeNetwork`): the
+  supported terms need those networks' degrees, not their edges.
 
 ## Traits, and where each one is the extension point
 
@@ -33,13 +34,13 @@ Term (trait) ──► Model ──► Coefs                Proposal (trait)   S
 |---|---|---|---|
 | `Term` | `Edges`, `NodeMatch`, `NodeFactor`, `NodeMix`, `DegRange`, `Isolates`, `NodeCov`, `AbsDiff` | static for these (enum `AnyTerm`), dynamic for any other | a term: one `impl Term`, then `Model::with(AnyTerm::custom(term))` |
 | `Proposal` | `DiscordTnt`, `WeightedTnt` (experiment) | static (generic `step`) | e.g. a proposal that respects degree bounds |
-| `StopRule` | `TergmStop`, `FixedSteps` | static | a better rule for duration-1 networks (TODO item 2) |
+| `StopRule` | `TergmStop`, `FixedSteps` | static | a better rule for duration-1 networks |
 | `Observer` | `()` (nothing, compiled away), `Trace` | static | other diagnostics |
 
 **Built-in terms as an enum, others behind the trait.** A model is built at run time from a formula, so
 its terms are a list, and the hot loop calls each term's `add_change` once per proposal.
 - With `Box<dyn Term>` alone, that is one virtual call per term: the one-off model (8 terms) ran 10–20%
-  slower than C's hand-inlined function, and its exact draw 1.4 times slower.
+  slower than a hand-inlined model function, and its exact draw 1.4 times slower.
 - A model now keeps `AnyTerm`, an enum of the built-in terms plus `AnyTerm::Dyn(Box<dyn Term>)`. The
   built-ins are dispatched by a `match` and inlined. A term defined anywhere else still works through the
   trait, at the old cost.
@@ -50,7 +51,7 @@ its terms are a list, and the hot loop calls each term's `add_change` once per p
 the stopping rule as type parameters. The hot loop is monomorphised, with no virtual call for them, and
 `step_observed` with `()` as the observer compiles to the same code as `step`.
 
-**Checked once, then trusted.** The project's "lean wrappers" rule, in types:
+**Checked once, then trusted.** In types:
 - the constructors check their inputs and return `Result<_, Error>`: `Attributes::insert` (codes in range),
   `Coefs::new` (lengths; NaN and +Inf rejected), `TergmStop::new`, `DiscordTnt::new`;
 - the step and the draw take only checked types, so they cannot fail and carry no checks.
@@ -71,25 +72,25 @@ the model (`attributes()`, `build()`, `model_coefs()`). With the `serde` feature
 taking only its own fields (a misspelt or unsupported argument is an error, not dropped). The front ends stay
 in their languages: the R package parses ergm formulas into specs; it has no ergm logic beyond that.
 
-## Draw-for-draw parity
+## Reproducible chains
 
-Same draws means:
-1. The same random numbers in the same order. The RNG is the same algorithm. The proposal, the acceptance
-   test (`cutoff >= 0 || ln(u) < cutoff`, so u is drawn only when needed), the stopping rule's
-   `round(unif())` and the exact draw consume them in C's order.
+The same chain from the same seed means:
+1. The same random numbers in the same order. The proposal, the acceptance test (`cutoff >= 0 || ln(u) <
+   cutoff`, so u is drawn only when needed), the stopping rule's `round(unif())` and the exact draw consume
+   them in a fixed order.
 2. The same floating-point operations in the same order. The linear predictor sums in statistic order, from
    0.0, with an explicit loop: `Iterator::sum` starts from -0.0. The proposal ratio, the decayed sums of the
-   stopping rule and the hazards of the exact draw are written as in C. `ln`, `exp`, `ln_1p` and `sqrt`
-   are the platform's libm calls, as in C. `erfc` is not in Rust's std, so `math.rs` binds libm's: a pure
-   Rust `erfc` could differ in the last bit, and change a decision when z is within 1e-6 of the threshold.
+   stopping rule and the hazards of the exact draw are written in a fixed order. `ln`, `exp`, `ln_1p` and
+   `sqrt` are the platform's libm calls. `erfc` is not in Rust's std, so `math.rs` binds libm's: another
+   implementation could differ in the last bit, and change a decision when z is within 1e-6 of the threshold.
 3. The same data-structure order: edge arrays with swap-remove, nodes grouped by type in order of first
    appearance, members in node order.
 
-epimodel-libergm's `rust/checks/tests/c_parity.rs` checks all three against the C code: 24 steps of each
-EpiModelHIV-p network from the same seed in both engines, with the edges coefficient moving and nodes deleted
-and added between steps, and exact draws through every path of the hazard cache. Its `bench_emhiv` checks it
-again at 10k and 100k nodes. Here, `tests/golden.rs` runs the same scenarios and compares digests of the
-chains (MH proposal counts and edges in storage order) with those both engines gave.
+`tests/golden.rs` records digests of chains from fixed seeds (MH proposal counts and edges in storage order):
+24 steps of three STERGMs (an EpiModel HIV model's main, casual and one-off networks), with the edges
+coefficient moving and nodes deleted and added between steps, and exact draws through every path of the hazard
+cache. The recorded chains were checked against an independent reference implementation, draw for draw. A
+change meant to change the chains needs new digests, checked the same way or statistically.
 
 ## Extending
 
@@ -108,48 +109,39 @@ mu / mu_bound. It costs about 3 candidates per edge.
 
 **Shared partners and triangles** (`gwesp`).
 - These need the neighbourhoods of the evaluation network: y | y0 or y & y0 in a step. `DegreeNetwork`
-  keeps no edges, as in C since O1.
+  keeps no edges.
 - Two options:
   - keep those two networks in full again (memory, and some speed);
   - derive their neighbourhoods from y and the discord set: N_{y|y0}(i) = N_y(i) ∪ (discord partners of i
     not in y), and likewise for y & y0.
 - Either way, `Context` gains a neighbourhood view, e.g. a `&dyn Neighbors` or an enum over the three
   networks, and `Network` an adjacency structure, since its edge array alone cannot list a node's partners.
-- See epimodel-libergm's `docs/extending.md` for the C side of the same question.
 
-**Another stopping rule.** `impl StopRule`. epimodel-libergm's TODO item 2 found that tergm's rule ends
-duration-1 chains early. A rule sized by the network (proposals ∝ edges / acceptance) is one `impl` and needs
-no change to the step.
+**Another stopping rule.** `impl StopRule`. tergm's rule ends the chains of duration-1 networks early: it
+cannot see the slow replacement of the previous step's edges. A rule sized by the network (proposals ∝ edges
+/ acceptance) is one `impl` and needs no change to the step.
 
 **Bindings.**
 - R: the R package `ergmkit` (repository ergmkit-R, extendr, this crate as a subtree), the statnet side only: formulas and fits to specs, simulation
   on edgelists. Stateless: specs go to Rust as JSON at every call, so nothing can go stale. Simulators built
   on it (EpiModel's network step) live outside it.
-- R, for epimodel-libergm's experiments: its `rust/r` is the R package `libergmrs`, the C engine's R API on
-  this crate.
-  - It exposes `libergmr`'s functions with the same arguments: `dn_new`, `stergm_step`,
-    `dn_draw_dyadindep`, `set_seed`, ...
-  - Its models are named as in `libergmr` and built from terms, in a table (`SPECS`) of attribute names,
-    levels and a builder, or defined from R (`define_model`).
-  - The RNG is one stream per R session, seeded like the C engine's, so a caller can swap engines and get
-    the same chains.
 - Python: PyO3 + maturin, taking specs as JSON (or dicts through serde).
-- Julia, or anything that speaks C: a small `ergmkit-capi` crate with `extern "C"` functions and a cbindgen
-  header.
+- Julia, or any language with a foreign-function interface: a small `ergmkit-capi` crate exporting a stable
+  ABI (`extern` functions and a generated header).
 
-## Not ported (yet)
+## Not implemented (yet)
 
-- **libergm's older ERGM path** (`sample_model`, the Hamming / OU stopping rule): not used by the STERGM
-  engine.
+- **An MCMC sampler for static ERGMs with dyad-dependent terms** (ergm's `simulate()` beyond the exact draws
+  of dyad-independent models).
 
 ## Where the time goes, and what to try
 
 Per proposal: a random dyad or edge, two index lookups, one `Model::add_change` (a virtual call per term),
-the dot product, and a `ln`. Against C:
+the dot product, and a `ln`. What could make it faster:
 - **Bounds checks.** Every `out[k]` and attribute read is checked. Unchecked access in the terms' hot paths
   (safe by construction from the checked handles) would remove them; measure first.
 - **Attribute access.** `Attributes::code` goes through two vectors. A dense per-node row of the codes a
   model reads, built once per step, is one cache line per node.
-- **Dispatch.** See "Why `dyn Term`" above.
-- **Hashing.** The index uses the C hash and probing. A Swiss table (`hashbrown`) with a fast hasher may beat
-  it at 100k nodes. Benchmark with epimodel-libergm's `bench_emhiv`.
+- **Dispatch.** See "Built-in terms as an enum" above.
+- **Hashing.** The index is open addressing with linear probing and the murmur3 finalizer. A Swiss table
+  (`hashbrown`) with a fast hasher may beat it at 100k nodes; measure on networks that large first.

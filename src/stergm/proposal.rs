@@ -54,7 +54,8 @@ impl DiscordTnt {
 }
 
 impl Proposal for DiscordTnt {
-    // The draws and the arithmetic are the C engine's, in the same order.
+    // The draws and the arithmetic are in a fixed order: the recorded chains
+    // (tests/golden.rs) depend on it.
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
