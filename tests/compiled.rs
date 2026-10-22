@@ -151,8 +151,14 @@ fn run(big: bool, persistence: bool) {
             let (ids, new) = pop.churn(6, 8);
             reference.delete_nodes(&ids).unwrap();
             reference.add_nodes(8);
-            compiled.delete_nodes(&ids).unwrap();
-            compiled.add_nodes(new).unwrap();
+            if t == 8 {
+                // in one go, with the reference's network
+                let edges: Vec<Dyad> = reference.network().edges().to_vec();
+                compiled.rebuild(&ids, new, edges).unwrap();
+            } else {
+                compiled.delete_nodes(&ids).unwrap();
+                compiled.add_nodes(new).unwrap();
+            }
         }
         if t > 0 {
             pop.redraw_deg();

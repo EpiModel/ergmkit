@@ -463,6 +463,58 @@ impl CompiledStergm {
         Ok(())
     }
 
+    /// Departures (`deleted`, as [`delete_nodes`](Self::delete_nodes)), then
+    /// arrivals (`added`, as [`add_nodes`](Self::add_nodes)), then the network
+    /// of `edges` (distinct dyads, on the new population): one rebuild of the
+    /// network, where the three calls make two.
+    ///
+    /// # Errors
+    ///
+    /// As [`delete_nodes`](Self::delete_nodes) and [`add_nodes`](Self::add_nodes)
+    /// (then nothing changes).
+    pub fn rebuild(
+        &mut self,
+        deleted: &[u32],
+        added: Vec<AttrColumn>,
+        edges: impl IntoIterator<Item = Dyad>,
+    ) -> Result<(), Error> {
+        let n = self.attrs.n_nodes();
+        let mut gone = vec![false; n];
+        for &id in deleted {
+            if id as usize >= n || gone[id as usize] {
+                return Err(Error::InvalidNode(id));
+            }
+            gone[id as usize] = true;
+        }
+        let (mut codes, mut values) = (Vec::new(), Vec::new());
+        for column in added {
+            match column {
+                AttrColumn::Codes(c) if values.is_empty() => codes.push(c),
+                AttrColumn::Values(v) => values.push(v),
+                AttrColumn::Codes(_) => {
+                    return Err(Error::InvalidControl("rebuild: the categorical columns come first"));
+                }
+            }
+        }
+        let kept: Vec<u32> = (0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect();
+        let mut attrs = self.attrs.subset(&kept);
+        attrs.push_nodes(&codes, &values)?;
+        let n_kept = kept.len();
+        let added: Vec<u32> = (n_kept..attrs.n_nodes()).map(|v| v as u32).collect();
+        self.attrs = attrs;
+        for c in std::iter::once(&mut self.formation).chain(self.persistence.as_mut()) {
+            c.nodal = kept.iter().map(|&v| c.nodal[v as usize]).collect();
+            c.nodal.resize(self.attrs.n_nodes(), 0.0);
+            if c.n_types > 0 {
+                c.types = kept.iter().map(|&v| c.types[v as usize]).collect();
+                c.types.resize(self.attrs.n_nodes(), 0);
+            }
+            c.refresh(&self.attrs, &added);
+        }
+        self.dn = DynNet::new(self.attrs.n_nodes() as u32, edges);
+        Ok(())
+    }
+
     /// Replaces the network with the edges `edges` (distinct dyads).
     pub fn set_edges(&mut self, edges: impl IntoIterator<Item = Dyad>) {
         self.dn = DynNet::new(self.attrs.n_nodes() as u32, edges);
