@@ -12,6 +12,9 @@
 //!  "terms": [{"term": "edges"}, {"term": "nodefactor", "attr": "race"}, {"term": "absdiff", "attr": "age"}]}
 //! ```
 //!
+//! `examples/spec-example.json` is the reference example of the format, with
+//! every term (the README documents it).
+//!
 //! A spec keeps every level of every term (ergm's `levels = TRUE`), so it does
 //! not depend on which levels a fit dropped. [`ModelSpec::names`] gives ergm's
 //! names of its statistics, and [`ModelSpec::coef_index`] matches a fit's

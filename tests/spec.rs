@@ -263,3 +263,40 @@ fn json_round_trip() {
         assert!(serde_json::from_str::<ModelSpec>(&text).is_err(), "{term}");
     }
 }
+
+/// The reference example of the format (`examples/spec-example.json`): every
+/// term, a numeric attribute and blocks; 21 statistics, as ergm names them.
+#[cfg(feature = "serde")]
+#[test]
+fn example_spec_file() {
+    let text = include_str!("../examples/spec-example.json");
+    let spec: ModelSpec = serde_json::from_str(text).unwrap();
+    spec.validate().unwrap();
+    let mut expected = vec!["edges".to_owned()];
+    expected.extend((1..=5).map(|l| format!("nodematch.age.grp.{l}")));
+    expected.extend(["B", "H", "W"].map(|l| format!("nodefactor.race.{l}")));
+    expected.push("nodematch.race".to_owned());
+    for (a, b) in [("I", "I"), ("I", "R"), ("R", "R"), ("I", "V"), ("R", "V"), ("V", "V")] {
+        expected.push(format!("mix.role.class.{a}.{b}"));
+    }
+    expected.extend(["nodecov.age", "absdiff0.5.age", "concurrent", "deg3+", "isolates"].map(str::to_owned));
+    assert_eq!(spec.names().unwrap(), expected);
+    assert_eq!(spec.blocks[0].pairs, [["I".to_owned(), "I".to_owned()], ["R".to_owned(), "R".to_owned()]]);
+    // it builds: 21 statistics and the blocks' nodemix (6 cells)
+    let n = 20;
+    let columns = spec
+        .attributes
+        .iter()
+        .map(|a| {
+            if a.numeric {
+                AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())
+            } else {
+                AttrColumn::Codes((0..n).map(|v| v % a.levels.len() as u32).collect())
+            }
+        })
+        .collect();
+    let attrs = spec.attributes(n as usize, columns).unwrap();
+    assert_eq!(spec.build(&attrs).unwrap().len(), 21 + 6);
+    let back: ModelSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
+    assert_eq!(back, spec);
+}

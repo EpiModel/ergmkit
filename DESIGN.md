@@ -69,7 +69,9 @@ A binding should not re-implement what a model is. `ModelSpec` is the one descri
 The crate gives what bindings would otherwise each write: validation, ergm's names of the statistics
 (`names()`), the mapping of a fit's named coefficients (`coef_index()`, `coefs_by_name()`), attribute tables and
 the model (`attributes()`, `build()`, `model_coefs()`). With the `serde` feature a spec is JSON, each term
-taking only its own fields (a misspelt or unsupported argument is an error, not dropped). The front ends stay
+taking only its own fields (a misspelt or unsupported argument is an error, not dropped). The crate is the
+format's reference: `examples/spec-example.json` is its example, documented in the README, and
+`tests/spec.rs` checks it. The front ends stay
 in their languages: the R package parses ergm formulas into specs; it has no ergm logic beyond that.
 
 ## Reproducible chains

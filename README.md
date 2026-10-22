@@ -17,9 +17,9 @@ Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `n
 ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
 
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
-their levels in code order. It is the language-agnostic description bindings build (JSON with the `serde`
-feature: `{"ergmkit": 1, "attributes": [...], "terms": [{"term": "nodefactor", "attr": "race"}, ...]}`), and it
-gives ergm's names of its statistics, so a fit's coefficients map onto it by name.
+their levels in code order. It is the language-agnostic description bindings build, JSON with the `serde`
+feature (see [The model spec](#the-model-spec-json) below), and it gives ergm's names of its statistics, so a
+fit's coefficients map onto it by name.
 
 **The R package** is [ergmkit-R](https://github.com/AdrienLeGuillou/ergmkit-R) (package `ergmkit`): ergm
 formulas and fits become specs, and the simulations take and return edgelists. It stops at statnet:
@@ -81,6 +81,72 @@ println!("{} edges", dn.network().n_edges());
 The crate holds no particular project's models: an application builds its own the same way, from terms or
 from a `ModelSpec`.
 
+## The model spec (JSON)
+
+The format bindings exchange models in; this crate is its reference (`src/spec.rs`). Bindings provide specs
+from their own model syntax, as the R package does from ergm formulas, and the crate validates them, names
+their statistics and builds the models.
+
+`examples/spec-example.json` is the reference example: the spec of the ergm formula
+
+```r
+~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") + nodematch("race", levels = c("B", "H")) +
+  nodemix("role.class") + nodecov("age") + absdiff("age", pow = 0.5) + concurrent + degrange(from = 3) +
+  isolates
+```
+
+with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose `age.grp` takes the values 1 to
+5, `race` B, H and W, and `role.class` I, R and V:
+
+```json
+{
+  "ergmkit": 1,
+  "attributes": [
+    {"name": "age.grp", "levels": ["1", "2", "3", "4", "5"]},
+    {"name": "race", "levels": ["B", "H", "W"]},
+    {"name": "role.class", "levels": ["I", "R", "V"]},
+    {"name": "age", "numeric": true}
+  ],
+  "terms": [
+    {"term": "edges"},
+    {"term": "nodematch", "attr": "age.grp", "diff": true},
+    {"term": "nodefactor", "attr": "race"},
+    {"term": "nodematch", "attr": "race", "levels": ["B", "H"]},
+    {"term": "nodemix", "attr": "role.class"},
+    {"term": "nodecov", "attr": "age"},
+    {"term": "absdiff", "attr": "age", "pow": 0.5},
+    {"term": "concurrent"},
+    {"term": "degrange", "from": 3},
+    {"term": "isolates"}
+  ],
+  "blocks": [
+    {"attr": "role.class", "pairs": [["I", "I"], ["R", "R"]]}
+  ]
+}
+```
+
+| field | what |
+|---|---|
+| `ergmkit` | the format's version, 1 |
+| `attributes` | the attributes the terms read, in the order their values are given: a categorical one with `levels`, the labels of its levels in code order (a node with code k has level `levels[k]`); a numeric one with `"numeric": true` |
+| `terms` | the terms, in the order of the statistics; each takes only its own fields (anything else is an error) |
+| `blocks` | optional: pairs of levels of an attribute whose dyads cannot be edges (structural zeros, not statistics) |
+
+| term | fields | statistics | names |
+|---|---|---|---|
+| `edges`, `concurrent`, `isolates` | none | 1 | `edges`, `concurrent`, `isolates` |
+| `nodematch` | `attr`; `diff: true`, or `levels` (labels) | 1 (matches on every level, or on the given `levels`); one per level with `diff` | `nodematch.race`; `nodematch.race.B`, ... |
+| `nodefactor` | `attr` | one per level | `nodefactor.race.B`, ... |
+| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a | `mix.role.class.I.R`, ... |
+| `nodecov` | `attr`, numeric | 1 | `nodecov.age` |
+| `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 | `absdiff.age`, `absdiff0.5.age` |
+| `degrange` | `from` (at least 1; `to` is infinite) | 1 | `deg3+` |
+
+Every level is kept, so the example has 21 statistics. A fit's coefficients map onto them by name
+(`ModelSpec::coefs_by_name`, `offset()` stripped), and the levels it dropped get 0. `examples/spec.rs` reads the
+file, maps coefficients by name and simulates a year of steps (`cargo run --example spec --features serde`);
+`tests/spec.rs` checks the file's names.
+
 ## Layout
 
 ```
@@ -104,9 +170,11 @@ tests/
   distribution.rs exact distribution of a step on a 4-node network
   thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types
   golden.rs       reference chains, as digests
-  spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON
+  spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON, the example file
 examples/
   stergm.rs          the example above
+  spec-example.json  the reference example of the model spec (JSON)
+  spec.rs            a model from that file: names, coefficients by name, a year of steps
 ```
 
 See `DESIGN.md` for the choices behind this and what is left.
