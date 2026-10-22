@@ -13,6 +13,8 @@
 //!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
 //! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
 //!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
+//! - [`CompiledStergm`]: a STERGM compiled for a simulation, its toggles scored
+//!   from precomputed parts and kept up to date between steps (experiment);
 //! - [`draw_dyadindep`], [`draw_dyadindep_thinned`]: exact draws, by node
 //!   types or by Poisson thinning;
 //! - [`ModelSpec`]: a model as data, the language-agnostic description
@@ -47,6 +49,7 @@
 //! ```
 
 mod attrs;
+mod compiled;
 mod dyad;
 mod dyadindep;
 mod error;
@@ -60,6 +63,7 @@ pub mod term;
 mod thinning;
 
 pub use attrs::{AttrId, Attributes, Categorical, NumId, Numeric};
+pub use compiled::CompiledStergm;
 pub use dyad::Dyad;
 pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
 pub use error::Error;
@@ -68,7 +72,7 @@ pub use network::{DegreeNetwork, Network};
 pub use rng::Rng;
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
 pub use stergm::{
-    DiscordTnt, DynNet, FixedSteps, Observer, Proposal, StergmCoefs, StergmModel, StopRule, TergmControl,
-    TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
+    DiscordTnt, DynNet, FixedSteps, Observer, Proposal, Score, StergmCoefs, StergmModel, StopRule,
+    TergmControl, TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
 };
 pub use thinning::draw_dyadindep_thinned;

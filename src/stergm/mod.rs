@@ -91,6 +91,16 @@ impl DynNet {
         Self { y, discord: Network::new(n_nodes), form, pers, draw_cache: DrawCache::default() }
     }
 
+    /// The degrees of y | y0, where formation statistics are evaluated.
+    pub fn formation_degrees(&self) -> &[u32] {
+        self.form.degrees()
+    }
+
+    /// The degrees of y & y0, where persistence statistics are evaluated.
+    pub fn persistence_degrees(&self) -> &[u32] {
+        self.pers.degrees()
+    }
+
     /// The current network.
     pub fn network(&self) -> &Network {
         &self.y
@@ -277,7 +287,30 @@ impl DynNet {
         rng: &mut Rng,
         observer: &mut impl Observer,
     ) -> u32 {
-        let mut scorer = Scorer::new(model, coefs, attrs);
+        self.run(&mut Scorer::new(model, coefs, attrs), proposal, stop, rng, observer)
+    }
+
+    /// One time step scored by `scorer` instead of a model's terms (a compiled
+    /// model, [`CompiledStergm`](crate::CompiledStergm)): returns the number of
+    /// MH proposals.
+    pub fn step_scored(
+        &mut self,
+        scorer: &mut impl Score,
+        proposal: &impl Proposal,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+    ) -> u32 {
+        self.run(scorer, proposal, stop, rng, &mut ())
+    }
+
+    fn run(
+        &mut self,
+        scorer: &mut impl Score,
+        proposal: &impl Proposal,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+        observer: &mut impl Observer,
+    ) -> u32 {
         let mut accepted = 0;
         let mut step = 0;
         stop.start();
@@ -325,8 +358,13 @@ impl DynNet {
 /// The log acceptance odds of a toggle, before its proposal ratio: the linear
 /// predictor of its change statistics, on y & y0 with the persistence model
 /// for a dyad of y0, on y | y0 with the formation model otherwise (on y
-/// without persistence), negated when it removes an edge. Keeps the change
-/// buffer of a step.
+/// without persistence), negated when it removes an edge.
+pub trait Score {
+    /// The log odds of `toggle` on `dn`.
+    fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64;
+}
+
+/// [`Score`] from a model's terms. Keeps the change buffer of a step.
 struct Scorer<'a> {
     model: &'a StergmModel,
     coefs: &'a StergmCoefs,
@@ -339,7 +377,9 @@ impl<'a> Scorer<'a> {
     fn new(model: &'a StergmModel, coefs: &'a StergmCoefs, attrs: &'a Attributes) -> Self {
         Self { model, coefs, attrs, changes: vec![0.0; model.change_len()] }
     }
+}
 
+impl Score for Scorer<'_> {
     #[inline]
     fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
         let (degrees, model, coefs) = match (&self.model.persistence, &self.coefs.persistence) {

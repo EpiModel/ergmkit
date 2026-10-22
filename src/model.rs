@@ -15,9 +15,9 @@ use std::ops::Range;
 /// ```
 #[derive(Debug, Default)]
 pub struct Model {
-    terms: Vec<AnyTerm>,
+    pub(crate) terms: Vec<AnyTerm>,
     // where each term's statistics are
-    ranges: Vec<Range<usize>>,
+    pub(crate) ranges: Vec<Range<usize>>,
     len: usize,
 }
 
