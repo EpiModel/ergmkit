@@ -154,10 +154,10 @@ fn run(big: bool, persistence: bool) {
             if t == 8 {
                 // in one go, with the reference's network
                 let edges: Vec<Dyad> = reference.network().edges().to_vec();
-                compiled.rebuild(&ids, new, edges).unwrap();
+                compiled.rebuild(&ids, 8, new, edges).unwrap();
             } else {
                 compiled.delete_nodes(&ids).unwrap();
-                compiled.add_nodes(new).unwrap();
+                compiled.add_nodes(8, new).unwrap();
             }
         }
         if t > 0 {
@@ -232,4 +232,18 @@ fn structural_zeros_are_fixed() {
     assert!(c.set_coefs(&wrong, Some(&[3.0; 6])).is_err());
     assert!(c.set_coefs(&form, None).is_err());
     assert!(c.set_coefs(&form, Some(&[2.0; 6])).is_ok());
+}
+
+/// A model that reads no attribute: arrivals are counted, not inferred from
+/// their (empty) attribute columns.
+#[test]
+fn arrivals_without_attributes() {
+    let model = StergmModel { formation: Model::new().with(Edges), persistence: None };
+    let attrs = Attributes::new(10);
+    let mut c = CompiledStergm::new(model, attrs, &[-1.0], None, TergmControl::default(), 0.0, []).unwrap();
+    c.add_nodes(3, Vec::new()).unwrap();
+    assert_eq!(c.network().n_nodes(), 13);
+    c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)]).unwrap();
+    assert_eq!((c.network().n_nodes(), c.attributes().n_nodes()), (15, 15));
+    c.step(&mut Rng::seed_from(1));
 }

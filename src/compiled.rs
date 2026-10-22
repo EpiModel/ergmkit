@@ -448,14 +448,14 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Adds nodes without edges: per attribute, in the table's order (the
-    /// categorical columns, then the numeric ones), the new nodes' codes or
-    /// values.
+    /// Adds `n_new` nodes without edges: per attribute, in the table's order
+    /// (the categorical columns, then the numeric ones), the new nodes' codes
+    /// or values.
     ///
     /// # Errors
     ///
     /// As [`Attributes::push_nodes`], or a column of the wrong kind.
-    pub fn add_nodes(&mut self, columns: Vec<AttrColumn>) -> Result<(), Error> {
+    pub fn add_nodes(&mut self, n_new: usize, columns: Vec<AttrColumn>) -> Result<(), Error> {
         let (mut codes, mut values) = (Vec::new(), Vec::new());
         for column in columns {
             match column {
@@ -467,8 +467,7 @@ impl CompiledStergm {
             }
         }
         let n_old = self.attrs.n_nodes();
-        self.attrs.push_nodes(&codes, &values)?;
-        let n_new = self.attrs.n_nodes() - n_old;
+        self.attrs.push_nodes(n_new, &codes, &values)?;
         self.dn.add_nodes(n_new as u32);
         let added: Vec<u32> = (n_old..n_old + n_new).map(|v| v as u32).collect();
         for c in std::iter::once(&mut self.formation).chain(self.persistence.as_mut()) {
@@ -482,7 +481,7 @@ impl CompiledStergm {
     }
 
     /// Departures (`deleted`, as [`delete_nodes`](Self::delete_nodes)), then
-    /// arrivals (`added`, as [`add_nodes`](Self::add_nodes)), then the network
+    /// `n_added` arrivals (`added`, as [`add_nodes`](Self::add_nodes)), then the network
     /// of `edges` (distinct dyads, on the new population): one rebuild of the
     /// network, where the three calls make two.
     ///
@@ -493,6 +492,7 @@ impl CompiledStergm {
     pub fn rebuild(
         &mut self,
         deleted: &[u32],
+        n_added: usize,
         added: Vec<AttrColumn>,
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<(), Error> {
@@ -516,7 +516,7 @@ impl CompiledStergm {
         }
         let kept: Vec<u32> = (0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect();
         let mut attrs = self.attrs.subset(&kept);
-        attrs.push_nodes(&codes, &values)?;
+        attrs.push_nodes(n_added, &codes, &values)?;
         let n_kept = kept.len();
         let added: Vec<u32> = (n_kept..attrs.n_nodes()).map(|v| v as u32).collect();
         self.attrs = attrs;

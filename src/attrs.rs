@@ -233,15 +233,14 @@ impl Attributes {
         self.columns[id.0].codes[node as usize]
     }
 
-    /// Appends nodes: for each categorical column, in order, the new nodes'
-    /// codes; for each numeric column, their values.
+    /// Appends `n_new` nodes: for each categorical column, in order, the new
+    /// nodes' codes; for each numeric column, their values.
     ///
     /// # Errors
     ///
-    /// If the columns differ in number from the table's, or in length from each
-    /// other, or a code or value is out of range (then nothing changes).
-    pub fn push_nodes(&mut self, codes: &[Vec<u32>], values: &[Vec<f64>]) -> Result<(), Error> {
-        let n_new = codes.first().map(Vec::len).or_else(|| values.first().map(Vec::len)).unwrap_or(0);
+    /// If the columns differ in number from the table's, or a column's length
+    /// from `n_new`, or a code or value is out of range (then nothing changes).
+    pub fn push_nodes(&mut self, n_new: usize, codes: &[Vec<u32>], values: &[Vec<f64>]) -> Result<(), Error> {
         if codes.len() != self.columns.len() || values.len() != self.numeric.len() {
             return Err(Error::AttributeLength {
                 name: "(new nodes)".to_owned(),
