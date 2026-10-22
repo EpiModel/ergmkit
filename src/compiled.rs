@@ -393,6 +393,24 @@ impl CompiledStergm {
         Ok(())
     }
 
+    /// New codes for some nodes (`nodes`, `codes`) of the categorical attribute
+    /// `name`: the update of [`set_codes`](Self::set_codes) without passing every
+    /// node.
+    ///
+    /// # Errors
+    ///
+    /// As [`Attributes::get`] and [`Attributes::set_codes_at`].
+    pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
+        let attr = self.attrs.get(name)?;
+        self.attrs.set_codes_at(attr, nodes, codes)?;
+        for c in std::iter::once(&mut self.formation).chain(self.persistence.as_mut()) {
+            if c.reads(attr.id) {
+                c.refresh(&self.attrs, nodes);
+            }
+        }
+        Ok(())
+    }
+
     /// New values for the numeric attribute `name` (every node).
     ///
     /// # Errors

@@ -173,6 +173,45 @@ impl Attributes {
         &self.numeric[id.0].name
     }
 
+    /// The names of the categorical columns, in the table's order.
+    pub fn categorical_names(&self) -> Vec<&str> {
+        self.columns.iter().map(|c| c.name.as_str()).collect()
+    }
+
+    /// The names of the numeric columns, in the table's order.
+    pub fn numeric_names(&self) -> Vec<&str> {
+        self.numeric.iter().map(|c| c.name.as_str()).collect()
+    }
+
+    /// Sets the codes of some nodes of a categorical column.
+    ///
+    /// # Errors
+    ///
+    /// If `nodes` and `codes` differ in length, a node is outside the table or
+    /// a code is out of range (then nothing changes).
+    pub fn set_codes_at(&mut self, attr: Categorical, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
+        let column = &self.columns[attr.id.0];
+        if nodes.len() != codes.len() {
+            return Err(Error::AttributeLength {
+                name: column.name.clone(),
+                expected: nodes.len(),
+                found: codes.len(),
+            });
+        }
+        if let Some(&v) = nodes.iter().find(|&&v| v as usize >= self.n_nodes) {
+            return Err(Error::InvalidNode(v));
+        }
+        if let Some((k, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= column.levels) {
+            let (name, levels) = (column.name.clone(), column.levels);
+            return Err(Error::CodeOutOfRange { name, node: nodes[k] as usize, code, levels });
+        }
+        let column = &mut self.columns[attr.id.0];
+        for (&v, &c) in nodes.iter().zip(codes) {
+            column.codes[v as usize] = c;
+        }
+        Ok(())
+    }
+
     /// The name of a column.
     pub fn name(&self, id: AttrId) -> &str {
         &self.columns[id.0].name

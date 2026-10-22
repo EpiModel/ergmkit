@@ -161,8 +161,17 @@ fn run(big: bool, persistence: bool) {
             }
         }
         if t > 0 {
+            let old = pop.codes[2].clone();
             pop.redraw_deg();
-            compiled.set_codes("deg", pop.codes[2].clone()).unwrap();
+            if t % 2 == 0 {
+                compiled.set_codes("deg", pop.codes[2].clone()).unwrap();
+            } else {
+                // only the changed nodes
+                let nodes: Vec<u32> =
+                    (0..old.len() as u32).filter(|&v| old[v as usize] != pop.codes[2][v as usize]).collect();
+                let codes: Vec<u32> = nodes.iter().map(|&v| pop.codes[2][v as usize]).collect();
+                compiled.update_codes("deg", &nodes, &codes).unwrap();
+            }
         }
         form[0] += 0.02 * (f64::from(t % 5) - 2.0);
         if t == 7 {
