@@ -142,8 +142,34 @@ Per proposal: a random dyad or edge, two index lookups, one `Model::add_change` 
 the dot product, and a `ln`. What could make it faster:
 - **Bounds checks.** Every `out[k]` and attribute read is checked. Unchecked access in the terms' hot paths
   (safe by construction from the checked handles) would remove them; measure first.
-- **Attribute access.** `Attributes::code` goes through two vectors. A dense per-node row of the codes a
-  model reads, built once per step, is one cache line per node.
+- **Attribute access.** `Attributes::code` goes through two vectors. See the next section.
 - **Dispatch.** See "Built-in terms as an enum" above.
 - **Hashing.** The index is open addressing with linear probing and the murmur3 finalizer. A Swiss table
   (`hashbrown`) with a fast hasher may beat it at 100k nodes; measure on networks that large first.
+
+## To study: attribute storage
+
+Categorical codes are `u32` and numeric values `f64`. Narrower or differently laid out storage was measured once
+(2026-10-22), on an EpiModel HIV model's three networks at 100k nodes, 30 paired rounds on one exclusive node.
+Each variant gave the same chains as the current storage. Time relative to the current storage:
+
+| variant | steps | exact draw by types | building the table |
+|---|---|---|---|
+| codes as `u16` | −1.7 to −2.0% (−3.6% with numeric terms) | −2.7% | −9% |
+| codes as `u8` (at most 256 levels) | −3.8 to −4.6% (−7.1%) | −10% | −10% |
+| per attribute, the narrowest of u8/u16/u32, chosen at each read | −1.5 to −2.7% | +8% | −7% |
+| node-major rows (a node's codes together), `u32` | −1.4 to −4.6% | +32% | +311% |
+| node-major rows of `u8` | −5.4 to −11.3% | +15% | +236% |
+| numeric values as `f32` | none measurable | — | −10% |
+
+At that size the network steps are a small part of an epidemic simulation (3 of 30 minutes), so none was
+adopted. Worth studying when network steps come to dominate:
+- **The width chosen once per model, not per read:** make `Attributes`, `Context`, `Term`, `Model` and the step
+  generic over the code type, and pick u8, u16 or u32 from the model's largest number of levels, with one
+  dispatch per step. That should give `u8`'s gain without its cap, at the cost of a type parameter through the
+  API (`Term<C>` for custom terms).
+- **Node-major rows built in one pass** (not column by column, with relayouts) and reused across steps while
+  the attributes do not change. These were the largest step gains, for models that read many attributes per
+  node.
+- **Where the steps spend their time otherwise:** the edge index, the degrees and the random numbers. Profile
+  before choosing.
