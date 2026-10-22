@@ -95,6 +95,14 @@ pub trait Term: Debug + Send + Sync {
         0.0
     }
 
+    /// For a [`Split::Nodal`] term: adds the part of eta of every node to
+    /// `out` (one value per node), as [`node_eta`](Self::node_eta) node by node.
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (v, o) in out.iter_mut().enumerate() {
+            *o += self.node_eta(attrs, coefs, v as u32);
+        }
+    }
+
     /// For a [`Split::Dyadic`] term: an upper bound of its part of eta over
     /// every dyad, 0 or more, with the term's coefficients `coefs`.
     fn eta_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
@@ -196,6 +204,10 @@ impl Term for AnyTerm {
 
     fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
         dispatch!(self, t => t.node_eta(attrs, coefs, node))
+    }
+
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        dispatch!(self, t => t.add_node_etas(attrs, coefs, out));
     }
 
     fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {

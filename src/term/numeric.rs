@@ -47,6 +47,12 @@ impl Term for NodeCov {
     fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
         coefs[0] * attrs.values(self.attr.id)[node as usize]
     }
+
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
+            *o += coefs[0] * x;
+        }
+    }
 }
 
 /// ergm's `absdiff(attr, pow)`: the sum over edges of `|x_i - x_j|^pow`.

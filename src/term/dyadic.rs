@@ -201,4 +201,10 @@ impl Term for NodeFactor {
     fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
         coefs[attrs.code(self.attr.id, node) as usize]
     }
+
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (o, &c) in out.iter_mut().zip(attrs.codes(self.attr.id)) {
+            *o += coefs[c as usize];
+        }
+    }
 }

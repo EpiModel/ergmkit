@@ -208,12 +208,31 @@ impl Compiled {
         a
     }
 
+    /// The nodal values of every node, term by term (the sums of `nodal_of`, in
+    /// the same order).
+    fn all_nodal(&self, attrs: &Attributes) -> Vec<f64> {
+        let mut nodal = vec![0.0; attrs.n_nodes()];
+        for (term, range) in self.terms_of(Part::Nodal) {
+            term.add_node_etas(attrs, &self.values[range], &mut nodal);
+        }
+        nodal
+    }
+
     /// The nodal values and types of every node.
     fn refresh_nodes(&mut self, attrs: &Attributes) {
-        let n = attrs.n_nodes() as u32;
-        self.nodal = (0..n).map(|v| self.nodal_of(attrs, v)).collect();
-        self.types =
-            if self.n_types == 0 { Vec::new() } else { (0..n).map(|v| self.type_of(attrs, v)).collect() };
+        self.nodal = self.all_nodal(attrs);
+        self.types = if self.n_types == 0 {
+            Vec::new()
+        } else {
+            // `type_of`, attribute by attribute
+            let mut types = vec![0u32; attrs.n_nodes()];
+            for (&id, &r) in self.table_ids.iter().zip(&self.radix).rev() {
+                for (t, &c) in types.iter_mut().zip(attrs.codes(id)) {
+                    *t = *t * r + c;
+                }
+            }
+            types.into_iter().map(|t| t as u16).collect()
+        };
     }
 
     /// The nodal values and types of `nodes`.
@@ -242,8 +261,7 @@ impl Compiled {
             self.compute_table(attrs);
         }
         if changed[Part::Nodal as usize] {
-            let n = attrs.n_nodes() as u32;
-            self.nodal = (0..n).map(|v| self.nodal_of(attrs, v)).collect();
+            self.nodal = self.all_nodal(attrs);
         }
     }
 
