@@ -2,9 +2,11 @@
 //!
 //! tergm's `~ Form(formation) + Persist(persistence)` with its within-step
 //! MCMC (`MCMCDyn1Step`): a [`Proposal`] (tergm's `discordTNT`) and a
-//! [`StopRule`] (tergm's adaptive rule). Without a persistence model, the
-//! formation model alone on the current network: EpiModel's duration-1
-//! networks.
+//! [`StopRule`] (tergm's adaptive rule, or [`PerNode`]). Without a persistence
+//! model, the formation model alone on the current network: EpiModel's
+//! duration-1 networks. [`DynNet::step_separable`] draws the two parts
+//! separately instead: persistence exactly, formation exactly or by MCMC over
+//! the non-edges of y0.
 //!
 //! With y0 the network at the start of the step and y the current one, a
 //! [`DynNet`] keeps:
@@ -16,18 +18,17 @@
 //! Between steps, the discord set is empty and the three networks have the
 //! same degrees.
 
-mod observe;
 mod proposal;
 mod stop;
 mod weighted;
 
-pub use observe::{Observer, Trace, TraceRow};
 use proposal::FormationTnt;
 pub use proposal::{DiscordTnt, Proposal, Toggle};
 pub use stop::{AnyStop, FixedSteps, PerNode, StopControl, StopRule, TergmControl, TergmStop};
 pub use weighted::WeightedTnt;
 
 use crate::dyadindep::{DrawCache, draw_dyadindep_cached};
+use crate::math::logistic;
 use crate::network::{DegreeNetwork, Network};
 use crate::parts::{PartsScorer, StergmParts};
 use crate::term::{Context, Term};
@@ -67,6 +68,13 @@ impl StergmModel {
     }
 }
 
+impl StergmModel {
+    /// The formation model, then the persistence model if any.
+    pub fn models(&self) -> impl Iterator<Item = &Model> {
+        std::iter::once(&self.formation).chain(self.persistence.as_ref())
+    }
+}
+
 impl StergmCoefs {
     /// The formation model's coefficients.
     pub fn formation(&self) -> &Coefs {
@@ -76,6 +84,11 @@ impl StergmCoefs {
     /// The persistence model's coefficients, if any.
     pub fn persistence(&self) -> Option<&Coefs> {
         self.persistence.as_ref()
+    }
+
+    /// The formation coefficients, then the persistence ones if any.
+    pub fn each(&self) -> impl Iterator<Item = &Coefs> {
+        std::iter::once(&self.formation).chain(self.persistence.as_ref())
     }
 }
 
@@ -129,23 +142,20 @@ impl DynNet {
     ///
     /// If an id is outside the network or repeated (then nothing changes).
     pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
+        let kept = kept_nodes(self.n_nodes() as usize, ids)?;
+        self.keep_nodes(&kept);
+        Ok(())
+    }
+
+    /// Keeps the nodes `kept` (old ids, in order, from [`kept_nodes`]), which
+    /// become `0..kept.len()`, and their edges, in y's order.
+    pub(crate) fn keep_nodes(&mut self, kept: &[u32]) {
         const GONE: u32 = u32::MAX;
-        let n = self.n_nodes();
-        let mut new_id = vec![0; n as usize];
-        for &id in ids {
-            if id >= n || new_id[id as usize] == GONE {
-                return Err(Error::InvalidNode(id));
-            }
-            new_id[id as usize] = GONE;
+        let mut new_id = vec![GONE; self.n_nodes() as usize];
+        for (k, &v) in kept.iter().enumerate() {
+            new_id[v as usize] = k as u32;
         }
-        let mut next = 0;
-        for id in &mut new_id {
-            if *id != GONE {
-                *id = next;
-                next += 1;
-            }
-        }
-        let kept: Vec<Dyad> = self
+        let edges: Vec<Dyad> = self
             .y
             .edges()
             .iter()
@@ -155,8 +165,7 @@ impl DynNet {
             })
             .collect();
         let draw_cache = std::mem::take(&mut self.draw_cache);
-        *self = Self { draw_cache, ..Self::new(n - ids.len() as u32, kept) };
-        Ok(())
+        *self = Self { draw_cache, ..Self::new(kept.len() as u32, edges) };
     }
 
     /// Adds `n_add` nodes without edges between time steps, ids
@@ -195,9 +204,14 @@ impl DynNet {
                 added += 1;
             }
         }
+        self.reset_degrees();
+        (removed, added)
+    }
+
+    /// After y was replaced between steps: y | y0 and y & y0 become y.
+    fn reset_degrees(&mut self) {
         self.form.copy_from(&self.y);
         self.pers.copy_from(&self.y);
-        (removed, added)
     }
 
     /// Removes every edge between time steps (the next step starts from the
@@ -245,8 +259,7 @@ impl DynNet {
         cache: &mut DrawCache,
     ) -> Result<u32, Error> {
         let n_types = draw_dyadindep_cached(&mut self.y, model, coefs, attrs, rng, cache)?;
-        self.form.copy_from(&self.y);
-        self.pers.copy_from(&self.y);
+        self.reset_degrees();
         Ok(n_types)
     }
 
@@ -266,8 +279,7 @@ impl DynNet {
         rng: &mut Rng,
     ) -> Result<u64, Error> {
         let candidates = crate::draw_dyadindep_thinned(&mut self.y, model, coefs, attrs, rng)?;
-        self.form.copy_from(&self.y);
-        self.pers.copy_from(&self.y);
+        self.reset_degrees();
         Ok(candidates)
     }
 
@@ -285,24 +297,8 @@ impl DynNet {
         stop: &mut impl StopRule,
         rng: &mut Rng,
     ) -> u32 {
-        self.step_observed(model, coefs, attrs, proposal, stop, rng, &mut ())
-    }
-
-    /// [`step`](Self::step), shown to `observer` after every proposal. The
-    /// chain is the same, draw for draw.
-    #[allow(clippy::too_many_arguments)]
-    pub fn step_observed(
-        &mut self,
-        model: &StergmModel,
-        coefs: &StergmCoefs,
-        attrs: &Attributes,
-        proposal: &impl Proposal,
-        stop: &mut impl StopRule,
-        rng: &mut Rng,
-        observer: &mut impl Observer,
-    ) -> u32 {
         let parts = StergmParts::new(model, coefs, attrs);
-        self.run(&mut PartsScorer::new(model, &parts, attrs), proposal, stop, rng, observer)
+        self.step_parts(model, &parts, attrs, proposal, stop, rng)
     }
 
     /// One time step with parts built beforehand ([`StergmParts::new`] with
@@ -317,7 +313,7 @@ impl DynNet {
         stop: &mut impl StopRule,
         rng: &mut Rng,
     ) -> u32 {
-        self.run(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng, &mut ())
+        self.run(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng)
     }
 
     /// One time step scored by `scorer` instead of a model's parts: returns the
@@ -329,7 +325,7 @@ impl DynNet {
         stop: &mut impl StopRule,
         rng: &mut Rng,
     ) -> u32 {
-        self.run(scorer, proposal, stop, rng, &mut ())
+        self.run(scorer, proposal, stop, rng)
     }
 
     /// One time step of a separable STERGM drawn in two independent parts:
@@ -376,15 +372,15 @@ impl DynNet {
         rng: &mut Rng,
     ) -> Result<u32, Error> {
         let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
-            return Err(Error::InvalidControl("a separable step needs a persistence model"));
+            return Err(Error::Unsupported("a separable step needs a persistence model"));
         };
         if !pm.is_dyad_independent() {
-            return Err(Error::InvalidControl("a separable step needs a dyad-independent persistence model"));
+            return Err(Error::Unsupported("a separable step needs a dyad-independent persistence model"));
         }
         let n_mh = if model.formation.terms().all(|t| t.split().is_some()) {
-            let coefs = Coefs::new(&model.formation, parts.formation().values())?;
+            let coefs = parts.formation().coefs();
             let mut draw = Network::new(self.n_nodes());
-            crate::draw_dyadindep_thinned(&mut draw, &model.formation, &coefs, attrs, rng)?;
+            crate::draw_dyadindep_thinned(&mut draw, &model.formation, coefs, attrs, rng)?;
             for &dyad in draw.edges() {
                 if !self.y.contains(dyad) {
                     self.toggle(&Toggle { dyad, in_network: false, in_discord: false, logratio: 0.0 });
@@ -392,7 +388,7 @@ impl DynNet {
             }
             0
         } else {
-            self.chain(&mut PartsScorer::new(model, parts, attrs), &FormationTnt, stop, rng, &mut ())
+            self.chain(&mut PartsScorer::new(model, parts, attrs), &FormationTnt, stop, rng)
         };
         // the edges of y0 are those of y not formed in this step
         let ctx = Context { degrees: self.pers.degrees(), attrs };
@@ -419,9 +415,8 @@ impl DynNet {
         proposal: &impl Proposal,
         stop: &mut impl StopRule,
         rng: &mut Rng,
-        observer: &mut impl Observer,
     ) -> u32 {
-        let step = self.chain(scorer, proposal, stop, rng, observer);
+        let step = self.chain(scorer, proposal, stop, rng);
         self.end_step();
         step
     }
@@ -433,9 +428,7 @@ impl DynNet {
         proposal: &impl Proposal,
         stop: &mut impl StopRule,
         rng: &mut Rng,
-        observer: &mut impl Observer,
     ) -> u32 {
-        let mut accepted = 0;
         let mut step = 0;
         stop.start(self);
         loop {
@@ -444,17 +437,14 @@ impl DynNet {
             let cutoff = scorer.score(self, &toggle) + toggle.logratio;
             if cutoff >= 0.0 || rng.unif().ln() < cutoff {
                 self.toggle(&toggle);
-                accepted += 1;
             }
             let increment = self.discord.n_edges() as f64 - before as f64;
             let done = stop.after(step, increment, rng);
             step += 1;
-            observer.after(step, self, accepted, stop);
             if done {
                 break;
             }
         }
-        observer.finish(step, self, accepted, stop);
         step
     }
 
@@ -478,14 +468,20 @@ impl DynNet {
     }
 }
 
-/// The probability of an edge of linear predictor `eta`.
-fn logistic(eta: f64) -> f64 {
-    if eta >= 0.0 {
-        1.0 / (1.0 + (-eta).exp())
-    } else {
-        let e = eta.exp();
-        e / (1.0 + e)
+/// The nodes of `0..n` other than `deleted`, in order.
+///
+/// # Errors
+///
+/// If an id of `deleted` is outside `0..n` or repeated.
+pub(crate) fn kept_nodes(n: usize, deleted: &[u32]) -> Result<Vec<u32>, Error> {
+    let mut gone = vec![false; n];
+    for &id in deleted {
+        if id as usize >= n || gone[id as usize] {
+            return Err(Error::InvalidNode(id));
+        }
+        gone[id as usize] = true;
     }
+    Ok((0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect())
 }
 
 /// The log acceptance odds of a toggle, before its proposal ratio: the linear

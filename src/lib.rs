@@ -12,7 +12,8 @@
 //! - [`term::Term`]: a block of change statistics; a [`Model`] is a list of
 //!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
 //! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
-//!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
+//!   [`Proposal`] and a [`StopRule`] (tergm's rule or [`PerNode`]), and
+//!   [`DynNet::step_separable`], persistence drawn exactly;
 //! - [`Plan`] and [`Parts`]: a toggle's linear predictor split into a constant,
 //!   a value per node and a table over node types, precomputed, plus the terms
 //!   evaluated at each toggle; the step builds them at every call;
@@ -72,12 +73,12 @@ pub use dyad::Dyad;
 pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
 pub use error::Error;
 pub use model::{Coefs, Model};
-pub use network::{DegreeNetwork, Network};
+pub use network::Network;
 pub use parts::{MAX_TYPES, Part, Parts, Plan, StergmParts, TableAttr};
 pub use rng::Rng;
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
 pub use stergm::{
-    AnyStop, DiscordTnt, DynNet, FixedSteps, Observer, PerNode, Proposal, Score, StergmCoefs, StergmModel,
-    StopControl, StopRule, TergmControl, TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
+    AnyStop, DiscordTnt, DynNet, FixedSteps, PerNode, Proposal, Score, StergmCoefs, StergmModel, StopControl,
+    StopRule, TergmControl, TergmStop, Toggle, WeightedTnt,
 };
 pub use thinning::draw_dyadindep_thinned;

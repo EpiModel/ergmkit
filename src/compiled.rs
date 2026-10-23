@@ -11,7 +11,8 @@
 //! (deleted and added) and the network.
 
 use crate::network::Network;
-use crate::parts::{PartsScorer, StergmParts};
+use crate::parts::StergmParts;
+use crate::stergm::kept_nodes;
 use crate::{
     AnyStop, AttrColumn, AttrId, Attributes, DiscordTnt, Dyad, DynNet, Error, Rng, StergmModel, StopControl,
 };
@@ -40,22 +41,10 @@ fn split_columns(columns: Vec<AttrColumn>) -> Result<Columns, Error> {
         match column {
             AttrColumn::Codes(c) if values.is_empty() => codes.push(c),
             AttrColumn::Values(v) => values.push(v),
-            AttrColumn::Codes(_) => return Err(Error::InvalidControl("the categorical columns come first")),
+            AttrColumn::Codes(_) => return Err(Error::InvalidInput("the categorical columns come first")),
         }
     }
     Ok((codes, values))
-}
-
-/// The nodes of `0..n` other than `deleted`, in order.
-fn kept_nodes(n: usize, deleted: &[u32]) -> Result<Vec<u32>, Error> {
-    let mut gone = vec![false; n];
-    for &id in deleted {
-        if id as usize >= n || gone[id as usize] {
-            return Err(Error::InvalidNode(id));
-        }
-        gone[id as usize] = true;
-    }
-    Ok((0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect())
 }
 
 impl CompiledStergm {
@@ -93,7 +82,7 @@ impl CompiledStergm {
     /// dyad-dependent one.
     pub fn set_separable(&mut self, separable: bool) -> Result<(), Error> {
         if separable && !self.model.persistence.as_ref().is_some_and(crate::Model::is_dyad_independent) {
-            return Err(Error::InvalidControl("a separable step needs a dyad-independent persistence model"));
+            return Err(Error::Unsupported("a separable step needs a dyad-independent persistence model"));
         }
         self.separable = separable;
         Ok(())
@@ -108,16 +97,15 @@ impl CompiledStergm {
     /// ones are -Inf changed (then nothing changes).
     pub fn set_coefs(&mut self, formation: &[f64], persistence: Option<&[f64]>) -> Result<(), Error> {
         let coefs = self.model.coefs(formation, persistence)?;
-        let new = || std::iter::once(coefs.formation()).chain(coefs.persistence()).map(crate::Coefs::values);
-        let zeros = |v: &[f64]| v.iter().map(|&x| x == f64::NEG_INFINITY).collect::<Vec<_>>();
-        if self.parts.each_mut().zip(new()).any(|(p, c)| zeros(p.values()) != zeros(c)) {
-            return Err(Error::InvalidControl(
+        let zeros = |c: &crate::Coefs| c.values().iter().map(|&x| x == f64::NEG_INFINITY).collect::<Vec<_>>();
+        let parts = std::iter::once(self.parts.formation()).chain(self.parts.persistence());
+        if parts.zip(coefs.each()).any(|(p, c)| zeros(p.coefs()) != zeros(c)) {
+            return Err(Error::Unsupported(
                 "compiled model: the structural zeros (-Inf coefficients) are fixed",
             ));
         }
-        let models = std::iter::once(&self.model.formation).chain(self.model.persistence.as_ref());
-        for ((p, m), c) in self.parts.each_mut().zip(models).zip(new()) {
-            p.set_values(m, &self.attrs, c);
+        for ((p, m), c) in self.parts.each_with(&self.model).zip(coefs.each()) {
+            p.set_coefs(m, &self.attrs, c);
         }
         Ok(())
     }
@@ -125,8 +113,7 @@ impl CompiledStergm {
     /// Updates the parts after the attributes changed at `nodes` (every node
     /// if `None`); only the parts that read `attr`, if given.
     fn refresh(&mut self, attr: Option<AttrId>, nodes: Option<&[u32]>) {
-        let models = std::iter::once(&self.model.formation).chain(self.model.persistence.as_ref());
-        for (p, m) in self.parts.each_mut().zip(models) {
+        for (p, m) in self.parts.each_with(&self.model) {
             if attr.is_none_or(|id| p.reads(m, id)) {
                 match nodes {
                     Some(nodes) => p.refresh(m, &self.attrs, nodes),
@@ -139,8 +126,7 @@ impl CompiledStergm {
     /// Updates the parts after the population became the nodes `kept` (old
     /// ids, in order) and the arrivals after them.
     fn renumber(&mut self, kept: &[u32]) {
-        let models = std::iter::once(&self.model.formation).chain(self.model.persistence.as_ref());
-        for (p, m) in self.parts.each_mut().zip(models) {
+        for (p, m) in self.parts.each_with(&self.model) {
             p.renumber(m, &self.attrs, kept);
         }
     }
@@ -194,8 +180,8 @@ impl CompiledStergm {
     ///
     /// If an id is outside the population or repeated (then nothing changes).
     pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
-        self.dn.delete_nodes(ids)?;
         let kept = kept_nodes(self.attrs.n_nodes(), ids)?;
+        self.dn.keep_nodes(&kept);
         self.attrs = self.attrs.subset(&kept);
         self.renumber(&kept);
         Ok(())
@@ -243,17 +229,6 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Replaces the network with the edges `edges` (distinct dyads).
-    pub fn set_edges(&mut self, edges: impl IntoIterator<Item = Dyad>) {
-        self.dn = DynNet::new(self.attrs.n_nodes() as u32, edges);
-    }
-
-    /// Makes the network's edges `edges` with as few changes as possible (see
-    /// [`DynNet::sync_edges`]); returns the numbers removed and added.
-    pub fn sync_edges(&mut self, edges: &[Dyad]) -> (usize, usize) {
-        self.dn.sync_edges(edges)
-    }
-
     /// One time step: returns the number of MH proposals (of formation, for a
     /// separable step).
     ///
@@ -268,8 +243,7 @@ impl CompiledStergm {
                 .step_separable_parts(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
                 .expect("checked by set_separable");
         }
-        let mut scorer = PartsScorer::new(&self.model, &self.parts, &self.attrs);
-        self.dn.step_scored(&mut scorer, &self.proposal, &mut self.stop, rng)
+        self.dn.step_parts(&self.model, &self.parts, &self.attrs, &self.proposal, &mut self.stop, rng)
     }
 
     /// The network.

@@ -13,17 +13,6 @@ pub trait StopRule {
     /// (dyads toggled an odd number of times) by `increment`. True to end the
     /// step after it.
     fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool;
-
-    /// The rule's current statistic, for diagnostics (NaN if none).
-    fn statistic(&self) -> f64 {
-        f64::NAN
-    }
-
-    /// The proposal at which the rule decided to stop (1-based), if it did
-    /// before its cap.
-    fn decided_at(&self) -> Option<u32> {
-        None
-    }
 }
 
 /// A fixed number of proposals per step.
@@ -58,11 +47,6 @@ impl PerNode {
             return Err(Error::InvalidControl("proposals per node must be finite and positive"));
         }
         Ok(Self { per_node, steps: 1 })
-    }
-
-    /// The proposals per node.
-    pub fn per_node(&self) -> f64 {
-        self.per_node
     }
 }
 
@@ -128,20 +112,6 @@ impl StopRule for AnyStop {
             Self::PerNode(s) => s.after(step, increment, rng),
         }
     }
-
-    fn statistic(&self) -> f64 {
-        match self {
-            Self::Tergm(s) => s.statistic(),
-            Self::PerNode(s) => s.statistic(),
-        }
-    }
-
-    fn decided_at(&self) -> Option<u32> {
-        match self {
-            Self::Tergm(s) => s.decided_at(),
-            Self::PerNode(s) => s.decided_at(),
-        }
-    }
 }
 
 /// tergm's `control.simulate.formula.tergm()` settings of the stopping rule.
@@ -179,7 +149,6 @@ pub struct TergmStop {
     sw2: f64,
     finished: u32,
     extra_steps: u32,
-    passed_at: Option<u32>,
 }
 
 impl TergmStop {
@@ -221,13 +190,7 @@ impl TergmStop {
             sw2: 0.0,
             finished: 0,
             extra_steps: 0,
-            passed_at: None,
         })
-    }
-
-    /// The settings.
-    pub fn control(&self) -> TergmControl {
-        self.control
     }
 }
 
@@ -239,7 +202,6 @@ impl StopRule for TergmStop {
         self.sw2 = 0.0;
         self.finished = 0;
         self.extra_steps = 0;
-        self.passed_at = None;
     }
 
     fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool {
@@ -254,7 +216,7 @@ impl StopRule for TergmStop {
         self.si2 += increment * increment;
 
         if step >= self.control.min_steps && self.finished == 0 {
-            let z = self.statistic();
+            let z = self.z();
             // NaN (0 / 0) never passes
             let pass = if (z - self.z_crit).abs() > 1e-6 {
                 z < self.z_crit
@@ -264,7 +226,6 @@ impl StopRule for TergmStop {
             if pass {
                 self.extra_steps = (f64::from(step) * self.control.add + rng.unif().round()) as u32;
                 self.finished += 1;
-                self.passed_at = Some(step + 1);
             }
         }
         if self.finished > 0 {
@@ -272,15 +233,13 @@ impl StopRule for TergmStop {
         }
         step + 1 >= self.control.max_steps || self.finished > self.extra_steps
     }
+}
 
+impl TergmStop {
     /// The mean increment over its standard error, from the decayed sums.
-    fn statistic(&self) -> f64 {
+    fn z(&self) -> f64 {
         let mi = self.si / self.sw;
         let vi = self.si2 / self.sw - mi * mi;
         mi / (vi * self.sw2 / (self.sw * self.sw)).sqrt()
-    }
-
-    fn decided_at(&self) -> Option<u32> {
-        self.passed_at
     }
 }

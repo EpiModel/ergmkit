@@ -30,6 +30,26 @@ pub trait Proposal {
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle;
 }
 
+/// TNT's probabilities of proposing a toggle forward and back, on `n_dyads`
+/// dyads of which `n_edges` are edges: half the time an edge, half the time any
+/// dyad (always a dyad without edges).
+fn tnt_probs(in_network: bool, n_edges: usize, n_dyads: f64) -> (f64, f64) {
+    let edges = n_edges as f64;
+    let forward = if in_network {
+        0.5 / edges + 0.5 / n_dyads
+    } else if n_edges == 0 {
+        1.0 / n_dyads
+    } else {
+        0.5 / n_dyads
+    };
+    let backward = if in_network {
+        if n_edges == 1 { 1.0 / n_dyads } else { 0.5 / n_dyads }
+    } else {
+        0.5 / (edges + 1.0) + 0.5 / n_dyads
+    };
+    (forward, backward)
+}
+
 /// tergm's `discordTNT` (tergm `MH_discordTNT`): with probability
 /// `discordance_fraction`, a dyad toggled earlier in the step; otherwise TNT
 /// (tie / no tie: half the time an edge, half the time any dyad).
@@ -59,7 +79,6 @@ impl Proposal for DiscordTnt {
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
-        let nedges = nw.n_edges() as f64;
         let nddyads = discord.n_edges() as f64;
         let ndyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
 
@@ -78,18 +97,7 @@ impl Proposal for DiscordTnt {
 
         let forward_discord = if in_discord { 1.0 / nddyads } else { 0.0 };
         let backward_discord = if in_discord { 0.0 } else { 1.0 / (1.0 + nddyads) };
-        let forward_network = if in_network {
-            0.5 / nedges + 0.5 / ndyads
-        } else if nw.n_edges() == 0 {
-            1.0 / ndyads
-        } else {
-            0.5 / ndyads
-        };
-        let backward_network = if in_network {
-            if nw.n_edges() == 1 { 1.0 / ndyads } else { 0.5 / ndyads }
-        } else {
-            0.5 / (nedges + 1.0) + 0.5 / ndyads
-        };
+        let (forward_network, backward_network) = tnt_probs(in_network, nw.n_edges(), ndyads);
         let forward = if discord.n_edges() == 0 {
             forward_network
         } else {
@@ -115,7 +123,6 @@ impl Proposal for FormationTnt {
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
-        let n_formed = formed.n_edges() as f64;
         let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
         if ndyads < 1.0 {
             // every dyad is an edge of y0: nothing to form
@@ -137,18 +144,7 @@ impl Proposal for FormationTnt {
         } else {
             (formed.random_edge(rng), true)
         };
-        let forward = if in_network {
-            0.5 / n_formed + 0.5 / ndyads
-        } else if formed.n_edges() == 0 {
-            1.0 / ndyads
-        } else {
-            0.5 / ndyads
-        };
-        let backward = if in_network {
-            if formed.n_edges() == 1 { 1.0 / ndyads } else { 0.5 / ndyads }
-        } else {
-            0.5 / (n_formed + 1.0) + 0.5 / ndyads
-        };
+        let (forward, backward) = tnt_probs(in_network, formed.n_edges(), ndyads);
         Toggle { dyad, in_network, in_discord: in_network, logratio: (backward / forward).ln() }
     }
 }

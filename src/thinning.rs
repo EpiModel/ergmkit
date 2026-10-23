@@ -138,7 +138,7 @@ pub fn draw_dyadindep_thinned(
     let log_c = constant + bound;
     let rate = log_c.exp() * total * total / 2.0;
     if !rate.is_finite() {
-        return Err(Error::InvalidControl("thinning: the candidate rate overflows (coefficients too large)"));
+        return Err(Error::Unsupported("thinning: the candidate rate overflows (coefficients too large)"));
     }
     let alias = Alias::new(&w);
 

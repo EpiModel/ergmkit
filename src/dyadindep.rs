@@ -12,6 +12,7 @@
 //! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
 //! draw for draw.
 
+use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
@@ -171,7 +172,7 @@ impl HazardTable {
                     continue;
                 }
                 let eta = eta + shift;
-                let h = hazard(eta);
+                let h = log1p_exp(eta);
                 self.eta[i * n + j] = eta;
                 self.eta[j * n + i] = eta;
                 self.h[i * n + j] = h;
@@ -224,17 +225,6 @@ impl DrawCache {
             });
         }
         self.state.as_mut().and_then(|st| st.table.as_mut())
-    }
-}
-
-/// The hazard of a dyad: p = 1 - exp(-h) is its edge probability.
-fn hazard(eta: f64) -> f64 {
-    if eta == f64::NEG_INFINITY {
-        0.0
-    } else if eta > 35.0 {
-        eta
-    } else {
-        eta.exp().ln_1p()
     }
 }
 
@@ -322,7 +312,7 @@ fn draw(
         let rep = Dyad::new(a as u32, if a == b { (n_types + a) as u32 } else { b as u32 });
         model.add_change(&ctx, rep, false, &mut changes);
         let eta = coefs.eta(&changes);
-        let h = hazard(eta);
+        let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {
             t.note_changes(&changes);
             let ba = (types.codes[b] * types.n_codes + types.codes[a]) as usize;

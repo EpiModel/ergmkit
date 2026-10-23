@@ -22,9 +22,11 @@
 //! The stateless step ([`DynNet::step`](crate::DynNet::step)) builds the parts
 //! at every call; a [`CompiledStergm`](crate::CompiledStergm) keeps them and
 //! updates them in place. Either way the chains are those of the per-term
-//! linear predictor (every term evaluated at every toggle), up to the order of
-//! floating-point additions.
+//! linear predictor ([`Plan::residual`]: every term evaluated at every
+//! toggle). The two sum in different orders, so they could in principle differ
+//! in the last bit; no test or benchmark chain ever has.
 
+use crate::math::eta_from;
 use crate::stergm::{Score, Toggle};
 use crate::term::{Context, Split, Term};
 use crate::{AttrId, Attributes, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
@@ -130,28 +132,13 @@ impl Plan {
     }
 }
 
-/// The linear predictor of change statistics `changes` with coefficients
-/// `theta`: -Inf if a -Inf coefficient's statistic changes, as [`Coefs::eta`].
-fn eta_of(changes: &[f64], theta: &[f64]) -> f64 {
-    let mut eta = 0.0;
-    for (&c, &t) in changes.iter().zip(theta) {
-        if c != 0.0 {
-            if t == f64::NEG_INFINITY {
-                return f64::NEG_INFINITY;
-            }
-            eta += t * c;
-        }
-    }
-    eta
-}
-
 /// A model's [`Plan`] with its values for a population and coefficients.
 #[derive(Clone, Debug)]
 pub struct Parts {
     plan: Plan,
     // the plan's table attributes in the population's table
     ids: Vec<AttrId>,
-    values: Vec<f64>,
+    coefs: Coefs,
     constant: f64,
     nodal: Vec<f64>,
     types: Vec<u16>,
@@ -173,11 +160,11 @@ impl Parts {
     /// attribute `attrs` lacks.
     pub fn with_plan(plan: Plan, model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
         assert_eq!(plan.parts.len(), model.terms.len(), "the plan has one part per term");
-        let ids = plan.table.iter().map(|a| attrs.get(&a.name).expect("a table attribute").id).collect();
+        let ids = table_ids(&plan, attrs).expect("the table's attributes");
         let mut parts = Self {
             plan,
             ids,
-            values: coefs.values().to_vec(),
+            coefs: coefs.clone(),
             constant: 0.0,
             nodal: Vec::new(),
             types: Vec::new(),
@@ -223,8 +210,8 @@ impl Parts {
         if std::iter::once(&constant).chain(&nodal).chain(&table).any(|v| v.is_nan() || *v == f64::INFINITY) {
             return invalid("no NaN or +Inf");
         }
-        let ids = plan.table.iter().map(|a| attrs.get(&a.name).map(|c| c.id)).collect::<Result<_, _>>()?;
-        Ok(Self { plan, ids, values: coefs.values().to_vec(), constant, nodal, types, table })
+        let ids = table_ids(&plan, attrs)?;
+        Ok(Self { plan, ids, coefs: coefs.clone(), constant, nodal, types, table })
     }
 
     /// The plan.
@@ -252,30 +239,26 @@ impl Parts {
         &self.table
     }
 
+    /// The terms of `model` that go to `part`, with the positions of their
+    /// statistics.
     fn terms_of<'m>(
         &'m self,
         model: &'m Model,
         part: Part,
     ) -> impl Iterator<Item = (&'m crate::term::AnyTerm, std::ops::Range<usize>)> {
-        model
-            .terms
-            .iter()
-            .zip(&model.ranges)
-            .zip(&self.plan.parts)
-            .filter(move |(_, p)| **p == part)
-            .map(|((t, r), _)| (t, r.clone()))
+        model.terms_with_ranges().zip(&self.plan.parts).filter(move |(_, p)| **p == part).map(|(tr, _)| tr)
     }
 
     fn compute_constant(&self, model: &Model, attrs: &Attributes) -> f64 {
         let synthetic = attrs.with_nodes(2, |_, _| 0);
         let ctx = Context { degrees: &[0, 0], attrs: &synthetic };
         let mut changes = vec![0.0; model.len()];
-        self.terms_of(model, Part::Constant)
-            .map(|(term, range)| {
-                term.add_change(&ctx, Dyad::new(0, 1), false, &mut changes[range.clone()]);
-                eta_of(&changes[range.clone()], &self.values[range])
-            })
-            .sum()
+        let mut constant = 0.0;
+        for (term, range) in self.terms_of(model, Part::Constant) {
+            term.add_change(&ctx, Dyad::new(0, 1), false, &mut changes[range.clone()]);
+            constant += eta_from(0.0, &changes[range.clone()], &self.coefs.values()[range]);
+        }
+        constant
     }
 
     /// The table: for each pair of types, the table terms' linear predictor,
@@ -308,7 +291,7 @@ impl Parts {
                     let out = &mut changes[range.clone()];
                     out.fill(0.0);
                     term.add_change(&ctx, dyad, false, out);
-                    eta += eta_of(out, &self.values[range]);
+                    eta += eta_from(0.0, out, &self.coefs.values()[range]);
                 }
                 table[k * t + l] = eta;
             }
@@ -318,9 +301,11 @@ impl Parts {
 
     /// The nodal value of `node`.
     fn nodal_of(&self, model: &Model, attrs: &Attributes, node: u32) -> f64 {
-        self.terms_of(model, Part::Nodal)
-            .map(|(term, range)| term.node_eta(attrs, &self.values[range], node))
-            .sum()
+        let mut a = 0.0;
+        for (term, range) in self.terms_of(model, Part::Nodal) {
+            a += term.node_eta(attrs, &self.coefs.values()[range], node);
+        }
+        a
     }
 
     /// The nodal values of every node, term by term (the sums of `nodal_of`, in
@@ -328,7 +313,7 @@ impl Parts {
     fn all_nodal(&self, model: &Model, attrs: &Attributes) -> Vec<f64> {
         let mut nodal = vec![0.0; attrs.n_nodes()];
         for (term, range) in self.terms_of(model, Part::Nodal) {
-            term.add_node_etas(attrs, &self.values[range], &mut nodal);
+            term.add_node_etas(attrs, &self.coefs.values()[range], &mut nodal);
         }
         nodal
     }
@@ -362,20 +347,20 @@ impl Parts {
     }
 
     /// The coefficients.
-    pub(crate) fn values(&self) -> &[f64] {
-        &self.values
+    pub(crate) fn coefs(&self) -> &Coefs {
+        &self.coefs
     }
 
-    /// New coefficients (checked by the caller): the parts whose coefficients
+    /// New coefficients (of the same model): the parts whose coefficients
     /// changed are recomputed.
-    pub(crate) fn set_values(&mut self, model: &Model, attrs: &Attributes, values: &[f64]) {
+    pub(crate) fn set_coefs(&mut self, model: &Model, attrs: &Attributes, coefs: &Coefs) {
         let mut changed = [false; 4];
         for (range, part) in model.ranges.iter().zip(&self.plan.parts) {
-            if self.values[range.clone()] != values[range.clone()] {
+            if self.coefs.values()[range.clone()] != coefs.values()[range.clone()] {
                 changed[*part as usize] = true;
             }
         }
-        self.values.copy_from_slice(values);
+        self.coefs = coefs.clone();
         if changed[Part::Constant as usize] {
             self.constant = self.compute_constant(model, attrs);
         }
@@ -434,17 +419,19 @@ impl Parts {
             let t = self.plan.n_types();
             eta += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
         }
-        for ((term, range), part) in model.terms.iter().zip(&model.ranges).zip(&self.plan.parts) {
-            if *part != Part::Residual {
-                continue;
-            }
+        for (term, range) in self.terms_of(model, Part::Residual) {
             let out = &mut scratch[range.clone()];
             term.add_change(ctx, dyad, is_edge, out);
-            eta += eta_of(out, &self.values[range.clone()]);
+            eta += eta_from(0.0, out, &self.coefs.values()[range]);
             out.fill(0.0);
         }
         eta
     }
+}
+
+/// The ids in `attrs` of a plan's table attributes.
+fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<AttrId>, Error> {
+    plan.table.iter().map(|a| attrs.get(&a.name).map(|c| c.id)).collect()
 }
 
 /// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.
@@ -480,8 +467,12 @@ impl StergmParts {
         self.persistence.as_ref()
     }
 
-    pub(crate) fn each_mut(&mut self) -> impl Iterator<Item = &mut Parts> {
-        std::iter::once(&mut self.formation).chain(self.persistence.as_mut())
+    /// Each model's parts, with the model.
+    pub(crate) fn each_with<'a>(
+        &'a mut self,
+        model: &'a StergmModel,
+    ) -> impl Iterator<Item = (&'a mut Parts, &'a Model)> {
+        std::iter::once(&mut self.formation).chain(self.persistence.as_mut()).zip(model.models())
     }
 }
 

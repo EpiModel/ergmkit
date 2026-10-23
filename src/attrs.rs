@@ -242,11 +242,7 @@ impl Attributes {
     /// from `n_new`, or a code or value is out of range (then nothing changes).
     pub fn push_nodes(&mut self, n_new: usize, codes: &[Vec<u32>], values: &[Vec<f64>]) -> Result<(), Error> {
         if codes.len() != self.columns.len() || values.len() != self.numeric.len() {
-            return Err(Error::AttributeLength {
-                name: "(new nodes)".to_owned(),
-                expected: self.columns.len() + self.numeric.len(),
-                found: codes.len() + values.len(),
-            });
+            return Err(Error::InvalidInput("new nodes: one column per attribute of the table"));
         }
         for (column, new) in self.columns.iter().zip(codes) {
             if new.len() != n_new {

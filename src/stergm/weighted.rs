@@ -140,7 +140,7 @@ impl WeightedTnt {
         }
         let expected_edges: f64 = weights.iter().sum();
         if pairs.is_empty() || expected_edges <= 0.0 {
-            return Err(Error::InvalidControl("no pair of node types has a positive weight"));
+            return Err(Error::Unsupported("no pair of node types has a positive weight"));
         }
         let mut q_dyad = vec![0.0; n_types * n_types];
         for (&(a, b), &w) in pairs.iter().zip(&weights) {

@@ -1,8 +1,10 @@
-//! Errors of the checked constructors.
+//! Errors.
 //!
 //! Inputs are validated once, when attributes, coefficients and controls are
-//! built. The simulation itself (`DynNet::step`, `draw_dyadindep`) then runs
-//! without checks.
+//! built, so the time step (`DynNet::step`) runs without checks. The methods
+//! that need a model of some shape check it and say why they cannot run: the
+//! exact draws (a dyad-independent model) and the separable step (a
+//! dyad-independent persistence model).
 
 use std::fmt;
 
@@ -51,6 +53,10 @@ pub enum Error {
     NotDyadIndependent,
     /// A control setting out of its range.
     InvalidControl(&'static str),
+    /// Inputs that do not fit together: what is wrong.
+    InvalidInput(&'static str),
+    /// A model or setting this method cannot handle: why.
+    Unsupported(&'static str),
     /// [`Parts`](crate::Parts) computed elsewhere that fail a check: what it is.
     InvalidParts(&'static str),
     /// A node id outside the network, or repeated.
@@ -90,6 +96,8 @@ impl fmt::Display for Error {
             }
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
+            Self::InvalidInput(what) => write!(f, "invalid input: {what}"),
+            Self::Unsupported(why) => write!(f, "unsupported: {why}"),
             Self::InvalidParts(what) => write!(f, "invalid parts: {what}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
             Self::NonFiniteValue { name, node } => {

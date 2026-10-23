@@ -2,10 +2,10 @@
 //!
 //! [`Network`] keeps its edges in an array (so that a uniform edge is one
 //! random index) with an index from dyad to position, and optionally the node
-//! degrees. Removal swaps the last edge into the freed position, as the C
-//! engine does: the order of the array, and so every random edge pick, is the
-//! same in both. [`DegreeNetwork`] keeps only the degrees and the edge count,
-//! all the change statistics of degree terms need.
+//! degrees. Removal swaps the last edge into the freed position: the order of
+//! the array, and so every random edge pick, follows from the network's
+//! history. `DegreeNetwork` keeps only the degrees, all the change statistics of
+//! degree terms need.
 
 mod index;
 
@@ -120,7 +120,7 @@ impl Network {
     }
 
     /// Removes and returns the first edge of the array, if any.
-    pub fn pop_first(&mut self) -> Option<Dyad> {
+    pub(crate) fn pop_first(&mut self) -> Option<Dyad> {
         let dyad = *self.edges.first()?;
         self.remove(dyad);
         Some(dyad)
@@ -160,41 +160,34 @@ impl Network {
     }
 }
 
-/// The degrees and edge count of a network, without its edges.
+/// The degrees of a network, without its edges.
 #[derive(Clone, Debug)]
 pub struct DegreeNetwork {
     degrees: Vec<u32>,
-    n_edges: usize,
 }
 
 impl DegreeNetwork {
-    /// The degrees and edge count of `nw`.
+    /// The degrees of `nw`.
     ///
     /// # Panics
     ///
     /// If `nw` does not track its degrees.
     pub fn of(nw: &Network) -> Self {
-        Self { degrees: nw.degrees().expect("degrees tracked").to_vec(), n_edges: nw.n_edges() }
+        Self { degrees: nw.degrees().expect("degrees tracked").to_vec() }
     }
 
-    /// Takes the degrees and edge count of `nw`.
+    /// Takes the degrees of `nw`.
     ///
     /// # Panics
     ///
     /// If `nw` does not track its degrees, or has another number of nodes.
     pub fn copy_from(&mut self, nw: &Network) {
         self.degrees.copy_from_slice(nw.degrees().expect("degrees tracked"));
-        self.n_edges = nw.n_edges();
     }
 
     /// The degrees.
     pub fn degrees(&self) -> &[u32] {
         &self.degrees
-    }
-
-    /// Number of edges.
-    pub fn n_edges(&self) -> usize {
-        self.n_edges
     }
 
     /// Removes `dyad` if `is_edge`, adds it otherwise.
@@ -203,18 +196,15 @@ impl DegreeNetwork {
         if is_edge {
             self.degrees[i] -= 1;
             self.degrees[j] -= 1;
-            self.n_edges -= 1;
         } else {
             self.degrees[i] += 1;
             self.degrees[j] += 1;
-            self.n_edges += 1;
         }
     }
 
     /// No edges.
     pub fn clear(&mut self) {
         self.degrees.fill(0);
-        self.n_edges = 0;
     }
 
     /// Adds `n_add` nodes of degree 0.

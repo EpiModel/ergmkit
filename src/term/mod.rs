@@ -35,9 +35,10 @@ pub struct Context<'a> {
     pub attrs: &'a Attributes,
 }
 
-/// How a dyad-independent term enters the exact draw by thinning
-/// ([`draw_dyadindep_thinned`](crate::draw_dyadindep_thinned)): the shape of its
-/// part of the linear predictor `eta_ij = coefs . change(ij)`.
+/// The shape of a dyad-independent term's part of the linear predictor
+/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::Plan) puts the term
+/// (constant, nodal, or the table or remainder for a dyadic one), and how the
+/// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Split {
     /// The same for every dyad (`edges`).
@@ -83,8 +84,8 @@ pub trait Term: Debug + Send + Sync {
         true
     }
 
-    /// The term's shape for the draw by thinning; `None` for the terms it
-    /// cannot draw (dyad-dependent ones).
+    /// The term's [`Split`]; `None` for a dyad-dependent term, which goes to
+    /// the remainder and cannot be drawn by thinning.
     fn split(&self) -> Option<Split> {
         None
     }
