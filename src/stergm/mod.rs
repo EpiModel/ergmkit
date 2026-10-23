@@ -28,7 +28,7 @@ pub use weighted::WeightedTnt;
 
 use crate::dyadindep::{DrawCache, draw_dyadindep_cached};
 use crate::network::{DegreeNetwork, Network};
-use crate::term::Context;
+use crate::parts::{PartsScorer, StergmParts};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 
 /// A STERGM: a formation model and, unless the network has duration 1, a
@@ -63,9 +63,17 @@ impl StergmModel {
         };
         Ok(StergmCoefs { formation: Coefs::new(&self.formation, formation)?, persistence })
     }
+}
 
-    fn change_len(&self) -> usize {
-        self.formation.len().max(self.persistence.as_ref().map_or(0, Model::len))
+impl StergmCoefs {
+    /// The formation model's coefficients.
+    pub fn formation(&self) -> &Coefs {
+        &self.formation
+    }
+
+    /// The persistence model's coefficients, if any.
+    pub fn persistence(&self) -> Option<&Coefs> {
+        self.persistence.as_ref()
     }
 }
 
@@ -261,7 +269,11 @@ impl DynNet {
         Ok(candidates)
     }
 
-    /// One time step: returns the number of MH proposals.
+    /// One time step: returns the number of MH proposals. Builds the model's
+    /// [`StergmParts`] for the call; to step several times with the same
+    /// model, coefficients and attributes, build them once and use
+    /// [`step_parts`](Self::step_parts), or keep a
+    /// [`CompiledStergm`](crate::CompiledStergm).
     pub fn step(
         &mut self,
         model: &StergmModel,
@@ -287,12 +299,27 @@ impl DynNet {
         rng: &mut Rng,
         observer: &mut impl Observer,
     ) -> u32 {
-        self.run(&mut Scorer::new(model, coefs, attrs), proposal, stop, rng, observer)
+        let parts = StergmParts::new(model, coefs, attrs);
+        self.run(&mut PartsScorer::new(model, &parts, attrs), proposal, stop, rng, observer)
     }
 
-    /// One time step scored by `scorer` instead of a model's terms (a compiled
-    /// model, [`CompiledStergm`](crate::CompiledStergm)): returns the number of
-    /// MH proposals.
+    /// One time step with parts built beforehand ([`StergmParts::new`] with
+    /// the same model, coefficients and attributes): the chain of
+    /// [`step`](Self::step).
+    pub fn step_parts(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        proposal: &impl Proposal,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+    ) -> u32 {
+        self.run(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng, &mut ())
+    }
+
+    /// One time step scored by `scorer` instead of a model's parts: returns the
+    /// number of MH proposals.
     pub fn step_scored(
         &mut self,
         scorer: &mut impl Score,
@@ -362,35 +389,4 @@ impl DynNet {
 pub trait Score {
     /// The log odds of `toggle` on `dn`.
     fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64;
-}
-
-/// [`Score`] from a model's terms. Keeps the change buffer of a step.
-struct Scorer<'a> {
-    model: &'a StergmModel,
-    coefs: &'a StergmCoefs,
-    attrs: &'a Attributes,
-    // zero between calls
-    changes: Vec<f64>,
-}
-
-impl<'a> Scorer<'a> {
-    fn new(model: &'a StergmModel, coefs: &'a StergmCoefs, attrs: &'a Attributes) -> Self {
-        Self { model, coefs, attrs, changes: vec![0.0; model.change_len()] }
-    }
-}
-
-impl Score for Scorer<'_> {
-    #[inline]
-    fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
-        let (degrees, model, coefs) = match (&self.model.persistence, &self.coefs.persistence) {
-            (Some(pm), Some(pc)) if toggle.in_y0() => (dn.pers.degrees(), pm, pc),
-            (Some(_), Some(_)) => (dn.form.degrees(), &self.model.formation, &self.coefs.formation),
-            _ => (dn.y.degrees().expect("degrees tracked"), &self.model.formation, &self.coefs.formation),
-        };
-        let changes = &mut self.changes[..model.len()];
-        model.add_change(&Context { degrees, attrs: self.attrs }, toggle.dyad, toggle.in_network, changes);
-        let ip = coefs.eta(changes);
-        changes.fill(0.0);
-        if toggle.in_network { -ip } else { ip }
-    }
 }

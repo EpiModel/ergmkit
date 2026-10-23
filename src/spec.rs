@@ -559,6 +559,25 @@ impl ModelSpec {
         Ok(model)
     }
 
+    /// The [`Plan`](crate::Plan) of the spec's model with coefficients `values`
+    /// (one per statistic): which part of the linear predictor each term goes
+    /// to, and the node types of its table. It needs no population.
+    ///
+    /// # Errors
+    ///
+    /// As [`build`](Self::build) and [`coefs`](Self::coefs).
+    pub fn plan(&self, values: &[f64]) -> Result<crate::Plan, Error> {
+        let columns = self
+            .attributes
+            .iter()
+            .map(|a| if a.numeric { AttrColumn::Values(Vec::new()) } else { AttrColumn::Codes(Vec::new()) })
+            .collect();
+        let table = self.attributes(0, columns)?;
+        let model = self.build(&table)?;
+        let coefs = self.coefs(&model, values)?;
+        Ok(crate::Plan::new(&model, &table, &coefs))
+    }
+
     /// The coefficients of `model` (made by [`build`](Self::build)) from those
     /// of the spec's statistics, the blocks' fixed coefficients appended.
     ///

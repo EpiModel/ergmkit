@@ -13,8 +13,11 @@
 //!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
 //! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
 //!   [`Proposal`] and a [`StopRule`], optionally watched by an [`Observer`];
-//! - [`CompiledStergm`]: a STERGM compiled for a simulation, its toggles scored
-//!   from precomputed parts and kept up to date between steps (experiment);
+//! - [`Plan`] and [`Parts`]: a toggle's linear predictor split into a constant,
+//!   a value per node and a table over node types, precomputed, plus the terms
+//!   evaluated at each toggle; the step builds them at every call;
+//! - [`CompiledStergm`]: a STERGM compiled for a simulation, its parts kept and
+//!   updated in place between steps;
 //! - [`draw_dyadindep`], [`draw_dyadindep_thinned`]: exact draws, by node
 //!   types or by Poisson thinning;
 //! - [`ModelSpec`]: a model as data, the language-agnostic description
@@ -56,6 +59,7 @@ mod error;
 mod math;
 mod model;
 mod network;
+mod parts;
 mod rng;
 pub mod spec;
 mod stergm;
@@ -69,6 +73,7 @@ pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
 pub use error::Error;
 pub use model::{Coefs, Model};
 pub use network::{DegreeNetwork, Network};
+pub use parts::{MAX_TYPES, Part, Parts, Plan, StergmParts, TableAttr};
 pub use rng::Rng;
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
 pub use stergm::{

@@ -51,6 +51,8 @@ pub enum Error {
     NotDyadIndependent,
     /// A control setting out of its range.
     InvalidControl(&'static str),
+    /// [`Parts`](crate::Parts) computed elsewhere that fail a check: what it is.
+    InvalidParts(&'static str),
     /// A node id outside the network, or repeated.
     InvalidNode(u32),
     /// A numeric attribute value that is NaN or infinite.
@@ -88,6 +90,7 @@ impl fmt::Display for Error {
             }
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
+            Self::InvalidParts(what) => write!(f, "invalid parts: {what}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
             Self::NonFiniteValue { name, node } => {
                 write!(f, "attribute `{name}`: node {node} has a non-finite value")

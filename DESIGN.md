@@ -56,6 +56,27 @@ the stopping rule as type parameters. The hot loop is monomorphised, with no vir
   `Coefs::new` (lengths; NaN and +Inf rejected), `TergmStop::new`, `DiscordTnt::new`;
 - the step and the draw take only checked types, so they cannot fail and carry no checks.
 
+## Precomputed parts (`parts`, `compiled`)
+
+A toggle's linear predictor splits, for the dyad-independent terms, into parts that do not depend on the
+network: `eta(i, j) = c + a_i + a_j + T[t_i, t_j] + r(i, j; y)`, with `c` the constant terms (`edges`), `a`
+a value per node (`nodefactor`, `nodecov`), `T` a value per pair of node types (`nodematch`, `nodemix`; a
+node's type is its codes of the attributes they read) and `r` the rest, evaluated per toggle (degree terms,
+`absdiff`, custom terms).
+- A **`Plan`** says which part each term goes to. It depends on the model and on which coefficients are -Inf,
+  not on the population, so `ModelSpec::plan` makes it from a spec alone, and it serializes. Tables stop at
+  `MAX_TYPES` types; beyond, their terms go to `r`.
+- **`Parts`** are a plan's values for a population and coefficients: `O(n)` and `types^2` to build. Other
+  code can supply them (`Parts::from_values`, checked against the plan's shape).
+- **The stateless step builds them at every call** (`DynNet::step`); `step_parts` takes them prebuilt. A
+  **`CompiledStergm`** keeps them and updates them in place: coefficients (only the parts that use them),
+  changed nodes, departures and arrivals.
+- Either way the chains are those of the per-term predictor (`Plan::residual`), up to the order of
+  floating-point additions: the golden digests did not change when the step moved to parts, and
+  `tests/compiled.rs` and `tests/parts.rs` compare the two.
+- At 100k nodes (an EpiModel HIV model), the step is 17–40% faster on parts. Built per call they cost about
+  what building the attribute table does, so most of the gain needs no kept state.
+
 ## Models as data (`spec`)
 
 A binding should not re-implement what a model is. `ModelSpec` is the one description every binding builds:
@@ -138,8 +159,8 @@ cannot see the slow replacement of the previous step's edges. A rule sized by th
 
 ## Where the time goes, and what to try
 
-Per proposal: a random dyad or edge, two index lookups, one `Model::add_change` (a virtual call per term),
-the dot product, and a `ln`. What could make it faster:
+Per proposal: a random dyad or edge, two index lookups, the precomputed parts (two node values, two types,
+a table cell), the remaining terms' `add_change` and dot product, and a `ln`. What could make it faster:
 - **Bounds checks.** Every `out[k]` and attribute read is checked. Unchecked access in the terms' hot paths
   (safe by construction from the checked handles) would remove them; measure first.
 - **Attribute access.** `Attributes::code` goes through two vectors. See the next section.

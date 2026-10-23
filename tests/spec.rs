@@ -171,7 +171,7 @@ fn spec_model_gives_the_hand_written_chain() {
             (0..10).map(|_| dn.step(model, &coefs, &attrs, &proposal, &mut stop, &mut rng)).collect();
         edges.push((mh, dn.network().edges().to_vec()));
     }
-    assert!(!edges[0].1.is_empty());
+    assert!(edges[0].1.len() > 1, "{} edges", edges[0].1.len());
     assert_eq!(edges[0], edges[1]);
 }
 

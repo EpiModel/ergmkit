@@ -97,7 +97,7 @@ impl TergmStop {
         // are reproducible bit for bit
         let (mut lo, mut hi) = (-40.0_f64, 40.0_f64);
         for _ in 0..200 {
-            let mid = 0.5 * (lo + hi);
+            let mid = f64::midpoint(lo, hi);
             if normal_upper_tail(mid) > control.pval {
                 lo = mid;
             } else {
@@ -107,7 +107,7 @@ impl TergmStop {
         Ok(Self {
             control,
             decay: 1.0 - 1.0 / f64::from(control.min_steps),
-            z_crit: 0.5 * (lo + hi),
+            z_crit: f64::midpoint(lo, hi),
             si: 0.0,
             si2: 0.0,
             sw: 0.0,

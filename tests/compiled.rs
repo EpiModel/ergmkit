@@ -1,11 +1,12 @@
-//! Compiled models give the chains of `DynNet::step`: the same MH proposals and
+//! Compiled models give the chains of the per-term linear predictor (every term
+//! evaluated at each toggle, `Plan::residual`): the same MH proposals and
 //! edges, step after step, while coefficients, attributes and the population
 //! change (the compiled model updated in place, the reference rebuilt).
 
 use ergmkit::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use ergmkit::{
-    AttrColumn, Attributes, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, Rng, StergmModel, TergmControl,
-    TergmStop,
+    AttrColumn, Attributes, Coefs, CompiledStergm, DiscordTnt, Dyad, DynNet, Model, Parts, Plan, Rng,
+    StergmModel, StergmParts, TergmControl, TergmStop,
 };
 
 const LEVELS: [(&str, u32); 5] = [("age.grp", 5), ("race", 3), ("deg", 4), ("role", 3), ("big", 1500)];
@@ -183,7 +184,12 @@ fn run(big: bool, persistence: bool) {
         let attrs = pop.attributes();
         let m = build(&attrs);
         let coefs = m.coefs(&form, pers).unwrap();
-        let n_ref = reference.step(&m, &coefs, &attrs, &proposal, &mut stop, &mut rng_ref);
+        let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
+        let parts = StergmParts::from_parts(
+            per_term(&m.formation, coefs.formation()),
+            m.persistence.as_ref().zip(coefs.persistence()).map(|(pm, pc)| per_term(pm, pc)),
+        );
+        let n_ref = reference.step_parts(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref);
         let n_comp = compiled.step(&mut rng_comp);
         assert_eq!(n_comp, n_ref, "MH proposals at step {t} (big {big}, persistence {persistence})");
         assert_eq!(edges_of(compiled.network()), edges_of(reference.network()), "edges after step {t}");

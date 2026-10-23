@@ -160,8 +160,10 @@ src/
   term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
                   degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
   model.rs        Model (a list of terms), Coefs (with structural zeros)
+  parts.rs        Plan and Parts: the linear predictor's precomputed parts, and the scorer on them
   stergm/         DynNet and its step; Proposal + DiscordTnt, WeightedTnt (experiment);
-                  StopRule + TergmStop, FixedSteps; Observer + Trace
+                  StopRule + TergmStop, FixedSteps; Observer + Trace; the Score trait
+  compiled.rs     CompiledStergm: a STERGM's parts kept and updated between steps
   spec.rs         ModelSpec: models as data, ergm's names, coefficients by name (JSON with `serde`)
   dyadindep.rs    draw_dyadindep(), by node types, and its DrawCache
   thinning.rs     draw_dyadindep_thinned(), by Poisson thinning
@@ -171,6 +173,8 @@ tests/
   thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types
   golden.rs       reference chains, as digests
   spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON, the example file
+  parts.rs        plans (from specs, JSON), parts given from outside, the step on parts = the per-term step
+  compiled.rs     a compiled STERGM's chains = the per-term step's, through population and coefficient changes
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
