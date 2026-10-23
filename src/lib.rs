@@ -52,6 +52,7 @@
 //! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
 
+mod alias;
 mod attrs;
 mod compiled;
 mod dyad;

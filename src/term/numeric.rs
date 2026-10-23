@@ -48,6 +48,12 @@ impl Term for NodeCov {
         coefs[0] * attrs.values(self.attr.id)[node as usize]
     }
 
+    /// The part is 0 or -Inf with a -Inf coefficient (the only case where
+    /// it is not a nodal value: see [`Plan`](crate::Plan)).
+    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+        if coefs[0] == f64::NEG_INFINITY { 0.0 } else { f64::INFINITY }
+    }
+
     fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
             *o += coefs[0] * x;
@@ -85,7 +91,7 @@ impl Term for AbsDiff {
 
     fn labels(&self, attrs: &Attributes) -> Vec<String> {
         #[allow(clippy::float_cmp)] // ergm's own test: the default is exactly 1
-        let pow = if self.pow == 1.0 { String::new() } else { format!("{}", self.pow) };
+        let pow = if self.pow == 1.0 { String::new() } else { crate::spec::r_number(self.pow) };
         vec![format!("absdiff{pow}.{}", attrs.numeric_name(self.attr.id))]
     }
 

@@ -152,3 +152,31 @@ fn the_thinning_draw_refuses_dyad_dependent_terms() {
         Err(Error::NotDyadIndependent)
     );
 }
+
+/// A numeric nodal term with a -Inf coefficient: a dyad whose two values sum to
+/// anything but 0 is never an edge, the others are edges at the rate of the
+/// other terms (here, edges alone). Thinning once drew no edge at all here: the
+/// term's -Inf times a value of 0 made the node weights NaN.
+#[test]
+fn numeric_structural_zero() {
+    let n = 60u32;
+    let mut attrs = Attributes::new(n as usize);
+    // nodes 0-19 have value 0: only their 190 dyads can be edges
+    let x = attrs
+        .insert_numeric("x", (0..n).map(|v| if v < 20 { 0.0 } else { 1.0 + f64::from(v % 3) }).collect())
+        .unwrap();
+    let model = Model::new().with(Edges).with(NodeCov::new(x));
+    let coefs = Coefs::new(&model, &[-1.0, f64::NEG_INFINITY]).unwrap();
+    let mut rng = Rng::seed_from(8);
+    let mut nw = Network::new(n);
+    let (draws, mut edges) = (400, 0usize);
+    for _ in 0..draws {
+        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        assert!(nw.edges().iter().all(|d| d.high() < 20), "an edge with a nonzero value");
+        edges += nw.n_edges();
+    }
+    let p = 1.0 / (1.0 + 1f64.exp());
+    let expected = 190.0 * p * f64::from(draws);
+    let sd = (190.0 * p * (1.0 - p) * f64::from(draws)).sqrt();
+    assert!((edges as f64 - expected).abs() < 4.0 * sd, "{edges} edges, {expected:.0} expected");
+}

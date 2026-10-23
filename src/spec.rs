@@ -618,7 +618,7 @@ impl ModelSpec {
 /// A number as R's `as.character()` writes it (15 significant digits, `%g`
 /// style), for ergm's names (`absdiff2.age`, `absdiff0.5.age`).
 #[allow(clippy::float_cmp)] // an integer value is written without decimals, as R does
-fn r_number(x: f64) -> String {
+pub(crate) fn r_number(x: f64) -> String {
     if x == x.trunc() && x.abs() < 1e15 {
         return format!("{x:.0}");
     }

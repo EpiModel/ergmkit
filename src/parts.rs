@@ -241,7 +241,7 @@ impl Parts {
 
     /// The terms of `model` that go to `part`, with the positions of their
     /// statistics.
-    fn terms_of<'m>(
+    pub(crate) fn terms_of<'m>(
         &'m self,
         model: &'m Model,
         part: Part,

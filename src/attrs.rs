@@ -63,20 +63,6 @@ impl Attributes {
         self.n_nodes
     }
 
-    fn check(&self, name: &str, levels: u32, codes: &[u32]) -> Result<(), Error> {
-        if codes.len() != self.n_nodes {
-            return Err(Error::AttributeLength {
-                name: name.to_owned(),
-                expected: self.n_nodes,
-                found: codes.len(),
-            });
-        }
-        if let Some((node, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= levels) {
-            return Err(Error::CodeOutOfRange { name: name.to_owned(), node, code, levels });
-        }
-        Ok(())
-    }
-
     /// Adds (or replaces) the categorical attribute `name`, with `levels`
     /// levels and one code per node.
     ///
@@ -84,15 +70,8 @@ impl Attributes {
     ///
     /// If there is not one code per node, or a code is `levels` or more.
     pub fn insert(&mut self, name: &str, levels: u32, codes: Vec<u32>) -> Result<Categorical, Error> {
-        self.check(name, levels, &codes)?;
-        let column = Column { name: name.to_owned(), levels, codes };
-        let index = if let Some(i) = self.columns.iter().position(|c| c.name == name) {
-            self.columns[i] = column;
-            i
-        } else {
-            self.columns.push(column);
-            self.columns.len() - 1
-        };
+        check_codes(name, levels, &codes, self.n_nodes, 0)?;
+        let index = upsert(&mut self.columns, Column { name: name.to_owned(), levels, codes }, |c| &c.name);
         Ok(Categorical { id: AttrId(index), levels })
     }
 
@@ -117,7 +96,7 @@ impl Attributes {
     /// As [`insert`](Self::insert).
     pub fn set_codes(&mut self, attr: Categorical, codes: Vec<u32>) -> Result<(), Error> {
         let column = &self.columns[attr.id.0];
-        self.check(&column.name, column.levels, &codes)?;
+        check_codes(&column.name, column.levels, &codes, self.n_nodes, 0)?;
         self.columns[attr.id.0].codes = codes;
         Ok(())
     }
@@ -129,24 +108,8 @@ impl Attributes {
     ///
     /// If there is not one value per node, or a value is not finite.
     pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
-        if values.len() != self.n_nodes {
-            return Err(Error::AttributeLength {
-                name: name.to_owned(),
-                expected: self.n_nodes,
-                found: values.len(),
-            });
-        }
-        if let Some(node) = values.iter().position(|v| !v.is_finite()) {
-            return Err(Error::NonFiniteValue { name: name.to_owned(), node });
-        }
-        let column = NumColumn { name: name.to_owned(), values };
-        let index = if let Some(i) = self.numeric.iter().position(|c| c.name == name) {
-            self.numeric[i] = column;
-            i
-        } else {
-            self.numeric.push(column);
-            self.numeric.len() - 1
-        };
+        check_values(name, &values, self.n_nodes, 0)?;
+        let index = upsert(&mut self.numeric, NumColumn { name: name.to_owned(), values }, |c| &c.name);
         Ok(Numeric { id: NumId(index) })
     }
 
@@ -245,29 +208,10 @@ impl Attributes {
             return Err(Error::InvalidInput("new nodes: one column per attribute of the table"));
         }
         for (column, new) in self.columns.iter().zip(codes) {
-            if new.len() != n_new {
-                return Err(Error::AttributeLength {
-                    name: column.name.clone(),
-                    expected: n_new,
-                    found: new.len(),
-                });
-            }
-            if let Some((k, &code)) = new.iter().enumerate().find(|&(_, &c)| c >= column.levels) {
-                let (name, levels) = (column.name.clone(), column.levels);
-                return Err(Error::CodeOutOfRange { name, node: self.n_nodes + k, code, levels });
-            }
+            check_codes(&column.name, column.levels, new, n_new, self.n_nodes)?;
         }
         for (column, new) in self.numeric.iter().zip(values) {
-            if new.len() != n_new {
-                return Err(Error::AttributeLength {
-                    name: column.name.clone(),
-                    expected: n_new,
-                    found: new.len(),
-                });
-            }
-            if let Some(k) = new.iter().position(|v| !v.is_finite()) {
-                return Err(Error::NonFiniteValue { name: column.name.clone(), node: self.n_nodes + k });
-            }
+            check_values(&column.name, new, n_new, self.n_nodes)?;
         }
         for (column, new) in self.columns.iter_mut().zip(codes) {
             column.codes.extend_from_slice(new);
@@ -322,5 +266,48 @@ impl Attributes {
             })
             .collect();
         Self { n_nodes: nodes.len(), columns, numeric }
+    }
+}
+
+/// The codes of categorical attribute `name` (`levels` levels), checked:
+/// `expected` of them, each below `levels`; errors number the nodes from
+/// `first_node`.
+fn check_codes(
+    name: &str,
+    levels: u32,
+    codes: &[u32],
+    expected: usize,
+    first_node: usize,
+) -> Result<(), Error> {
+    if codes.len() != expected {
+        return Err(Error::AttributeLength { name: name.to_owned(), expected, found: codes.len() });
+    }
+    if let Some((k, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= levels) {
+        return Err(Error::CodeOutOfRange { name: name.to_owned(), node: first_node + k, code, levels });
+    }
+    Ok(())
+}
+
+/// The values of numeric attribute `name`, checked: `expected` of them, all
+/// finite; errors number the nodes from `first_node`.
+fn check_values(name: &str, values: &[f64], expected: usize, first_node: usize) -> Result<(), Error> {
+    if values.len() != expected {
+        return Err(Error::AttributeLength { name: name.to_owned(), expected, found: values.len() });
+    }
+    if let Some(k) = values.iter().position(|v| !v.is_finite()) {
+        return Err(Error::NonFiniteValue { name: name.to_owned(), node: first_node + k });
+    }
+    Ok(())
+}
+
+/// Replaces the column of `columns` with `column`'s name, or appends it: its
+/// position.
+fn upsert<T>(columns: &mut Vec<T>, column: T, name: impl Fn(&T) -> &String) -> usize {
+    if let Some(i) = columns.iter().position(|c| name(c) == name(&column)) {
+        columns[i] = column;
+        i
+    } else {
+        columns.push(column);
+        columns.len() - 1
     }
 }

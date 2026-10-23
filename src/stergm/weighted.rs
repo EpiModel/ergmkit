@@ -20,43 +20,12 @@
 
 use super::DynNet;
 use super::proposal::{Proposal, Toggle};
+use crate::alias::Alias;
 use crate::dyadindep::Types;
+use crate::math::{eta_from, logistic};
 use crate::network::Network;
 use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
-
-/// Walker's alias table: draws index k with probability `weights[k] / sum`.
-#[derive(Clone, Debug)]
-struct Alias {
-    prob: Vec<f64>,
-    alias: Vec<u32>,
-}
-
-impl Alias {
-    fn new(weights: &[f64]) -> Self {
-        let n = weights.len();
-        let total: f64 = weights.iter().sum();
-        let mut scaled: Vec<f64> = weights.iter().map(|w| w * n as f64 / total).collect();
-        let mut prob = vec![1.0; n];
-        let mut alias: Vec<u32> = (0..n as u32).collect();
-        let (mut small, mut large): (Vec<usize>, Vec<usize>) = (0..n).partition(|&k| scaled[k] < 1.0);
-        while let (Some(s), Some(&l)) = (small.pop(), large.last()) {
-            prob[s] = scaled[s];
-            alias[s] = l as u32;
-            scaled[l] -= 1.0 - scaled[s];
-            if scaled[l] < 1.0 {
-                large.pop();
-                small.push(l);
-            }
-        }
-        Self { prob, alias }
-    }
-
-    fn sample(&self, rng: &mut Rng) -> usize {
-        let k = rng.below(self.prob.len() as u32) as usize;
-        if rng.unif() < self.prob[k] { k } else { self.alias[k] as usize }
-    }
-}
 
 /// TNT with the non-edge branch drawn by propensity; see the module docs.
 #[derive(Clone, Debug)]
@@ -90,10 +59,7 @@ impl WeightedTnt {
         }
         let types = Types::of(attrs, model);
         let n_types = types.len();
-        // representatives: node t has the attributes of type t, and so does
-        // node n_types + t (the other end of a dyad within type t)
-        let reps: Vec<u32> = (0..2 * n_types).map(|t| types.members(t % n_types)[0]).collect();
-        let rep_attrs = attrs.subset(&reps);
+        let rep_attrs = types.representatives(attrs);
         let zero_degrees = vec![0; 2 * n_types];
         let ctx = Context { degrees: &zero_degrees, attrs: &rep_attrs };
         let mut changes = vec![0.0; model.len()];
@@ -105,31 +71,19 @@ impl WeightedTnt {
         let mut weights = Vec::new();
         let mut p_dyad = vec![0.0; n_types * n_types];
         for a in 0..n_types {
-            let size_a = types.members(a).len() as f64;
             for b in a..n_types {
-                let size_b = types.members(b).len() as f64;
-                let pair_dyads = if a == b { size_a * (size_a - 1.0) / 2.0 } else { size_a * size_b };
+                let pair_dyads = types.pair_dyads(a, b) as f64;
                 if pair_dyads == 0.0 {
                     continue;
                 }
-                let rep = Dyad::new(a as u32, if a == b { (n_types + a) as u32 } else { b as u32 });
+                let rep = types.rep_dyad(a, b);
                 changes.fill(0.0);
                 let mut eta = 0.0;
-                let mut start = 0;
-                for term in model.terms() {
-                    let range = start..start + term.len();
-                    start = range.end;
-                    if !term.is_dyad_independent() {
-                        continue;
-                    }
+                for (term, range) in model.terms_with_ranges().filter(|(t, _)| t.is_dyad_independent()) {
                     term.add_change(&ctx, rep, false, &mut changes[range.clone()]);
-                    for s in range {
-                        if changes[s] != 0.0 {
-                            eta += values[s] * changes[s];
-                        }
-                    }
+                    eta = eta_from(eta, &changes[range.clone()], &values[range]);
                 }
-                let p = if eta == f64::NEG_INFINITY { 0.0 } else { 1.0 / (1.0 + (-eta).exp()) };
+                let p = logistic(eta);
                 p_dyad[a * n_types + b] = p;
                 p_dyad[b * n_types + a] = p;
                 if p > 0.0 {
@@ -145,9 +99,7 @@ impl WeightedTnt {
         let mut q_dyad = vec![0.0; n_types * n_types];
         for (&(a, b), &w) in pairs.iter().zip(&weights) {
             let (a, b) = (a as usize, b as usize);
-            let (size_a, size_b) = (types.members(a).len() as f64, types.members(b).len() as f64);
-            let pair_dyads = if a == b { size_a * (size_a - 1.0) / 2.0 } else { size_a * size_b };
-            let q = (1.0 - uniform) * w / expected_edges / pair_dyads;
+            let q = (1.0 - uniform) * w / expected_edges / types.pair_dyads(a, b) as f64;
             q_dyad[a * n_types + b] = q;
             q_dyad[b * n_types + a] = q;
         }
@@ -193,7 +145,7 @@ impl WeightedTnt {
         if rng.unif() < self.uniform {
             return nw.random_dyad(rng);
         }
-        let (a, b) = self.pairs[self.alias.sample(rng)];
+        let (a, b) = self.pairs[self.alias.sample(rng) as usize];
         let mem_a = &self.members[a as usize];
         if a == b {
             let m = mem_a.len() as u32;
@@ -234,27 +186,6 @@ impl Proposal for WeightedTnt {
             in_network,
             in_discord: dn.discord.contains(dyad),
             logratio: (backward / forward).ln(),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn alias_draws_in_proportion() {
-        let weights = [1.0, 0.0, 3.0, 6.0];
-        let alias = Alias::new(&weights);
-        let mut rng = Rng::seed_from(1);
-        let mut counts = [0u32; 4];
-        for _ in 0..100_000 {
-            counts[alias.sample(&mut rng)] += 1;
-        }
-        assert_eq!(counts[1], 0);
-        for (k, &w) in weights.iter().enumerate() {
-            let expected = 100_000.0 * w / 10.0;
-            assert!((f64::from(counts[k]) - expected).abs() < 5.0 * expected.sqrt().max(1.0), "{counts:?}");
         }
     }
 }
