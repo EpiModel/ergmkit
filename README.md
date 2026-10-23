@@ -2,10 +2,17 @@
 
 Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
-  discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals;
+  discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals, or a number of proposals
+  per node, which keeps large networks at their model's distribution;
+- **a separable step:** persistence drawn exactly, formation exactly or by MCMC over the previous network's
+  non-edges, the same distribution with half the proposals;
 - **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
   without MCMC: by node types, with a hazard cache for repeated draws, or by Poisson thinning, which also
-  handles continuous attributes (`nodecov`, `absdiff`).
+  handles continuous attributes (`nodecov`, `absdiff`);
+- **stateless calls or compiled models:** a toggle's linear predictor is computed from precomputed parts,
+  built at every call or kept and updated between steps.
+
+The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first.
 
 ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
 terms, the coefficients of an ergm or tergm fit mapped by name, the same distribution. Its STERGM step matches
@@ -30,8 +37,9 @@ at every time step with tergm, and ergmkit can produce each network's next edgel
 models, the network steps then run 8 to 9 times faster than with tergm.
 
 **Reproducible chains.** The same seed gives the same chain on every platform: the same random numbers, the
-same floating-point operations and the same edge order. `tests/golden.rs` records digests of reference
-chains, so a change to any draw fails the tests.
+same floating-point operations and the same edge order. `tests/golden.rs` records digests of tergm's step and of
+the draw by types, so a change to their chains fails the tests; the other draws have exact-distribution
+tests.
 
 No dependencies (`serde` is optional), no `unsafe` but one binding to libm's `erfc`.
 
@@ -155,38 +163,45 @@ src/
   error.rs        Error: everything the checked constructors reject
   rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
-  network/        Network (+ index.rs, the edge index), DegreeNetwork
+  network/        Network (+ index.rs, the edge index), the degree-only networks of a step
   attrs.rs        Attributes: Categorical and Numeric columns
   term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
                   degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
   model.rs        Model (a list of terms), Coefs (with structural zeros)
   parts.rs        Plan and Parts: the linear predictor's precomputed parts, and the scorer on them
-  stergm/         DynNet and its step; Proposal + DiscordTnt, WeightedTnt (experiment);
-                  StopRule + TergmStop, FixedSteps; Observer + Trace; the Score trait
+  stergm/         DynNet, tergm's step and the separable step; Proposal + DiscordTnt, FormationTnt,
+                  WeightedTnt (experiment); StopRule + TergmStop, PerNode, FixedSteps, StopControl; Score
   compiled.rs     CompiledStergm: a STERGM's parts kept and updated between steps
   spec.rs         ModelSpec: models as data, ergm's names, coefficients by name (JSON with `serde`)
   dyadindep.rs    draw_dyadindep(), by node types, and its DrawCache
-  thinning.rs     draw_dyadindep_thinned(), by Poisson thinning
-  math.rs         the libm erfc
+  thinning.rs     draw_dyadindep_thinned(), by Poisson thinning, on the parts
+  alias.rs        Walker's alias table
+  math.rs         the libm erfc; the linear predictor's arithmetic (eta, logistic, hazard)
 tests/
-  distribution.rs exact distribution of a step on a 4-node network
-  thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types
+  distribution.rs exact distributions on a 4-node network: tergm's step, the separable step, WeightedTnt,
+                  a structural zero; PerNode's proposal count
+  thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
+                  numeric structural zero
   golden.rs       reference chains, as digests
   spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON, the example file
   parts.rs        plans (from specs, JSON), parts given from outside, the step on parts = the per-term step
-  compiled.rs     a compiled STERGM's chains = the per-term step's, through population and coefficient changes
+  compiled.rs     a compiled STERGM's chains = the per-term step's, through population and coefficient
+                  changes, also separably
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
   spec.rs            a model from that file: names, coefficients by name, a year of steps
 ```
 
-See `DESIGN.md` for the choices behind this and what is left.
+`docs/wiki/` explains each part; `DESIGN.md` lists the main choices.
 
 ## Status
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
-- **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms.
+- **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms
+  ([Extending](docs/wiki/9-Extending.md) says what they would need).
+- **The separable step and `PerNode`** are validated one step at a time on an EpiModel HIV model's networks
+  (10k and 100k nodes); their draws are not tergm's, so parity with tergm is statistical.
 - **`WeightedTnt` is an experiment:** a TNT proposal whose non-edges are drawn by propensity. It keeps the
   model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on large duration-1
   networks (an EpiModel HIV model's one-off partnerships, at 100k nodes), but tergm has no counterpart.

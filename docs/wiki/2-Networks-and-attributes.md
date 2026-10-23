@@ -1,0 +1,41 @@
+# Networks and attributes
+
+**Concept.** An undirected network without loops on nodes `0..n`, and the node attributes the terms read:
+categorical ones as codes into a list of levels, numeric ones as numbers.
+
+## `Network`
+
+- **An edge array plus an index.** The edges sit in an array, so a uniform random edge is one random index.
+  An open-addressing index (linear probing, murmur3's finalizer as the hash) maps a dyad to its position.
+- **Removal swaps the last edge into the hole.** The array's order, and so every random edge pick, follows from
+  the network's history alone. This is one of the things that make chains reproducible
+  ([Reproducibility](8-Reproducibility-and-tests.md)).
+- **Degrees on request** (`track_degrees`): the degree terms need them at every toggle.
+- **`Dyad`** is an unordered pair, stored with the smaller id first (`low()`, `high()`).
+
+Inside the time step, the crate also keeps degree-only networks (`DegreeNetwork`, crate-internal): the
+degrees of y ∪ y₀ and y ∩ y₀, which is all the supported change statistics need from those networks.
+
+## `Attributes`
+
+A table of columns, one row per node:
+- **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);
+- **numeric columns:** a name, one finite `f64` per node.
+
+**Checked once, used freely.** `insert`, `insert_numeric`, `set_codes`, `set_codes_at` and `push_nodes` check
+lengths, code ranges and finiteness, and return `Error`s. They hand back handles (`Categorical`, `Numeric`) that
+terms keep. A term then reads `codes(id)` or `values(id)` without checks.
+
+**The population can change.** `subset(nodes)` keeps some nodes (departures); `push_nodes` appends new ones
+(arrivals, with their codes and values); `with_nodes` builds a synthetic table with the same columns. The parts
+and the draw by types use it to evaluate a few representative nodes.
+
+## Choices
+
+- **Codes are `u32`, values `f64`.** Narrower storage was measured at 100k nodes (2026-10-22), as `u8`/`u16`
+  codes, per-attribute widths, node-major rows and `f32` values. The best variant saved 4–11% of a step, but
+  steps were a small part of an epidemic simulation, so none was adopted ([Performance](10-Performance.md)).
+  `f32` for floats was rejected separately (ergmkit #3): no speed gain, and the chains would leave the `f64`
+  ones after a few hundred steps.
+- **Levels are positions, not values.** A binding maps its values to codes with the levels in the spec
+  ([Specs and bindings](7-Specs-and-bindings.md)), so every language codes nodes the same way.

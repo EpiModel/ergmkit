@@ -1,0 +1,43 @@
+# Exact draws
+
+**Concept.** A model of dyad-independent terms makes every dyad an edge independently, with probability
+logistic(η). Such a network can be drawn exactly, without MCMC, in time proportional to the nodes and the
+edges, not the n²/2 dyads.
+
+## By node types: `draw_dyadindep`
+
+- **Grouping:** nodes are grouped into types, distinct tuples of the attributes the model reads, in order of
+  first appearance.
+- **η once per pair of types,** on representative nodes.
+- **Each pair's edges** are drawn by exponential skips over its dyads.
+
+Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
+type (`Error::NumericAttributes`). A **`DrawCache`** keeps the hazards of pairs of attribute codes across
+draws, valid while the coefficients and the code space are unchanged; cached or not, the draws are the same.
+`DynNet::draw_dyadindep` keeps one, and `draw_dyadindep_with` takes one the caller keeps, for networks rebuilt
+every step.
+
+## By Poisson thinning: `draw_dyadindep_thinned`
+
+The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](4-Linear-predictor-parts.md):
+- η = c + aᵢ + aⱼ + gᵢⱼ, where g is the table and the remainder, bounded by B (the largest table cell plus the
+  remainder terms' `eta_bound`);
+- candidate pairs arrive as a Poisson process of rate exp(c + B) W²/2, the nodes drawn in proportion to
+  wᵢ = exp(aᵢ) (an alias table);
+- each candidate is kept with probability μᵢⱼ / (exp(c + B) wᵢ wⱼ), where μ = ln(1 + e^η).
+
+Each dyad is then an edge with probability exactly logistic(ηᵢⱼ). Cost: O(n + candidates). Numeric attributes
+cost nothing extra, which makes it the draw for models with `nodecov` or `absdiff` on age.
+
+## Which one
+
+| | by types | by thinning |
+|---|---|---|
+| attributes | categorical only | any |
+| cost | grows with types² | grows with candidates (about exp(B) / mean(exp(g)) per edge) |
+| kept state | optional hazard cache | none |
+
+Both draw the same distribution (`tests/thinning.rs` checks every dyad's probability, and compares the two). In
+a time step, the separable step uses thinning for a dyad-independent formation model
+([The time step](5-Time-step.md)). For duration-1 networks (one-off contacts), an exact draw at every step
+reaches the model's distribution, which tergm's chain does not.

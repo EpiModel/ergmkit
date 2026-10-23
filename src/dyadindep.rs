@@ -19,7 +19,10 @@ use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 use std::collections::HashMap;
 
 /// The nodes grouped by type, types in order of first appearance; the
-/// members of each type in node order. The code of a node is its tuple of the
+/// members of each type in node order. Unlike the node types of
+/// [`Parts`](crate::Parts) (the table terms' attributes only, in mixed radix),
+/// these tuple every attribute the model reads, and their order fixes the
+/// order of the drawn edges. The code of a node is its tuple of the
 /// attributes the model reads, in mixed radix with radix the range (largest
 /// code + 1) of each attribute; `n_codes` is the size of that code space.
 pub(crate) struct Types {
