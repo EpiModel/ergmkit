@@ -420,7 +420,14 @@ impl Parts {
     /// The linear predictor of toggling `dyad`; `scratch` has the model's
     /// length and is zero between calls.
     #[inline]
-    fn eta(&self, model: &Model, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, scratch: &mut [f64]) -> f64 {
+    pub(crate) fn eta(
+        &self,
+        model: &Model,
+        ctx: &Context<'_>,
+        dyad: Dyad,
+        is_edge: bool,
+        scratch: &mut [f64],
+    ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
         if !self.types.is_empty() {

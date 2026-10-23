@@ -22,13 +22,15 @@ mod stop;
 mod weighted;
 
 pub use observe::{Observer, Trace, TraceRow};
+use proposal::FormationTnt;
 pub use proposal::{DiscordTnt, Proposal, Toggle};
-pub use stop::{FixedSteps, StopRule, TergmControl, TergmStop};
+pub use stop::{AnyStop, FixedSteps, PerNode, StopControl, StopRule, TergmControl, TergmStop};
 pub use weighted::WeightedTnt;
 
 use crate::dyadindep::{DrawCache, draw_dyadindep_cached};
 use crate::network::{DegreeNetwork, Network};
 use crate::parts::{PartsScorer, StergmParts};
+use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 
 /// A STERGM: a formation model and, unless the network has duration 1, a
@@ -330,7 +332,102 @@ impl DynNet {
         self.run(scorer, proposal, stop, rng, &mut ())
     }
 
+    /// One time step of a separable STERGM drawn in two independent parts:
+    /// formation on the non-edges of y0, persistence on its edges. tergm runs
+    /// one chain over both; given y0 the two are independent, so each can be
+    /// drawn on its own:
+    /// - persistence, which must be dyad-independent, exactly: each edge of y0
+    ///   persists with probability logistic(eta), one Bernoulli per edge;
+    /// - formation exactly by Poisson thinning if every formation term can be
+    ///   drawn that way ([`crate::draw_dyadindep_thinned`]); otherwise by MCMC
+    ///   over the non-edges of y0 alone (TNT on them), for as long as `stop`
+    ///   says ([`PerNode`] makes the work grow with the population).
+    ///
+    /// The target is the step's distribution, which tergm's chain reaches only
+    /// if it runs long enough; the draws are not tergm's. Returns the number of
+    /// formation proposals (0 for an exact draw).
+    ///
+    /// # Errors
+    ///
+    /// If the model has no persistence model, or a dyad-dependent one.
+    pub fn step_separable(
+        &mut self,
+        model: &StergmModel,
+        coefs: &StergmCoefs,
+        attrs: &Attributes,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+    ) -> Result<u32, Error> {
+        let parts = StergmParts::new(model, coefs, attrs);
+        self.step_separable_parts(model, &parts, attrs, stop, rng)
+    }
+
+    /// [`step_separable`](Self::step_separable) with parts built beforehand.
+    ///
+    /// # Errors
+    ///
+    /// As [`step_separable`](Self::step_separable).
+    pub fn step_separable_parts(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+    ) -> Result<u32, Error> {
+        let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
+            return Err(Error::InvalidControl("a separable step needs a persistence model"));
+        };
+        if !pm.is_dyad_independent() {
+            return Err(Error::InvalidControl("a separable step needs a dyad-independent persistence model"));
+        }
+        let n_mh = if model.formation.terms().all(|t| t.split().is_some()) {
+            let coefs = Coefs::new(&model.formation, parts.formation().values())?;
+            let mut draw = Network::new(self.n_nodes());
+            crate::draw_dyadindep_thinned(&mut draw, &model.formation, &coefs, attrs, rng)?;
+            for &dyad in draw.edges() {
+                if !self.y.contains(dyad) {
+                    self.toggle(&Toggle { dyad, in_network: false, in_discord: false, logratio: 0.0 });
+                }
+            }
+            0
+        } else {
+            self.chain(&mut PartsScorer::new(model, parts, attrs), &FormationTnt, stop, rng, &mut ())
+        };
+        // the edges of y0 are those of y not formed in this step
+        let ctx = Context { degrees: self.pers.degrees(), attrs };
+        let mut scratch = vec![0.0; pm.len()];
+        let kept: Vec<(Dyad, f64)> = self
+            .y
+            .edges()
+            .iter()
+            .filter(|&&d| !self.discord.contains(d))
+            .map(|&d| (d, logistic(pp.eta(pm, &ctx, d, true, &mut scratch))))
+            .collect();
+        for (dyad, p) in kept {
+            if rng.unif() >= p {
+                self.toggle(&Toggle { dyad, in_network: true, in_discord: false, logratio: 0.0 });
+            }
+        }
+        self.end_step();
+        Ok(n_mh)
+    }
+
     fn run(
+        &mut self,
+        scorer: &mut impl Score,
+        proposal: &impl Proposal,
+        stop: &mut impl StopRule,
+        rng: &mut Rng,
+        observer: &mut impl Observer,
+    ) -> u32 {
+        let step = self.chain(scorer, proposal, stop, rng, observer);
+        self.end_step();
+        step
+    }
+
+    /// The within-step chain, without the end of the step.
+    fn chain(
         &mut self,
         scorer: &mut impl Score,
         proposal: &impl Proposal,
@@ -340,7 +437,7 @@ impl DynNet {
     ) -> u32 {
         let mut accepted = 0;
         let mut step = 0;
-        stop.start();
+        stop.start(self);
         loop {
             let before = self.discord.n_edges();
             let toggle = proposal.propose(self, rng);
@@ -358,7 +455,6 @@ impl DynNet {
             }
         }
         observer.finish(step, self, accepted, stop);
-        self.end_step();
         step
     }
 
@@ -379,6 +475,16 @@ impl DynNet {
                 self.form.toggle(dyad, true);
             }
         }
+    }
+}
+
+/// The probability of an edge of linear predictor `eta`.
+fn logistic(eta: f64) -> f64 {
+    if eta >= 0.0 {
+        1.0 / (1.0 + (-eta).exp())
+    } else {
+        let e = eta.exp();
+        e / (1.0 + e)
     }
 }
 

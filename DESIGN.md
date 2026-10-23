@@ -34,7 +34,7 @@ Term (trait) ──► Model ──► Coefs                Proposal (trait)   S
 |---|---|---|---|
 | `Term` | `Edges`, `NodeMatch`, `NodeFactor`, `NodeMix`, `DegRange`, `Isolates`, `NodeCov`, `AbsDiff` | static for these (enum `AnyTerm`), dynamic for any other | a term: one `impl Term`, then `Model::with(AnyTerm::custom(term))` |
 | `Proposal` | `DiscordTnt`, `WeightedTnt` (experiment) | static (generic `step`) | e.g. a proposal that respects degree bounds |
-| `StopRule` | `TergmStop`, `FixedSteps` | static | a better rule for duration-1 networks |
+| `StopRule` | `TergmStop`, `FixedSteps`, `PerNode`; `AnyStop` from a `StopControl` | static | a better rule for duration-1 networks |
 | `Observer` | `()` (nothing, compiled away), `Trace` | static | other diagnostics |
 
 **Built-in terms as an enum, others behind the trait.** A model is built at run time from a formula, so
@@ -76,6 +76,25 @@ node's type is its codes of the attributes they read) and `r` the rest, evaluate
   `tests/compiled.rs` and `tests/parts.rs` compare the two.
 - At 100k nodes (an EpiModel HIV model), the step is 17–40% faster on parts. Built per call they cost about
   what building the attribute table does, so most of the gain needs no kept state.
+
+## Two ways to step: tergm's chain, or separable draws
+
+`DynNet::step` is tergm's: one chain over formation and persistence (discordTNT), for as many proposals as the
+stopping rule says. It is the parity mode: the same chains as tergm's algorithm.
+- **How many proposals.** tergm's rule (`TergmStop`) takes fewer proposals per node as the population grows
+  (an EpiModel HIV model's main network: 0.28 per node at 100k, 0.08 at 1M), and the networks then thin at
+  size. `PerNode` makes the work grow with the population; `StopControl` chooses between the two.
+- **`DynNet::step_separable`** uses that, given y0, formation acts on the non-edges of y0 and persistence on
+  its edges, so the two parts are independent:
+  - persistence, if dyad-independent, is drawn exactly: each edge of y0 persists with probability
+    `logistic(eta)`;
+  - formation is drawn exactly by Poisson thinning if every term can be (the draw kept off y0's edges), and
+    otherwise by MCMC over the non-edges of y0 alone (TNT on that subspace, `FormationTnt`), for as long as
+    the stopping rule says.
+
+  Its target is the step's distribution (`tests/distribution.rs` checks it exactly on a 4-node network), the
+  one tergm's chain reaches when it runs long enough; its draws are not tergm's. `CompiledStergm::set_separable`
+  makes a compiled model step this way.
 
 ## Models as data (`spec`)
 

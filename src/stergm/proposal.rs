@@ -103,3 +103,52 @@ impl Proposal for DiscordTnt {
         Toggle { dyad, in_network, in_discord, logratio: (backward / forward).ln() }
     }
 }
+
+/// TNT on the non-edges of y0 alone: the formation chain of a separable step
+/// ([`DynNet::step_separable`]), which runs before any persistence draw, so
+/// that the discord set is the edges formed in the step. Half the time a formed
+/// edge, half the time a dyad drawn uniformly among the non-edges of y0 (formed
+/// or not); the ratio is TNT's, on that subspace.
+pub(crate) struct FormationTnt;
+
+impl Proposal for FormationTnt {
+    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+        let (nw, formed) = (&dn.y, &dn.discord);
+        let n = f64::from(nw.n_nodes());
+        let n_formed = formed.n_edges() as f64;
+        let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
+        if ndyads < 1.0 {
+            // every dyad is an edge of y0: nothing to form
+            return Toggle {
+                dyad: nw.random_dyad(rng),
+                in_network: true,
+                in_discord: false,
+                logratio: f64::NEG_INFINITY,
+            };
+        }
+        let (dyad, in_network) = if formed.n_edges() == 0 || rng.unif() < 0.5 {
+            loop {
+                let dyad = nw.random_dyad(rng);
+                let in_network = nw.contains(dyad);
+                if !in_network || formed.contains(dyad) {
+                    break (dyad, in_network);
+                }
+            }
+        } else {
+            (formed.random_edge(rng), true)
+        };
+        let forward = if in_network {
+            0.5 / n_formed + 0.5 / ndyads
+        } else if formed.n_edges() == 0 {
+            1.0 / ndyads
+        } else {
+            0.5 / ndyads
+        };
+        let backward = if in_network {
+            if formed.n_edges() == 1 { 1.0 / ndyads } else { 0.5 / ndyads }
+        } else {
+            0.5 / (n_formed + 1.0) + 0.5 / ndyads
+        };
+        Toggle { dyad, in_network, in_discord: in_network, logratio: (backward / forward).ln() }
+    }
+}

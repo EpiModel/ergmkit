@@ -13,8 +13,7 @@
 use crate::network::Network;
 use crate::parts::{PartsScorer, StergmParts};
 use crate::{
-    AttrColumn, AttrId, Attributes, DiscordTnt, Dyad, DynNet, Error, Rng, StergmModel, TergmControl,
-    TergmStop,
+    AnyStop, AttrColumn, AttrId, Attributes, DiscordTnt, Dyad, DynNet, Error, Rng, StergmModel, StopControl,
 };
 
 /// A STERGM compiled for a simulation: the models, their parts, the
@@ -26,7 +25,8 @@ pub struct CompiledStergm {
     attrs: Attributes,
     dn: DynNet,
     proposal: DiscordTnt,
-    stop: TergmStop,
+    stop: AnyStop,
+    separable: bool,
 }
 
 /// Attribute columns as codes (categorical) and values (numeric).
@@ -59,26 +59,44 @@ fn kept_nodes(n: usize, deleted: &[u32]) -> Result<Vec<u32>, Error> {
 }
 
 impl CompiledStergm {
-    /// A compiled STERGM on the network of `edges` (`attrs.n_nodes()` nodes).
+    /// A compiled STERGM on the network of `edges` (`attrs.n_nodes()` nodes):
+    /// tergm's step (`DynNet::step`), the number of proposals per step from
+    /// `control` (a [`TergmControl`](crate::TergmControl) for tergm's rule).
     ///
     /// # Errors
     ///
-    /// As [`StergmModel::coefs`], [`TergmStop::new`] and [`DiscordTnt::new`].
+    /// As [`StergmModel::coefs`], [`AnyStop::new`] and [`DiscordTnt::new`].
     pub fn new(
         model: StergmModel,
         attrs: Attributes,
         formation: &[f64],
         persistence: Option<&[f64]>,
-        control: TergmControl,
+        control: impl Into<StopControl>,
         discordance_fraction: f64,
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<Self, Error> {
         let coefs = model.coefs(formation, persistence)?;
         let proposal = DiscordTnt::new(discordance_fraction)?;
-        let stop = TergmStop::new(control)?;
+        let stop = AnyStop::new(control.into())?;
         let dn = DynNet::new(attrs.n_nodes() as u32, edges);
         let parts = StergmParts::new(&model, &coefs, &attrs);
-        Ok(Self { model, parts, attrs, dn, proposal, stop })
+        Ok(Self { model, parts, attrs, dn, proposal, stop, separable: false })
+    }
+
+    /// Steps separably ([`DynNet::step_separable`]: persistence drawn exactly,
+    /// formation exactly or by MCMC over the non-edges of y0), or by tergm's
+    /// single chain (the default).
+    ///
+    /// # Errors
+    ///
+    /// If `separable` and the model has no persistence model, or a
+    /// dyad-dependent one.
+    pub fn set_separable(&mut self, separable: bool) -> Result<(), Error> {
+        if separable && !self.model.persistence.as_ref().is_some_and(crate::Model::is_dyad_independent) {
+            return Err(Error::InvalidControl("a separable step needs a dyad-independent persistence model"));
+        }
+        self.separable = separable;
+        Ok(())
     }
 
     /// New coefficients: the parts whose coefficients changed are recomputed
@@ -236,8 +254,20 @@ impl CompiledStergm {
         self.dn.sync_edges(edges)
     }
 
-    /// One time step: returns the number of MH proposals.
+    /// One time step: returns the number of MH proposals (of formation, for a
+    /// separable step).
+    ///
+    /// # Panics
+    ///
+    /// Never: [`set_separable`](Self::set_separable) checks that the model can
+    /// be stepped separably.
     pub fn step(&mut self, rng: &mut Rng) -> u32 {
+        if self.separable {
+            return self
+                .dn
+                .step_separable_parts(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
+                .expect("checked by set_separable");
+        }
         let mut scorer = PartsScorer::new(&self.model, &self.parts, &self.attrs);
         self.dn.step_scored(&mut scorer, &self.proposal, &mut self.stop, rng)
     }

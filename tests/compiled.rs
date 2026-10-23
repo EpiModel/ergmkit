@@ -127,6 +127,10 @@ fn edges_of(nw: &ergmkit::Network) -> Vec<(u32, u32)> {
 }
 
 fn run(big: bool, persistence: bool) {
+    run_with(big, persistence, false);
+}
+
+fn run_with(big: bool, persistence: bool, separable: bool) {
     let control = TergmControl { min_steps: 1_000, max_steps: 20_000, pval: 0.2, add: 1.0 };
     let mut pop = Population::new(1_500, 4);
     let mut coef_rng = Rng::seed_from(5);
@@ -143,6 +147,7 @@ fn run(big: bool, persistence: bool) {
     let mut compiled =
         CompiledStergm::new(build(&pop.attributes()), pop.attributes(), &form, pers, control, df, [])
             .unwrap();
+    compiled.set_separable(separable).unwrap();
     let mut rng_ref = Rng::seed_from(9);
     let mut rng_comp = Rng::seed_from(9);
     let proposal = DiscordTnt::new(df).unwrap();
@@ -189,7 +194,11 @@ fn run(big: bool, persistence: bool) {
             per_term(&m.formation, coefs.formation()),
             m.persistence.as_ref().zip(coefs.persistence()).map(|(pm, pc)| per_term(pm, pc)),
         );
-        let n_ref = reference.step_parts(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref);
+        let n_ref = if separable {
+            reference.step_separable_parts(&m, &parts, &attrs, &mut stop, &mut rng_ref).unwrap()
+        } else {
+            reference.step_parts(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref)
+        };
         let n_comp = compiled.step(&mut rng_comp);
         assert_eq!(n_comp, n_ref, "MH proposals at step {t} (big {big}, persistence {persistence})");
         assert_eq!(edges_of(compiled.network()), edges_of(reference.network()), "edges after step {t}");
@@ -202,6 +211,11 @@ fn run(big: bool, persistence: bool) {
 #[test]
 fn same_chains_as_the_step() {
     run(false, true);
+}
+
+#[test]
+fn same_chains_as_the_separable_step() {
+    run_with(false, true, true);
 }
 
 #[test]

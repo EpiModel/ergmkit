@@ -77,7 +77,7 @@ pub use parts::{MAX_TYPES, Part, Parts, Plan, StergmParts, TableAttr};
 pub use rng::Rng;
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
 pub use stergm::{
-    DiscordTnt, DynNet, FixedSteps, Observer, Proposal, Score, StergmCoefs, StergmModel, StopRule,
-    TergmControl, TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
+    AnyStop, DiscordTnt, DynNet, FixedSteps, Observer, PerNode, Proposal, Score, StergmCoefs, StergmModel,
+    StopControl, StopRule, TergmControl, TergmStop, Toggle, Trace, TraceRow, WeightedTnt,
 };
 pub use thinning::draw_dyadindep_thinned;

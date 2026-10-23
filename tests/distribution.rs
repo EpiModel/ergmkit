@@ -9,7 +9,7 @@
 
 use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use ergmkit::{
-    Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, Rng, StergmModel, WeightedTnt,
+    Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, PerNode, Rng, StergmModel, WeightedTnt,
 };
 
 const N: u32 = 4;
@@ -186,4 +186,55 @@ fn weighted_tnt_formation() {
         let (stat, df) = chi2(&counts, &p);
         assert!(stat < chi2_crit(df), "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)");
     }
+}
+
+/// The separable step (`DynNet::step_separable`: persistence drawn exactly,
+/// formation by MCMC over the non-edges of y0, or exactly by thinning when it
+/// can be) has the step's distribution, the one tergm's chain reaches.
+#[test]
+fn separable_step() {
+    for concurrent in [true, false] {
+        let attrs = Attributes::new(N as usize);
+        let mut formation = Model::new().with(Edges);
+        if concurrent {
+            formation = formation.with(DegRange::concurrent());
+        }
+        let model = StergmModel { formation, persistence: Some(Model::new().with(Edges)) };
+        let form = if concurrent { vec![-0.4, -0.8] } else { vec![-0.4] };
+        let pers = [1.1];
+        let coefs = model.coefs(&form, Some(&pers)).unwrap();
+        let p: Vec<f64> = (0..64)
+            .map(|s| {
+                let (eu, cu) = stats_of(s | Y0);
+                let (ex, _) = stats_of(s & Y0);
+                let c = if concurrent { form[1] * cu } else { 0.0 };
+                (form[0] * eu + c + pers[0] * ex).exp()
+            })
+            .collect();
+        let mut rng = Rng::seed_from(17);
+        let mut counts = [0u32; 64];
+        for _ in 0..20_000 {
+            let mut dn = DynNet::new(N, edges_of(Y0));
+            let n_mh = dn.step_separable(&model, &coefs, &attrs, &mut FixedSteps(100), &mut rng).unwrap();
+            assert_eq!(n_mh, if concurrent { 100 } else { 0 });
+            counts[state_of(dn.network()) as usize] += 1;
+        }
+        let (stat, df) = chi2(&counts, &p);
+        assert!(stat < chi2_crit(df), "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)");
+    }
+}
+
+/// `PerNode` makes as many proposals per step as asked per node.
+#[test]
+fn proposals_per_node() {
+    let attrs = Attributes::new(40);
+    let model =
+        StergmModel { formation: Model::new().with(Edges), persistence: Some(Model::new().with(Edges)) };
+    let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
+    let mut dn = DynNet::new(40, []);
+    let mut rng = Rng::seed_from(1);
+    let proposal = DiscordTnt::new(0.5).unwrap();
+    let mut stop = PerNode::new(2.5).unwrap();
+    assert_eq!(dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng), 100);
+    assert!(PerNode::new(0.0).is_err() && PerNode::new(f64::NAN).is_err());
 }
