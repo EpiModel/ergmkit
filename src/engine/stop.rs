@@ -1,6 +1,6 @@
 //! How many proposals the within-step chain makes.
 
-use crate::math::normal_upper_tail;
+use crate::math::{normal_upper_quantile, normal_upper_tail};
 use crate::{Error, Rng};
 
 /// How many Metropolis-Hastings proposals a time step makes: tergm's chain,
@@ -146,19 +146,11 @@ impl TergmStop {
         // Pr(Z > z) > pval <=> z < z_crit, with z_crit found once by
         // bisection; the tail itself only near z_crit, so that the decisions
         // are reproducible bit for bit
-        let (mut lo, mut hi) = (-40.0_f64, 40.0_f64);
-        for _ in 0..200 {
-            let mid = f64::midpoint(lo, hi);
-            if normal_upper_tail(mid) > control.pval {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
+        let z_crit = normal_upper_quantile(control.pval);
         Ok(Self {
             control,
             decay: 1.0 - 1.0 / f64::from(control.min_steps),
-            z_crit: f64::midpoint(lo, hi),
+            z_crit,
             si: 0.0,
             si2: 0.0,
             sw: 0.0,

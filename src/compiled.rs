@@ -10,8 +10,9 @@
 //! steps: the finite coefficients, the attributes' codes and values, the nodes
 //! (deleted and added), the network, and the [`Control`].
 
+use crate::calibration::{Calibration, CalibrationReport, Moments, add_flows};
 use crate::engine::dyadindep::DrawCache;
-use crate::engine::{self, DiscordTnt, Stop, kept_nodes};
+use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
 use crate::spec::attribute_table;
 use crate::{
@@ -413,6 +414,66 @@ impl CompiledStergm {
                 0
             }
         }
+    }
+
+    /// Calibrates the number of proposals per node of this model's steps, in
+    /// its mode: tergm's chain, or the separable step's formation chain (see
+    /// [`Calibration`] and the module `calibration`). Every step starts from
+    /// the current state, which does not change: the model should be at
+    /// equilibrium, on the network of its fit for instance. It takes
+    /// `replicates` steps at the reference and at each candidate, so about
+    /// `replicates * (reference + sum of the ladder)` proposals per node.
+    ///
+    /// # Errors
+    ///
+    /// If a setting is out of range, or the steps make no proposals (an exact
+    /// draw, or a separable step whose formation model is drawn exactly).
+    pub fn calibrate(&self, calibration: &Calibration, rng: &mut Rng) -> Result<CalibrationReport, Error> {
+        calibration.check()?;
+        match self.control.mode {
+            Mode::Chain => {}
+            Mode::Separable if !thinning::can_draw(&self.model.formation) => {}
+            Mode::Separable | Mode::Exact(_) => {
+                return Err(Error::Unsupported("calibration: the steps of this model make no proposals"));
+            }
+        }
+        let dissolution = self.persistence.as_ref().unwrap_or(&self.formation);
+        let form_names = self.formation.names()?;
+        let diss_names = dissolution.names()?;
+        let (n_form, n_diss) = (form_names.len(), diss_names.len());
+        let names: Vec<String> = form_names
+            .into_iter()
+            .map(|s| format!("formation: {s}"))
+            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
+            .collect();
+        let diss_model = self.model.persistence.as_ref().unwrap_or(&self.model.formation);
+        let run = |per_node: f64, rng: &mut Rng| -> Result<Moments, Error> {
+            let mut stop = Stop::new(StopControl::PerNode(per_node))?;
+            let mut moments = Moments::new(n_form + n_diss);
+            let mut flows = vec![0.0; n_form + n_diss];
+            for _ in 0..calibration.replicates {
+                let mut dn = self.dn.clone();
+                if self.control.mode == Mode::Chain {
+                    dn.step_chain(&self.model, &self.parts, &self.attrs, &self.proposal, &mut stop, rng);
+                } else {
+                    dn.step_separable(&self.model, &self.parts, &self.attrs, &mut stop, rng);
+                }
+                flows.fill(0.0);
+                add_flows(
+                    (&self.model.formation, n_form),
+                    (diss_model, n_diss),
+                    &self.attrs,
+                    self.dn.network(),
+                    dn.network(),
+                    &mut flows,
+                );
+                moments.add(&flows);
+            }
+            Ok(moments)
+        };
+        let reference = run(calibration.reference, rng)?;
+        let candidates = calibration.ladder.iter().map(|&c| run(c, rng)).collect::<Result<Vec<_>, _>>()?;
+        Ok(calibration.report(names, &reference, &candidates))
     }
 
     /// The network.

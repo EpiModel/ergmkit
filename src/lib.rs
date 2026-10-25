@@ -15,7 +15,9 @@
 //!   step to step, and [`CompiledStergm::step`] runs a time step. Between
 //!   steps it takes new coefficients, attributes, departures and arrivals.
 //!   How it steps is its [`Control`]: tergm's chain, the separable step, or an
-//!   exact draw ([`Mode`]), and how many proposals ([`StopControl`]);
+//!   exact draw ([`Mode`]), and how many proposals ([`StopControl`]).
+//!   [`CompiledStergm::calibrate`] measures how many proposals per node its
+//!   steps need ([`Calibration`]);
 //! - **the support types:** [`Dyad`], the read-only [`Network`], the explicit
 //!   [`Rng`] and [`Error`].
 //!
@@ -58,6 +60,7 @@
 //! its proposals and stopping rules, the separable step, the exact draws).
 //! The wiki (`docs/wiki`) walks through both.
 
+pub mod calibration;
 mod compile;
 mod compiled;
 mod dyad;
@@ -70,6 +73,7 @@ pub mod spec;
 #[cfg(test)]
 mod tests;
 
+pub use calibration::{Calibration, CalibrationReport};
 pub use compiled::{CompiledStergm, Control, Draw, Mode};
 pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};

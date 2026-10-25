@@ -1,0 +1,291 @@
+//! Calibrating how many proposals per node a compiled model's time step needs
+//! ([`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate)).
+//!
+//! How many proposals a step needs is a property of the model (its density,
+//! its degree terms, how fast its edges turn over), and per node it is about
+//! the same at every size. The calibration measures it once, from the model's
+//! current network: many independent steps with a reference number of
+//! proposals per node, large enough for the step to have converged, then the
+//! same with each number of a ladder of candidates. A candidate is equivalent
+//! to the reference when the mean of every flow of its steps (below) is, by
+//! two one-sided tests (TOST) with a margin relative to the reference's mean.
+//! The threshold is the smallest candidate from which every candidate up is
+//! equivalent; the recommendation is the threshold times a safety factor.
+//!
+//! A step from y0 to y1 is summarized by its flows. tergm evaluates the
+//! formation statistics on y0 | y1 and the persistence statistics on y0 & y1,
+//! so:
+//! - each formation statistic gives the formations it counts: its change from
+//!   y0 to y0 | y1;
+//! - each persistence statistic gives the dissolutions it counts: its change
+//!   from y0 & y1 to y0. Without a persistence model, the formation model's
+//!   statistics count the dissolutions: its edges turn over too.
+//!
+//! A chain stopped too early forms and dissolves too little, so its flows fall
+//! short of the reference's.
+//!
+//! A flow is tested only if the replicates can resolve it: its mean must not
+//! be 0, and the confidence interval of an equivalent candidate must take at
+//! most half the margin on either side. The others, rare levels for
+//! instance, are reported but left out of the decision; [`Flow::needed`] says
+//! how many replicates would test them.
+
+use crate::compile::term::Context;
+use crate::math::normal_upper_quantile;
+use crate::network::Network;
+use crate::{Attributes, Error, Model};
+
+/// The settings of a calibration.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Calibration {
+    /// The candidate numbers of proposals per node, increasing.
+    pub ladder: Vec<f64>,
+    /// The reference's number of proposals per node, large enough for the
+    /// step to have converged.
+    pub reference: f64,
+    /// The number of independent steps of the reference and of each candidate
+    /// (at least 2).
+    pub replicates: u32,
+    /// The equivalence margin, relative to the reference's mean flow: 0.05
+    /// for 5%.
+    pub margin: f64,
+    /// The level of each of the two one-sided tests, in (0, 0.5).
+    pub alpha: f64,
+    /// The recommendation is the threshold times this factor, at least 1.
+    pub safety: f64,
+}
+
+impl Default for Calibration {
+    /// Candidates from 1/8 to 4 proposals per node, doubling; a reference of
+    /// 16; 2,000 replicates; a 5% margin; tests at 5%; a safety factor of 2
+    /// (the next candidate up).
+    fn default() -> Self {
+        Self {
+            ladder: vec![0.125, 0.25, 0.5, 1.0, 2.0, 4.0],
+            reference: 16.0,
+            replicates: 2_000,
+            margin: 0.05,
+            alpha: 0.05,
+            safety: 2.0,
+        }
+    }
+}
+
+/// What a calibration found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibrationReport {
+    /// The flows of a step, with the reference's distribution.
+    pub flows: Vec<Flow>,
+    /// The candidates, in the ladder's order.
+    pub rungs: Vec<Rung>,
+    /// The smallest candidate from which every candidate up is equivalent to
+    /// the reference on every tested flow; `None` if the largest is not, or no
+    /// flow is tested.
+    pub threshold: Option<f64>,
+    /// The recommended number of proposals per node: the threshold times the
+    /// safety factor.
+    pub per_node: Option<f64>,
+}
+
+/// A flow of the step, and its distribution under the reference.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flow {
+    /// `formation: <statistic>` or `dissolution: <statistic>`, with ergm's
+    /// name of the statistic.
+    pub name: String,
+    /// The reference's mean over its steps.
+    pub mean: f64,
+    /// The reference's standard deviation over its steps.
+    pub sd: f64,
+    /// Whether the decision uses the flow: the replicates resolve it at the
+    /// margin.
+    pub tested: bool,
+    /// The number of replicates that would resolve it; `None` if its mean is
+    /// 0 (no relative margin).
+    pub needed: Option<u64>,
+}
+
+/// A candidate, and how its flows compare with the reference's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rung {
+    /// The candidate's number of proposals per node.
+    pub per_node: f64,
+    /// Per flow: the candidate's mean.
+    pub mean: Vec<f64>,
+    /// Per flow: the lower bound of the (1 - 2 alpha) confidence interval of
+    /// the difference with the reference's mean, relative to that mean (NaN if
+    /// it is 0).
+    pub lower: Vec<f64>,
+    /// Per flow: the upper bound.
+    pub upper: Vec<f64>,
+    /// Per flow: whether the interval is within the margin.
+    pub equivalent: Vec<bool>,
+    /// Whether every tested flow is equivalent.
+    pub passes: bool,
+}
+
+impl Calibration {
+    /// Checks the settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidControl`] saying which one is out of range.
+    pub(crate) fn check(&self) -> Result<(), Error> {
+        let positive = |x: f64| x.is_finite() && x > 0.0;
+        if self.ladder.is_empty() || !self.ladder.iter().all(|&c| positive(c)) {
+            return Err(Error::InvalidControl("calibration: the ladder must be finite positive numbers"));
+        }
+        if self.ladder.windows(2).any(|w| w[0] >= w[1]) {
+            return Err(Error::InvalidControl("calibration: the ladder must be increasing"));
+        }
+        if !positive(self.reference) {
+            return Err(Error::InvalidControl("calibration: the reference must be finite and positive"));
+        }
+        if self.replicates < 2 {
+            return Err(Error::InvalidControl("calibration: at least 2 replicates"));
+        }
+        if !positive(self.margin) {
+            return Err(Error::InvalidControl("calibration: the margin must be finite and positive"));
+        }
+        if !(self.alpha > 0.0 && self.alpha < 0.5) {
+            return Err(Error::InvalidControl("calibration: alpha must be in (0, 0.5)"));
+        }
+        if !(self.safety.is_finite() && self.safety >= 1.0) {
+            return Err(Error::InvalidControl(
+                "calibration: the safety factor must be finite and at least 1",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The report on the flows `names` of the reference's steps and of each
+    /// candidate's, in the ladder's order.
+    pub(crate) fn report(
+        &self,
+        names: Vec<String>,
+        reference: &Moments,
+        candidates: &[Moments],
+    ) -> CalibrationReport {
+        let z = normal_upper_quantile(self.alpha);
+        let r = f64::from(self.replicates);
+        let flows: Vec<Flow> = names
+            .into_iter()
+            .enumerate()
+            .map(|(k, name)| {
+                let (mean, sd) = (reference.mean[k], reference.var(k).sqrt());
+                // an equivalent candidate's interval, z sd sqrt(2 / r) on
+                // either side of its difference, must take at most half the
+                // margin
+                let needed = (mean != 0.0).then(|| {
+                    let delta = self.margin * mean.abs();
+                    (8.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
+                });
+                Flow {
+                    name,
+                    mean,
+                    sd,
+                    tested: needed.is_some_and(|n| n <= u64::from(self.replicates)),
+                    needed,
+                }
+            })
+            .collect();
+        let rungs: Vec<Rung> = self
+            .ladder
+            .iter()
+            .zip(candidates)
+            .map(|(&per_node, c)| {
+                let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
+                for (k, flow) in flows.iter().enumerate() {
+                    let se = ((c.var(k) + reference.var(k)) / r).sqrt();
+                    let diff = c.mean[k] - flow.mean;
+                    let (lo, hi) = if flow.mean == 0.0 {
+                        (f64::NAN, f64::NAN)
+                    } else {
+                        ((diff - z * se) / flow.mean.abs(), (diff + z * se) / flow.mean.abs())
+                    };
+                    lower.push(lo);
+                    upper.push(hi);
+                    equivalent.push(lo > -self.margin && hi < self.margin);
+                }
+                let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
+                Rung { per_node, mean: c.mean.clone(), lower, upper, equivalent, passes }
+            })
+            .collect();
+        let threshold = if flows.iter().any(|f| f.tested) {
+            let failing = rungs.iter().rposition(|r| !r.passes);
+            match failing {
+                None => Some(rungs[0].per_node),
+                Some(k) => rungs.get(k + 1).map(|r| r.per_node),
+            }
+        } else {
+            None
+        };
+        CalibrationReport { flows, rungs, threshold, per_node: threshold.map(|t| t * self.safety) }
+    }
+}
+
+/// Running means and variances of the flows.
+#[derive(Clone, Debug)]
+pub(crate) struct Moments {
+    n: u32,
+    mean: Vec<f64>,
+    m2: Vec<f64>,
+}
+
+impl Moments {
+    /// No observations of `len` flows.
+    pub(crate) fn new(len: usize) -> Self {
+        Self { n: 0, mean: vec![0.0; len], m2: vec![0.0; len] }
+    }
+
+    /// Adds an observation (Welford's update).
+    pub(crate) fn add(&mut self, x: &[f64]) {
+        self.n += 1;
+        let n = f64::from(self.n);
+        for ((m, m2), &x) in self.mean.iter_mut().zip(&mut self.m2).zip(x) {
+            let d = x - *m;
+            *m += d / n;
+            *m2 += d * (x - *m);
+        }
+    }
+
+    /// The sample variance of flow `k`.
+    fn var(&self, k: usize) -> f64 {
+        self.m2[k] / f64::from(self.n - 1)
+    }
+}
+
+/// Adds to `out` the flows of a step from `y0` (its degrees tracked) to `y1`:
+/// the change of each of the first `n_form` statistics of `formation` from y0
+/// to y0 | y1, then of each of the first `n_diss` of `dissolution` from
+/// y0 & y1 to y0 (the statistics after them are blocks).
+pub(crate) fn add_flows(
+    (formation, n_form): (&Model, usize),
+    (dissolution, n_diss): (&Model, usize),
+    attrs: &Attributes,
+    y0: &Network,
+    y1: &Network,
+    out: &mut [f64],
+) {
+    let start = y0.degrees().expect("y0's degrees are tracked");
+    let mut degrees = start.to_vec();
+    let mut row = vec![0.0; formation.len()];
+    for &d in y1.edges().iter().filter(|&&d| !y0.contains(d)) {
+        formation.add_change(&Context { degrees: &degrees, attrs }, d, false, &mut row);
+        degrees[d.low() as usize] += 1;
+        degrees[d.high() as usize] += 1;
+    }
+    for (o, x) in out.iter_mut().zip(&row[..n_form]) {
+        *o += x;
+    }
+    degrees.copy_from_slice(start);
+    let mut row = vec![0.0; dissolution.len()];
+    for &d in y0.edges().iter().filter(|&&d| !y1.contains(d)) {
+        dissolution.add_change(&Context { degrees: &degrees, attrs }, d, true, &mut row);
+        degrees[d.low() as usize] -= 1;
+        degrees[d.high() as usize] -= 1;
+    }
+    for (o, x) in out[n_form..].iter_mut().zip(&row[..n_diss]) {
+        *o += x;
+    }
+}

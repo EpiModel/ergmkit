@@ -29,7 +29,7 @@
 //! coefficients, -Inf on the blocked pairs and 0 elsewhere; they are not among
 //! the spec's statistics.
 
-#[cfg(test)]
+#[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
 use crate::compile::term::{
     AbsDiff, Context, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix,
@@ -565,7 +565,7 @@ impl ModelSpec {
     /// # Errors
     ///
     /// As [`build`](Self::build) and [`coefs`](Self::coefs).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "serde"))]
     pub(crate) fn plan(&self, values: &[f64]) -> Result<crate::compile::parts::Plan, Error> {
         let columns = self
             .attributes
@@ -588,7 +588,7 @@ impl ModelSpec {
     /// # Errors
     ///
     /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf).
-    #[cfg(test)]
+    #[cfg(all(test, feature = "serde"))]
     pub(crate) fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
         Coefs::new(model, &self.model_coefs(values)?)
     }

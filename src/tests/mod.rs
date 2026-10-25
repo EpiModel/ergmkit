@@ -3,6 +3,7 @@
 //! statistics, the exact draws, and the compiled model against the engine.
 //! The public API's tests are in `tests/`.
 
+mod calibration;
 mod compiled;
 mod distribution;
 mod golden;

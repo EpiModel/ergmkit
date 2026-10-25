@@ -1,0 +1,104 @@
+//! The calibration's flows against the changes of the statistics, and its
+//! decision on made-up replicates.
+
+use crate::calibration::{Calibration, Moments, add_flows};
+use crate::compile::term::{DegRange, Edges, Isolates, NodeMatch};
+use crate::network::Network;
+use crate::{Attributes, Dyad, Model};
+
+const CODES: [u32; 6] = [0, 0, 0, 1, 1, 1];
+
+/// edges, nodematch(a, diff = TRUE) (2), concurrent and isolates of `y`, by
+/// counting.
+fn stats(y: &Network) -> [f64; 5] {
+    let mut degree = [0u32; 6];
+    let mut out = [0.0; 5];
+    for &d in y.edges() {
+        out[0] += 1.0;
+        let (i, j) = (d.low() as usize, d.high() as usize);
+        if CODES[i] == CODES[j] {
+            out[1 + CODES[i] as usize] += 1.0;
+        }
+        degree[i] += 1;
+        degree[j] += 1;
+    }
+    out[3] = degree.iter().filter(|&&k| k >= 2).count() as f64;
+    out[4] = degree.iter().filter(|&&k| k == 0).count() as f64;
+    out
+}
+
+fn network(edges: &[(u32, u32)]) -> Network {
+    let mut y = Network::from_edges(6, edges.iter().map(|&e| Dyad::from(e)));
+    y.track_degrees();
+    y
+}
+
+#[test]
+fn flows_are_the_changes_of_the_statistics() {
+    let mut attrs = Attributes::new(6);
+    let a = attrs.insert("a", 2, CODES.to_vec()).unwrap();
+    let model = Model::new().with(Edges).with(NodeMatch::diff(a)).with(DegRange::concurrent()).with(Isolates);
+    // formed 0-2, 4-5, 2-5; dissolved 1-2, 3-4; kept 0-1
+    let y0 = network(&[(0, 1), (1, 2), (3, 4)]);
+    let y1 = network(&[(0, 1), (0, 2), (4, 5), (2, 5)]);
+    let union = network(&[(0, 1), (1, 2), (3, 4), (0, 2), (4, 5), (2, 5)]);
+    let both = network(&[(0, 1)]);
+    let mut out = vec![0.0; 10];
+    add_flows((&model, 5), (&model, 5), &attrs, &y0, &y1, &mut out);
+    let (s0, su, sb) = (stats(&y0), stats(&union), stats(&both));
+    let formed: Vec<f64> = (0..5).map(|k| su[k] - s0[k]).collect();
+    let dissolved: Vec<f64> = (0..5).map(|k| s0[k] - sb[k]).collect();
+    assert_eq!(out[..5], formed);
+    assert_eq!(out[5..], dissolved);
+    assert_eq!(formed, [3.0, 1.0, 1.0, 4.0, -1.0]);
+}
+
+/// `n` replicates alternating between `mean - sd` and `mean + sd`, for each
+/// flow.
+fn replicates(n: u32, flows: &[(f64, f64)]) -> Moments {
+    let mut m = Moments::new(flows.len());
+    for r in 0..n {
+        let sign = if r % 2 == 0 { -1.0 } else { 1.0 };
+        m.add(&flows.iter().map(|&(mean, sd)| mean + sign * sd).collect::<Vec<_>>());
+    }
+    m
+}
+
+#[test]
+fn the_threshold_is_where_every_candidate_up_passes() {
+    let calibration =
+        Calibration { ladder: vec![0.25, 0.5, 1.0, 2.0], replicates: 1_000, ..Calibration::default() };
+    let n = calibration.replicates;
+    let names = ["main", "rare", "never"].map(String::from).to_vec();
+    // a flow of mean 100 resolved at a 5% margin; one too noisy to resolve
+    // (its mean 1, its sd 10); one always 0
+    let reference = replicates(n, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
+    let flows = |main: f64, rare: f64| replicates(n, &[(main, 10.0), (rare, 10.0), (0.0, 0.0)]);
+    // 0.5 fails, the noisy flow is far off at 1 but untested
+    let candidates = [flows(80.0, 1.0), flows(90.0, 1.0), flows(100.5, 3.0), flows(99.8, 1.0)];
+    let report = calibration.report(names.clone(), &reference, &candidates);
+    assert_eq!(report.flows.iter().map(|f| f.tested).collect::<Vec<_>>(), [true, false, false]);
+    assert_eq!(report.flows[2].needed, None);
+    let needed = report.flows[1].needed.unwrap();
+    assert!(needed > u64::from(n), "{needed}");
+    assert_eq!(report.rungs.iter().map(|r| r.passes).collect::<Vec<_>>(), [false, false, true, true]);
+    assert!(!report.rungs[2].equivalent[1]);
+    assert!(report.rungs[0].lower[2].is_nan());
+    assert_eq!(report.threshold, Some(1.0));
+    assert_eq!(report.per_node, Some(2.0));
+
+    // a candidate that fails above one that passes: the threshold is above it
+    let candidates = [flows(100.0, 1.0), flows(80.0, 1.0), flows(100.0, 1.0), flows(100.0, 1.0)];
+    let report = calibration.report(names.clone(), &reference, &candidates);
+    assert_eq!(report.threshold, Some(1.0));
+    // the largest fails: no threshold
+    let candidates = [flows(100.0, 1.0), flows(100.0, 1.0), flows(100.0, 1.0), flows(80.0, 1.0)];
+    assert_eq!(calibration.report(names.clone(), &reference, &candidates).threshold, None);
+    // no flow resolved: no threshold
+    let few = Calibration { replicates: 4, ..calibration.clone() };
+    let reference = replicates(4, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
+    let candidates: Vec<Moments> = (0..4).map(|_| reference.clone()).collect();
+    let report = few.report(names, &reference, &candidates);
+    assert!(report.flows.iter().all(|f| !f.tested));
+    assert_eq!(report.threshold, None);
+}
