@@ -43,9 +43,9 @@ many proposals again, then stops. `max_steps` caps it. The defaults are tergm's
 **When to use it:** for parity with tergm. It is tergm's rule, so it gives tergm's kind of chain.
 
 **Its limit is size.** The test looks at one proposal at a time. In a large network, one toggle barely moves
-the discord set compared with its noise, so the test passes after about the same number of proposals at any
-size: fewer per node as the population grows. On the EpiModel HIV model's main network it makes 1.13
-proposals per node at 10k, 0.28 at 100k and 0.08 at 1M. At 100k, main then forms 8% fewer partnerships per
+the discord set compared with its noise, so the number of proposals before the test passes grows much more
+slowly than the population: fewer per node as it grows. On the EpiModel HIV model's main network it makes
+1.13 proposals per node at 10k (11,300), 0.28 at 100k (28,000) and 0.08 at 1M (80,000). At 100k, main then forms 8% fewer partnerships per
 step than a long chain.
 
 ```rust
@@ -96,7 +96,7 @@ population that does not change.
 | `Exact(_)` | none: the network is drawn afresh |
 
 The separable step needs fewer proposals than tergm's chain: it spends none on y₀'s edges, and persistence is
-exact. On the main network above, 0.5 per node is enough for it.
+exact. On the main network above, it needs half as many (section 3).
 
 ## 3. Measuring c: the calibration
 
@@ -153,8 +153,8 @@ The model itself does not change: every step of the calibration runs on a copy o
    they would need (`needed`), but left out of the decision.
 6. **The decision.** The threshold is the smallest candidate that passes on every tested flow, even if one
    above it does not. The TOST bounds the chance that a candidate too small passes (at most `alpha` for a
-   flow it shortens). A candidate large enough, on the other hand, can fail by chance: the more flows are
-   tested, the more likely, and every candidate shares the reference's own sampling error. Since more
+   flow it shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as
+   every candidate shares the reference's own sampling error. Since more
    proposals never take a step further from its distribution, a failure above a pass means the replicates
    are few, not that the passing candidate is short. The recommendation is the threshold times `safety` (2
    by default: the next rung up).
@@ -165,52 +165,59 @@ The EpiModel HIV model's main network at 10k nodes, tergm's chain, the defaults,
 
 ```
 ergmkit calibration: 2 proposals per node (threshold 1, safety factor 2)
-2000 steps per candidate against 16 per node; margin 5%, tests at 0.05
+4000 steps per candidate against 16 per node; margin 5%, tests at 0.05
 
 The farthest tested flow of each candidate (interval of the difference, relative):
  per_node passes                            flow  lower  upper
-    0.125  FALSE  formation: nodematch.age.grp.1 -40.2% -35.8%
-    0.250  FALSE  formation: nodematch.age.grp.1 -23.5% -19.0%
-    0.500  FALSE  formation: nodematch.age.grp.1  -8.4%  -3.6%
-    1.000   TRUE formation: nodefactor.age.grp.1  -4.4%  -0.0%
-    2.000   TRUE  formation: nodematch.age.grp.1  -0.5%  +4.3%
-    4.000   TRUE              dissolution: edges  -3.4%  +0.1%
+    0.125  FALSE formation: nodefactor.age.grp.1 -36.6% -33.7%
+    0.250  FALSE formation: nodefactor.age.grp.1 -18.7% -15.7%
+    0.500  FALSE formation: nodefactor.age.grp.1  -7.9%  -4.7%
+    1.000   TRUE    formation: nodefactor.race.1  -0.3%  +2.7%
+    2.000   TRUE              dissolution: edges  -2.4%  +0.1%
+    4.000   TRUE              dissolution: edges  -3.1%  -0.6%
 
-Not tested: 22 of 30 flows (too noisy for the margin, or of mean 0); the closest to being tested:
-  dissolution: nodematch.age.grp.1 (needs 2,103 replicates)
-  formation: nodefactor.deg.casl.1 (needs 2,349 replicates)
-  formation: nodematch.role.class.2 (needs 2,597 replicates)
-  formation: nodefactor.age.grp.2 (needs 3,191 replicates)
-  formation: nodefactor.age.grp.3 (needs 4,319 replicates)
+Not tested: 23 of 30 flows (too noisy for the margin, or of mean 0); the closest to being tested:
+  formation: nodematch.age.grp.1 (needs 4,225 replicates)
+  dissolution: nodematch.age.grp.1 (needs 4,850 replicates)
+  formation: nodefactor.deg.casl.1 (needs 5,631 replicates)
+  formation: nodematch.role.class.2 (needs 5,844 replicates)
+  formation: nodefactor.age.grp.2 (needs 6,991 replicates)
 ```
 
-- Each row is a candidate and its farthest tested flow. At 0.5 per node, the youngest age group's
-  partnerships form 3.6% to 8.4% less often than with the reference, outside the 5% margin. At 1 per node,
-  every tested flow is within it.
+- Each row is a candidate and its farthest tested flow. At 0.5 per node, the youngest age group forms 4.7%
+  to 7.9% fewer partnerships than with the reference, beyond the 5% margin. At 1 per node, every tested flow
+  is within it.
 - The flows that fail first are the fastest ones: the youngest age group turns over the most, so its chain
   needs the most proposals. The total of formations alone would have passed at 0.5.
 - The threshold, 1, is what the single-step comparisons above found. With the safety factor, the
   recommendation is 2.
-- 8 of the 30 flows are tested: the totals (about 10.6 formations and 8.7 dissolutions per step), the
-  youngest age group's, race, and casual degree 0. The others are too rare at 10k for 2,000 replicates.
+- 7 of the 30 flows are tested: the totals (about 10.6 formations and 8.6 dissolutions per step), the
+  youngest age group's, race, and casual degree 0. The others are too rare at 10k for 4,000 replicates.
 
-The same on the model's three networks at 10k nodes, from their fits' networks, with the defaults:
+The same on the model's three networks, from their fits' networks, 8 seeds each (the thresholds, and how
+many seeds gave each):
 
-| network | mode | threshold | recommendation | time |
-|---|---|---:|---:|---:|
-| main | tergm's chain | 1 | 2 | 154 s |
-| main | separable | 1 | 2 | 138 s |
-| casual | tergm's chain | 0.5 | 1 | 194 s |
-| casual | separable | 0.25 | 0.5 | 166 s |
-| one-off | tergm's chain | none | none | 122 s |
+| network | mode | 10k, 4,000 replicates | 100k, 400 replicates | 100k, 4,000 replicates |
+|---|---|---|---|---|
+| main | tergm's chain | 1 (8 of 8) | 1 (7), 2 (1) | 1 |
+| main | separable | 0.5 (8 of 8) | 0.5 (8 of 8) | 1 |
+| casual | tergm's chain | 0.5 (7), 1 (1) | 0.5 (8 of 8) | 0.5 |
+| casual | separable | 0.25 (8 of 8) | 0.25 (7), 0.125 (1) | 0.25 |
+| one-off | tergm's chain | none | | |
 
-- Casual turns over faster than main, yet needs fewer proposals: what costs proposals is the youngest age
-  group's fast and constrained partnerships.
-- The separable step needs half of tergm's chain for casual. For main, it gains less: the step's flows are
-  equivalent at 0.5 except the youngest age group's formations, 4% short.
-- The one-off network has no persistence model: its chain must dissolve almost every edge of y₀ in each step.
-  Even at 4 proposals per node its flows are a third short of the reference's, and the reference itself (16
-  per node) keeps 6% of y₀'s edges. The calibration rightly gives no number. This network is
+A calibration took about 2 minutes on a recent core at both sizes with these replicates (about 5 on a
+laptop), and 15 to 18 minutes at 100k with 4,000.
+
+- **The decision is stable:** the same threshold in nearly every seed, one rung off at most, and the same
+  at 10k and 100k.
+- **Casual turns over faster than main, yet needs fewer proposals:** what costs proposals is the youngest
+  age group's fast and constrained partnerships.
+- **More replicates test more flows.** At 100k with 4,000 replicates, 20 of main's 30 flows are tested, and
+  one more needs proposals: race 2's formations, 4% short at 0.5 per node in the separable step and 2% at 1.
+  The separable step's threshold for main then becomes 1. A calibration answers for the flows it tests.
+- **The one-off network** has no persistence model: its chain must dissolve almost every edge of y₀ in each
+  step. Even at 4 proposals per node its flows are a third short of the reference's, and the reference itself
+  (16 per node) keeps 6% of y₀'s edges. The calibration rightly gives no number. This network is
   dyad-independent, so it is better drawn exactly.
 
 In Rust, the same is in the `CalibrationReport`: `flows` (each flow's name, the reference's mean and standard
@@ -224,18 +231,19 @@ In R, `cal$flows`, `cal$rungs` (one row per candidate and flow) and `cal$candida
 |---|---|---|
 | `ladder` | 1/8, 1/4, 1/2, 1, 2, 4 | the candidates, increasing |
 | `reference` | 16 | must have converged: check that the largest candidates pass |
-| `replicates` | 2,000 | steps of the reference and of each candidate |
+| `replicates` | 4,000 | steps of the reference and of each candidate |
 | `margin` | 0.05 | relative to the reference's mean flow |
 | `alpha` | 0.05 | level of each one-sided test |
 | `safety` | 2 | the recommendation is the threshold times this |
 
-**Cost:** `replicates` × (`reference` + the ladder's sum) proposals per node: 2,000 × 24 × n with the
-defaults. The main network above took 2.5 minutes at 10k nodes.
+**Cost:** `replicates` × (`reference` + the ladder's sum) proposals per node: 4,000 × 24 × n with the
+defaults. The main network above took 2 minutes at 10k nodes on a recent core.
 
-**Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 8 z² / (margin² × m)
-replicates to be tested (z = 1.645 at α = 0.05): about 8,700 / m at a 5% margin, 54,000 / m at 2%. The flows
-grow with the population, so the replicates needed shrink as it grows, and the cost is about the same at
-every size. Calibrate at the fit's size, or at a smaller one with the same dynamics per node.
+**Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 18 z² / (margin² × m)
+replicates to be tested (z = 1.645 at α = 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The
+flows grow with the population, so the replicates needed shrink as it grows: at 100k, 400 replicates test
+what 4,000 test at 10k, for the same cost. Calibrate at the fit's size with replicates to match, or at a
+smaller size with the same dynamics per node.
 
 ### When to calibrate again
 
@@ -261,7 +269,7 @@ proposal. Both have two problems:
   The increments are anti-correlated (a toggle often undoes an earlier one), and the statistic ends up
   measuring the discord set's level rather than its convergence;
 - **scale:** in a large network, the increments of single proposals are tiny compared with their noise, so
-  such a test passes after about the same number of proposals at any size.
+  the number of proposals before such a test passes grows much more slowly than the population.
 
 The calibration moves the test out of the step: independent replicates, a variance estimated from them, a
 margin in the units of the flows, and one decision per model.
