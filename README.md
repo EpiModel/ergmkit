@@ -8,7 +8,10 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
   non-edges, the same distribution with half the proposals;
 - **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
   without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
-  attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws.
+  attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws;
+- **a calibration of the number of proposals per node** a model's steps need, once per model: independent
+  steps at a ladder of numbers against a long reference, compared on their formations and dissolutions by
+  equivalence tests ([Stopping rules](docs/wiki/12-Stopping-rules.md)).
 
 **One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
 formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
@@ -18,7 +21,7 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 | setting | values |
 |---|---|
 | `mode` (`Mode`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
-| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)`, `Fixed(k)` |
+| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
 The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
@@ -182,12 +185,13 @@ src/
                   names, coefficients by name, change statistics, JSON with `serde`; the attribute table
                   from named columns
   compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
+  calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
   rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; the degree-only
                   networks of a step
-  math.rs         the libm erfc; the linear predictor's arithmetic (eta, logistic, hazard)
+  math.rs         the libm erfc, the normal quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
     attrs.rs        Attributes: categorical and numeric columns
     term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
@@ -212,11 +216,13 @@ src/
     compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
                     changes, also separably
     spec.rs         a model from a spec = the model built term by term
+    calibration.rs  the flows against the statistics' changes; the decision on made-up replicates
 tests/            tests of the public API:
   compiled.rs     specs give the recorded reference chains; controls and inputs that are refused; exact
                   draws across population changes
   spec.rs         specs: names, coefficients by name, change statistics, blocks, validation, JSON, the
                   example file
+  calibration.rs  a calibration on a small network; the steps and settings it refuses
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)

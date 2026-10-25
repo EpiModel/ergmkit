@@ -5,7 +5,7 @@ What each extension touches, from the smallest to the largest.
 ## A statnet term
 
 A term is a term of the language: it lives in the crate, with its spec. The [Code
-walkthrough](11-Code-walkthrough.md#4-adding-a-term) follows the same steps through the code.
+walkthrough](11-Code-walkthrough.md#5-adding-a-term) follows the same steps through the code.
 
 **A dyad-independent term** (another `nodemix` variant, `nodeifactor`, `edgecov` on a fixed matrix):
 1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,

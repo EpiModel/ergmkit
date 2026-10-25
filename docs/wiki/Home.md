@@ -19,6 +19,7 @@ concept there links to the page that explains it technically. You only need the 
 | [Networks and attributes](2-Networks-and-attributes.md) | the graph, node attributes | `Dyad`, the read-only `Network`, columns by name |
 | [Terms and models](3-Terms-and-models.md) | statistics, change statistics, coefficients | the terms of the specs, structural zeros |
 | [The time step](5-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Mode`, `StopControl`, the separable step |
+| [Stopping rules](12-Stopping-rules.md) | how many proposals a step needs: a tutorial | tergm's rule, `PerNode`, `Fixed`; calibrating with `CompiledStergm::calibrate` |
 | [Exact draws](6-Exact-draws.md) | dyad-independent models without MCMC | `Mode::Exact`: thinning, draw by node types |
 | [Specs and bindings](7-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
 | [Reproducibility and tests](8-Reproducibility-and-tests.md) | the same chain from the same seed | what fixes a chain, golden digests, exact distributions |

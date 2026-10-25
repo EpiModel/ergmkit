@@ -55,7 +55,7 @@ fn too_few_proposals_fall_short() {
     // 8 proposals per step cannot make 19 formations and as many dissolutions
     let short = &report.rungs[0];
     assert!(!short.passes && short.mean[0] < 0.5 * report.flows[0].mean, "{short:?}");
-    let threshold = report.threshold.expect("the largest candidates pass");
+    let threshold = report.threshold.expect("a candidate passes");
     assert!(threshold >= 0.5, "{report:?}");
     assert_eq!(report.per_node, Some(threshold * calibration.safety));
 }

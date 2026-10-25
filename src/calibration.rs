@@ -9,8 +9,8 @@
 //! same with each number of a ladder of candidates. A candidate is equivalent
 //! to the reference when the mean of every flow of its steps (below) is, by
 //! two one-sided tests (TOST) with a margin relative to the reference's mean.
-//! The threshold is the smallest candidate from which every candidate up is
-//! equivalent; the recommendation is the threshold times a safety factor.
+//! The threshold is the smallest equivalent candidate; the recommendation is
+//! the threshold times a safety factor.
 //!
 //! A step from y0 to y1 is summarized by its flows. tergm evaluates the
 //! formation statistics on y0 | y1 and the persistence statistics on y0 & y1,
@@ -29,6 +29,14 @@
 //! most half the margin on either side. The others, rare levels for
 //! instance, are reported but left out of the decision; [`Flow::needed`] says
 //! how many replicates would test them.
+//!
+//! Why the smallest equivalent candidate, even when one above it is not: the
+//! TOST bounds the chance that a candidate too small passes (at most `alpha`
+//! for a flow it shortens), while a candidate large enough can fail by chance,
+//! more likely as the tested flows are many and the candidates share the
+//! reference's sampling error. More proposals never take a step further from
+//! its distribution, so a failure above a pass says the replicates are few,
+//! not that the passing candidate is short.
 
 use crate::compile::term::Context;
 use crate::math::normal_upper_quantile;
@@ -78,9 +86,8 @@ pub struct CalibrationReport {
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
     pub rungs: Vec<Rung>,
-    /// The smallest candidate from which every candidate up is equivalent to
-    /// the reference on every tested flow; `None` if the largest is not, or no
-    /// flow is tested.
+    /// The smallest candidate equivalent to the reference on every tested
+    /// flow; `None` if none is, or no flow is tested.
     pub threshold: Option<f64>,
     /// The recommended number of proposals per node: the threshold times the
     /// safety factor.
@@ -212,11 +219,7 @@ impl Calibration {
             })
             .collect();
         let threshold = if flows.iter().any(|f| f.tested) {
-            let failing = rungs.iter().rposition(|r| !r.passes);
-            match failing {
-                None => Some(rungs[0].per_node),
-                Some(k) => rungs.get(k + 1).map(|r| r.per_node),
-            }
+            rungs.iter().find(|r| r.passes).map(|r| r.per_node)
         } else {
             None
         };

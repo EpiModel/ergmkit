@@ -59,6 +59,11 @@ enough at 10k and 100k (validated in ergmkit #2). With it, the per-node dynamics
 and 1M. `PerNode` and `Fixed` stop at a number fixed at the start of the step, so where they stop never depends
 on the chain's path.
 
+**Which c.** `calibrate(&Calibration, &mut rng)` measures it for a compiled model, in its mode: many
+independent steps from its network at a ladder of numbers per node, against a long reference, compared on
+their formations and dissolutions. [Stopping rules](12-Stopping-rules.md) is a tutorial on the three rules and
+the calibration.
+
 ## The separable step
 
 Given y₀, formation acts only on y₀'s non-edges and persistence only on its edges, so the two parts are

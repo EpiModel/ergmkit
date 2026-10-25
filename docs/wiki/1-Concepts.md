@@ -42,7 +42,8 @@ whose relations last one step (one-off contacts) has only a formation model, sim
 tergm draws y₁ by Metropolis–Hastings: from y₀, propose toggles (**discordTNT**: half the time an edge, half the
 time any dyad, sometimes a dyad already toggled in the step) and accept each with probability
 min(1, exp(η) × proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive
-rule, a number per node, or a fixed number. ergmkit can also draw the two parts separately (the **separable
+rule, a number per node, or a fixed number. How many per node a model needs can be measured once, by a
+**calibration** ([Stopping rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable
 step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
 instead be drawn afresh at every step (an **exact draw**).
 → [The time step](5-Time-step.md)
