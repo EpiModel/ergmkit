@@ -4,14 +4,19 @@ What each extension touches, from the smallest to the largest.
 
 ## A statnet term
 
+A term is a term of the language: it lives in the crate, with its spec. The [Code
+walkthrough](11-Code-walkthrough.md#4-adding-a-term) follows the same steps through the code.
+
 **A dyad-independent term** (another `nodemix` variant, `nodeifactor`, `edgecov` on a fixed matrix):
-1. **The term** in `src/term/`: `impl Term`, with `is_dyad_independent() → true`, `attributes()` (the
-   categorical columns it reads), `is_categorical()`, and `split()` with `node_eta`/`add_node_etas` or
-   `eta_bound`. That is enough for the parts, both exact draws and the separable step.
-2. **The enum:** one `AnyTerm` variant, so that it is dispatched statically (a macro writes the dispatch and
-   the `From` impl).
-3. **The spec,** in `src/spec.rs`: its JSON form (fields, checks), its statistics' count and ergm's names, and
-   its construction.
+1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
+   `is_dyad_independent() → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and
+   `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the parts, both exact draws and
+   the separable step.
+2. **The enum:** one `AnyTerm` variant, and its name in the `built_in!` list, so that it is dispatched
+   statically (the macro writes the dispatch and the `From` impl).
+3. **The spec,** in `src/spec.rs`: a `TermSpec` variant; its JSON form (`RawTerm`'s fields, `TryFrom<RawTerm>`
+   and `From<TermSpec>`); its checks (`validate`); its statistics' names, as ergm writes them (`names`); and its
+   construction (`build`).
 4. **The binding:** the formula parser (ergmkit-R's `compile_term()` in `R/spec.R`) maps ergm's arguments to the
    spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
@@ -20,14 +25,12 @@ What each extension touches, from the smallest to the largest.
 **A degree term** (`degree(k)`, `gwdegree`): `Context::degrees` already holds what it needs. `split()` stays
 `None`, so it goes to the remainder.
 
-**A custom term outside the crate:** `impl Term` and `Model::with(AnyTerm::custom(term))`, with no change to
-the crate, at the cost of one virtual call per toggle.
-
 ## A new kind of attribute
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
-column type in `Attributes` with a handle, and the terms that read it. The parts work unchanged if the terms
-say their `split()`.
+column type in `Attributes` with a handle, a kind in the spec (`AttrSpec`, an `AttrColumn` variant, and its
+place in `spec::attribute_table` and in `CompiledStergm`'s arrivals), and the terms that read it. The parts
+work unchanged if the terms say their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)
 
@@ -67,11 +70,12 @@ cross-sectional ERGM (the formation model, with a dissolution offset):
    (fitting to equilibrium statistics) needs the time step itself.
 
 What is there to build on: change statistics for every term, the parts, the exact draws, the MCMC machinery, an
-explicit RNG and specs. An `estimate` module would sit beside `stergm`, on the same `Model` and `Coefs`.
+explicit RNG and specs. An `estimate` module would sit beside `engine`, on the same `Model` and `Coefs`, with a
+public entry point that takes specs, as `CompiledStergm` does.
 
 ## Bindings
 
 Any language with a foreign-function interface can bind the crate: PyO3 for Python, or a small `ergmkit-capi`
 crate exporting a C ABI for Julia and others. A binding builds `ModelSpec`s (JSON) from its own syntax, codes
-its attribute values with the spec's levels, and calls the stateless functions or a compiled model
+its attribute values with the spec's levels, and calls a compiled model
 ([Specs and bindings](7-Specs-and-bindings.md)).

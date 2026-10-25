@@ -4,13 +4,39 @@
 more). A model is a list of terms, with one coefficient per statistic. Samplers use only the **change
 statistics** of a toggle, its effect on each statistic.
 
-## The `Term` trait
+## For users: the terms of a spec
+
+A model is written as a spec ([Specs and bindings](7-Specs-and-bindings.md)), a list of `TermSpec`s:
+
+| `TermSpec` | ergm term | statistics |
+|---|---|---|
+| `Edges` | `edges` | 1 |
+| `NodeMatch { attr, diff, levels }` | `nodematch(attr)`, with `diff = TRUE`, or with `levels` | 1, or one per level with `diff` |
+| `NodeFactor { attr }` | `nodefactor(attr, levels = TRUE)` | one per level |
+| `NodeMix { attr }` | `nodemix(attr, levels2 = TRUE)` | one per pair of levels |
+| `NodeCov { attr }` | `nodecov(attr)`, numeric | 1 |
+| `AbsDiff { attr, pow }` | `absdiff(attr, pow)`, numeric | 1 |
+| `Concurrent` | `concurrent` | 1 |
+| `DegRange { from }` | `degrange(from)`, `to = Inf` | 1 |
+| `Isolates` | `isolates` | 1 |
+
+**Every level is kept**, as ergm's `levels = TRUE`, so a model does not depend on which levels a fit dropped. A
+dropped level's coefficient is 0 (`ModelSpec::coefs_by_name` maps a fit's coefficients by name).
+
+**Coefficients** are one per statistic of the spec (`ModelSpec::n_stats`), finite or −∞; NaN and +∞ are
+refused (`Error::InvalidCoef`). **−∞ marks a structural zero**: if a toggle changes such a statistic, its η is
+−∞, whatever the other terms, so a dyad of zero probability is never formed and the arithmetic never forms NaN.
+A spec's `blocks` add structural zeros outside its statistics. A compiled model keeps which coefficients are
+−∞: `set_coefs` refuses to change them.
+
+## Inside: the `Term` trait
+
+Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 
 | method | what |
 |---|---|
 | `len()` | number of statistics |
 | `add_change(ctx, dyad, is_edge, out)` | adds the toggle's change statistics to `out` (the term's slice) |
-| `labels(attrs)` | ergm's statistic names |
 | `is_dyad_independent()` | whether the changes depend only on the two nodes' attributes |
 | `attributes()` | the categorical columns it reads (node types group by them) |
 | `is_categorical()` | whether it reads only categorical attributes |
@@ -21,34 +47,33 @@ statistics** of a toggle, its effect on each statistic.
 `Context` gives the term the degrees of the network the statistics are evaluated on (y, y ∪ y₀ or y ∩ y₀) and
 the attributes.
 
-**The built-in terms:**
+**The terms:**
 - `Edges`;
 - `NodeMatch` (all levels together, `diff`, or chosen `levels`), `NodeFactor`, `NodeMix`;
 - `DegRange` (`concurrent` is `degrange(from = 2)`), `Isolates`;
 - `NodeCov` and `AbsDiff` (`pow`), on numeric attributes.
 
-**Every level is kept**, as ergm's `levels = TRUE`, so a model does not depend on which levels a fit dropped. A
-dropped level's coefficient is 0.
+The statistics' names are the spec's (`ModelSpec::names`), not the terms'.
 
-## Dispatch: an enum for the built-ins, the trait for the rest
+## Dispatch: an enum of the terms
 
 A model is built at run time, so its terms are a list, and the hot loop calls each term once per toggle.
 - **Through `Box<dyn Term>` alone**, a one-off model of 8 terms ran 10–20% slower than a hand-written function,
   one virtual call per term.
-- **So `Model` holds `AnyTerm`**, an enum of the built-in terms plus `AnyTerm::Dyn(Box<dyn Term>)`:
-  - the built-ins are dispatched by a `match` and inlined;
-  - a term defined outside the crate still works, through the trait (`Model::with(AnyTerm::custom(term))`).
-
-A spec-built model runs as fast as a hand-built one.
+- **So `Model` holds `AnyTerm`**, an enum of the terms, dispatched by a `match` and inlined (the `built_in!`
+  macro writes the dispatch and the `From` impls).
+- **There are no custom terms.** A term is a term of the language: a new one is a `TermSpec`, an `AnyTerm`
+  variant and a `Term` impl, inside the crate ([Extending](9-Extending.md)).
 
 ## `Model` and `Coefs`
 
 - **`Model`** keeps its terms and the range of each term's statistics (`terms_with_ranges`).
-  `Model::add_change` fills a whole change vector.
-- **`Coefs`** are checked coefficients: one per statistic; NaN and +∞ are refused. **−∞ marks a structural
-  zero**: if a toggle changes such a statistic, its η is −∞, whatever the other terms. A dyad of zero
-  probability is never formed, and the arithmetic never forms NaN. `Coefs::eta` sums the nonzero changes in
-  statistic order, from 0.0, for reproducible chains.
+  `Model::add_change` fills a whole change vector. `ModelSpec::build` makes one from a spec (the terms, then a
+  `nodemix` per block); the tests also build models term by term (`Model::new().with(Edges)`), to check that a
+  spec gives the same model.
+- **`Coefs`** are checked coefficients: one per statistic of the model (the spec's, then the blocks',
+  `ModelSpec::model_coefs`); NaN and +∞ are refused. `Coefs::eta` sums the nonzero changes in statistic
+  order, from 0.0, for reproducible chains.
 - **`StergmModel`** pairs a formation model with an optional persistence model; `StergmCoefs` their
   coefficients.
 

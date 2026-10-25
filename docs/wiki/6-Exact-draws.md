@@ -4,7 +4,13 @@
 logistic(η). Such a network can be drawn exactly, without MCMC, in time proportional to the nodes and the
 edges, not the n²/2 dyads.
 
-## By node types: `draw_dyadindep`
+**For users:** a model compiled without persistence and with `Control { mode: Mode::Exact(draw), .. }` replaces
+its network with a fresh exact draw at every `step` (which returns 0 proposals): `Draw::Thinning` (the default)
+or `Draw::Types`. The formation model must be dyad-independent (`Error::NotDyadIndependent`), and for a draw by
+types read categorical attributes only (`Error::NumericAttributes`). The separable step uses the thinning draw
+for its formation part when the formation model allows it.
+
+## By node types: `Draw::Types`
 
 - **Grouping:** nodes are grouped into types, distinct tuples of the attributes the model reads, in order of
   first appearance.
@@ -12,12 +18,12 @@ edges, not the n²/2 dyads.
 - **Each pair's edges** are drawn by exponential skips over its dyads.
 
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
-type (`Error::NumericAttributes`). A **`DrawCache`** keeps the hazards of pairs of attribute codes across
-draws, valid while the coefficients and the code space are unchanged; cached or not, the draws are the same.
-`DynNet::draw_dyadindep` keeps one, and `draw_dyadindep_with` takes one the caller keeps, for networks rebuilt
-every step.
+type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazards of pairs of attribute codes
+across draws, valid while the coefficients and the code space are unchanged; cached or not, the draws are the
+same. The compiled model keeps one, so it survives `rebuild` and every population change
+(`src/engine/dyadindep.rs`).
 
-## By Poisson thinning: `draw_dyadindep_thinned`
+## By Poisson thinning: `Draw::Thinning`
 
 The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](4-Linear-predictor-parts.md):
 - η = c + aᵢ + aⱼ + gᵢⱼ, where g is the table and the remainder, bounded by B (the largest table cell plus the
@@ -35,9 +41,11 @@ cost nothing extra, which makes it the draw for models with `nodecov` or `absdif
 |---|---|---|
 | attributes | categorical only | any |
 | cost | grows with types² | grows with candidates (about exp(B) / mean(exp(g)) per edge) |
-| kept state | optional hazard cache | none |
+| kept state | a hazard cache, kept by the compiled model | none (the compiled model's parts) |
+| time, one-off model of an EpiModel HIV model, 100k nodes | 2.25 ms | 4.19 ms |
 
-Both draw the same distribution (`tests/thinning.rs` checks every dyad's probability, and compares the two). In
+Both draw the same distribution (`src/tests/thinning.rs` checks every dyad's probability, and compares the
+two). In
 a time step, the separable step uses thinning for a dyad-independent formation model
 ([The time step](5-Time-step.md)). For duration-1 networks (one-off contacts), an exact draw at every step
 reaches the model's distribution, which tergm's chain does not.

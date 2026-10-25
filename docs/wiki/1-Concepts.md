@@ -42,24 +42,27 @@ whose relations last one step (one-off contacts) has only a formation model, sim
 tergm draws y₁ by Metropolis–Hastings: from y₀, propose toggles (**discordTNT**: half the time an edge, half the
 time any dyad, sometimes a dyad already toggled in the step) and accept each with probability
 min(1, exp(η) × proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive
-rule, or a number per node. ergmkit can also draw the two parts separately (the **separable step**):
-persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone.
+rule, a number per node, or a fixed number. ergmkit can also draw the two parts separately (the **separable
+step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
+instead be drawn afresh at every step (an **exact draw**).
 → [The time step](5-Time-step.md)
 
-## Stateless or compiled
+## One way in: specs, compiled once
 
-A **stateless** call takes everything (network, attributes, coefficients) and returns the next network; nothing
-is kept, so calls can be repeated, saved and sent elsewhere. A **compiled** model keeps its precomputed parts,
-attributes and network between steps, and is updated with what changed (coefficients, some nodes' attributes,
-departures and arrivals). Both give the same chains.
-→ [The linear predictor in parts](4-Linear-predictor-parts.md), [The time step](5-Time-step.md)
+A model is **compiled** once for a simulation: its specs, their coefficients, the nodes' attributes and a
+network become a model that keeps its precomputed parts, attributes and network between steps. Between steps
+it is updated with what changed (coefficients, some nodes' attributes, departures and arrivals, a new network),
+and its **controls** say how it steps: tergm's chain, the separable step or an exact draw, and how many
+proposals. This is Stan's layout: a language (the spec), a compiled model, and bindings that only call it. A
+one-call simulation is a model compiled, stepped and dropped.
+→ [The time step](5-Time-step.md); inside: [The linear predictor in parts](4-Linear-predictor-parts.md),
+[Code walkthrough](11-Code-walkthrough.md)
 
 ## Models as data
 
 A **model spec** describes a model without data: its attributes and their levels, its terms, its structural
-zeros. Bindings build specs from their own syntax (the R package from ergm formulas); ergmkit validates them,
-names their statistics as ergm does, and builds the models. A spec's **plan** (which term goes to which part of
-η) is data too.
+zeros. It is the only way to define a model. Bindings build specs from their own syntax (the R package from
+ergm formulas); ergmkit validates them, names their statistics as ergm does, and compiles them.
 → [Specs and bindings](7-Specs-and-bindings.md)
 
 ## Reproducible chains

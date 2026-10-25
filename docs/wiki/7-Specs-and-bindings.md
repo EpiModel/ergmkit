@@ -1,8 +1,8 @@
 # Specs and bindings
 
 **Concept.** A model spec describes a model as data: its attributes and their levels, its terms, its structural
-zeros. A binding builds specs from its own syntax and leaves the rest to the crate, so no binding re-implements
-what a model is.
+zeros. It is the crate's language, and the only way to define a model. A binding builds specs from its own
+syntax and leaves the rest to the crate, so no binding re-implements what a model is.
 
 ## `ModelSpec`
 
@@ -16,38 +16,39 @@ The format is documented in the [README](../../README.md#the-model-spec-json), w
 
 The crate gives what bindings would otherwise each write:
 - `validate()`;
-- ergm's statistic names (`names()`);
+- ergm's statistic names (`names()`, `n_stats()`);
 - a fit's coefficients mapped by name (`coef_index`, `coefs_by_name`): a level the fit dropped gets 0;
-- the attribute table and the model (`attributes`, `build`);
-- the full coefficient vector with the blocks' (`model_coefs`, `coefs`);
-- the [plan](4-Linear-predictor-parts.md) (`plan(values)`).
+- the spec's change statistics for some dyads of a network (`change_stats(n_nodes, columns, edges, dyads)`),
+  to check a binding's terms against another implementation;
+- the compiled model: [`CompiledStergm::new`](5-Time-step.md) takes the specs, their coefficients (one per
+  statistic of the spec; the blocks' are appended inside) and the attributes by name.
 
-With the `serde` feature a spec, and a plan, are JSON.
+With the `serde` feature a spec is JSON.
 
 ## Bindings
 
 **R (the package ergmkit, repository ergmkit-R)** carries the crate as a git subtree and stays on the statnet
 side:
 - it parses ergm formulas into specs (`ergm_spec`) and maps fits;
-- it simulates on edgelists, stateless (`simulate_stergm`, `simulate_exact`), with `stergm_control(per_node =,
-  separable =)`;
-- it offers a compiled model behind an external pointer (`compile_stergm`, `compiled_sync`), invalid after
-  `saveRDS()`, so callers compile again.
+- it compiles a model behind an external pointer (`compile_stergm`) and steps it (`compiled_step`), with
+  `stergm_control(per_node =, separable =)`; between steps, `compiled_sync` passes the population and network
+  now and the crate updates what changed. The pointer is invalid after `saveRDS()`, so callers compile again;
+- its one-call simulations (`simulate_stergm`, `simulate_exact`) compile a model, step it and drop it.
 
 Attributes go to Rust raw, with each categorical attribute's levels; they are coded there as R's `match()`
 would (numbers, strings, logicals, factors), so no call allocates codes in R. Simulators built on it, such as
 EpiModel's network step, live outside the package.
 
-**Other languages.** Python (PyO3) or Julia (a C ABI) would take specs as JSON and call the same Rust code to
-build parts and step. The coding of raw values belongs in each binding, since value types are language
+**Other languages.** Python (PyO3) or Julia (a C ABI) would take specs as JSON and call the same Rust code:
+`CompiledStergm` and its methods are the whole surface. The coding of raw values belongs in each binding, since value types are language
 specific. The statistics, names, parts and draws do not, and should never be re-implemented there.
 
-## Converters
+## Why the crate computes everything
 
-A plan says exactly what to compute for c, a, τ and T, so another language could compute the parts itself
-(`a <- coef[codes + 1]` per nodal term in R) and hand them to `Parts::from_values`. Rust should still be the
-converter:
+A binding could in principle compute the parts of η itself (`a <- coef[codes + 1]` per nodal term, in R). The
+crate keeps that inside, and takes no externally computed parts:
 - the gathers over n-long columns cost nothing in Rust and allocate in R;
 - ergm's level rules (`levels =`, `diff =`, `nodemix`'s pairs), −∞ handling and the type coding then exist
   once;
-- the engine cannot check externally computed values against the spec, only their shape.
+- the crate checks every input against the spec; it could not check externally computed values, only their
+  shape.

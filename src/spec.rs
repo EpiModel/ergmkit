@@ -50,8 +50,8 @@ pub struct ModelSpec {
     /// The format version, [`SPEC_VERSION`] (`"ergmkit"` in JSON).
     #[cfg_attr(feature = "serde", serde(rename = "ergmkit"))]
     pub version: u32,
-    /// The attributes the terms and blocks read, in the order their values are
-    /// given ([`ModelSpec::attributes`]).
+    /// The attributes the terms and blocks read: their names, by which their
+    /// values are given, and the levels of the categorical ones.
     pub attributes: Vec<AttrSpec>,
     /// The terms, in the order of the statistics.
     pub terms: Vec<TermSpec>,

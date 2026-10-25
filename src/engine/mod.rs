@@ -55,11 +55,15 @@ impl DynNet {
     /// A network on `n_nodes` nodes with `edges` (distinct dyads), added in
     /// order.
     pub(crate) fn new(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
-        let mut y = Network::from_edges(n_nodes, edges);
+        Self::of(Network::from_edges(n_nodes, edges))
+    }
+
+    /// A network evolving from `y`.
+    pub(crate) fn of(mut y: Network) -> Self {
         y.track_degrees();
         let form = DegreeNetwork::of(&y);
         let pers = DegreeNetwork::of(&y);
-        Self { y, discord: Network::new(n_nodes), form, pers }
+        Self { discord: Network::new(y.n_nodes()), y, form, pers }
     }
 
     /// The degrees of y | y0, where formation statistics are evaluated.

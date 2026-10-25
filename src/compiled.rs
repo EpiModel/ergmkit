@@ -124,8 +124,7 @@ impl CompiledStergm {
         };
         let pers_values = persistence.map(|(spec, values)| spec.model_coefs(values)).transpose()?;
         let coefs = model.coefs(&form_spec.model_coefs(form_values)?, pers_values.as_deref())?;
-        let network = Network::checked(n_nodes, edges)?;
-        let dn = DynNet::new(n_nodes, network.edges().iter().copied());
+        let dn = DynNet::of(Network::checked(n_nodes, edges)?);
         let parts = StergmParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
@@ -341,7 +340,7 @@ impl CompiledStergm {
         let network = Network::checked(attrs.n_nodes() as u32, edges)?;
         self.attrs = attrs;
         self.renumber(&kept);
-        self.dn = DynNet::new(self.attrs.n_nodes() as u32, network.edges().iter().copied());
+        self.dn = DynNet::of(network);
         Ok(())
     }
 

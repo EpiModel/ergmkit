@@ -7,12 +7,22 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **a separable step:** persistence drawn exactly, formation exactly or by MCMC over the previous network's
   non-edges, the same distribution with half the proposals;
 - **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
-  without MCMC: by node types, with a hazard cache for repeated draws, or by Poisson thinning, which also
-  handles continuous attributes (`nodecov`, `absdiff`);
-- **stateless calls or compiled models:** a toggle's linear predictor is computed from precomputed parts,
-  built at every call or kept and updated between steps.
+  without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
+  attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws.
 
-The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first.
+**One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
+formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
+time step. Between steps, the compiled model takes new coefficients, attributes, departures, arrivals and
+networks, and updates its precomputed parts in place. How it steps is its `Control`:
+
+| setting | values |
+|---|---|
+| `mode` (`Mode`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
+| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)`, `Fixed(k)` |
+| `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
+
+The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
+through the code.
 
 ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
 terms, the coefficients of an ergm or tergm fit mapped by name, the same distribution. Its STERGM step matches
@@ -25,11 +35,11 @@ ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
 
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
 their levels in code order. It is the language-agnostic description bindings build, JSON with the `serde`
-feature (see [The model spec](#the-model-spec-json) below), and it gives ergm's names of its statistics, so a
-fit's coefficients map onto it by name.
+feature (see [The model spec](#the-model-spec-json) below). It gives ergm's names of its statistics, so a fit's
+coefficients map onto it by name (`coefs_by_name`), and its change statistics on a network (`change_stats`).
 
 **The R package** is [ergmkit-R](https://github.com/AdrienLeGuillou/ergmkit-R) (package `ergmkit`): ergm
-formulas and fits become specs, and the simulations take and return edgelists. It stops at statnet:
+formulas and fits become specs, and compiled models take and return edgelists. It stops at statnet:
 applications built on it live elsewhere.
 
 **Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
@@ -37,16 +47,17 @@ at every time step with tergm, and ergmkit can produce each network's next edgel
 models, the network steps then run 8 to 9 times faster than with tergm.
 
 **Reproducible chains.** The same seed gives the same chain on every platform: the same random numbers, the
-same floating-point operations and the same edge order. `tests/golden.rs` records digests of tergm's step and of
-the draw by types, so a change to their chains fails the tests; the other draws have exact-distribution
-tests.
+same floating-point operations and the same edge order. `src/tests/golden.rs` records digests of tergm's step
+and of the draw by types, so a change to their chains fails the tests, and `tests/compiled.rs` gets the same
+digests through the public API, from specs. The other draws have exact-distribution tests.
 
 No dependencies (`serde` is optional), no `unsafe` but one binding to libm's `erfc`.
 
 ```sh
-cargo test -j1 --features serde                  # unit, distribution, digest and spec tests
+cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
 cargo clippy -j1 --all-targets --features serde  # pedantic lints, clean
-cargo doc --open                # API documentation
+cargo doc --open                                 # the public API
+cargo doc --open --document-private-items        # with the internals
 ```
 
 Use `-j1` on small machines.
@@ -56,44 +67,51 @@ Use `-j1` on small machines.
 `examples/stergm.rs`, one year of weekly steps:
 
 ```rust
-use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
-use ergmkit::{Attributes, DiscordTnt, DynNet, Model, Rng, StergmModel, TergmControl, TergmStop};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 
 let n = 1_000;
-let mut attrs = Attributes::new(n);
-let age = attrs.insert("age.grp", 5, (0..n as u32).map(|v| v % 5).collect()).unwrap();
+let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
 // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 // persistence: ~ edges
-let model = StergmModel {
-    formation: Model::new()
-        .with(Edges)
-        .with(NodeMatch::new(age))
-        .with(NodeFactor::new(age))
-        .with(DegRange::concurrent()),
-    persistence: Some(Model::new().with(Edges)),
-};
+let formation = ModelSpec::new(
+    vec![age],
+    vec![
+        TermSpec::Edges,
+        TermSpec::NodeMatch { attr: "age.grp".into(), diff: false, levels: None },
+        TermSpec::NodeFactor { attr: "age.grp".into() },
+        TermSpec::Concurrent,
+    ],
+);
+let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
 // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
-let coefs = model.coefs(&[-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0], Some(&[3.0])).unwrap();
+let form_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
+let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+let mut model = CompiledStergm::new(
+    (&formation, &form_coefs),
+    Some((&persistence, &[3.0])),
+    n,
+    vec![("age.grp".into(), codes)],
+    [],
+    Control::default(),
+)
+.expect("a valid model");
 let mut rng = Rng::seed_from(1);
-let mut dn = DynNet::new(n as u32, []);
-let proposal = DiscordTnt::new(0.5).unwrap();
-let mut stop = TergmStop::new(TergmControl::default()).unwrap();
 for _ in 0..52 {
-    dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+    model.step(&mut rng);
 }
-println!("{} edges", dn.network().n_edges());
+println!("{} edges", model.network().n_edges());
 ```
 
-The crate holds no particular project's models: an application builds its own the same way, from terms or
-from a `ModelSpec`.
+The crate holds no particular project's models: an application writes its own specs, or has a binding build
+them from a formula.
 
 ## The model spec (JSON)
 
-The format bindings exchange models in; this crate is its reference (`src/spec.rs`). Bindings provide specs
-from their own model syntax, as the R package does from ergm formulas, and the crate validates them, names
-their statistics and builds the models.
+The format bindings exchange models in, and the only way to define a model; this crate is its reference
+(`src/spec.rs`). Bindings provide specs from their own model syntax, as the R package does from ergm formulas,
+and the crate validates them, names their statistics and compiles them.
 
 `examples/spec-example.json` is the reference example: the spec of the ergm formula
 
@@ -136,7 +154,7 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 | field | what |
 |---|---|
 | `ergmkit` | the format's version, 1 |
-| `attributes` | the attributes the terms read, in the order their values are given: a categorical one with `levels`, the labels of its levels in code order (a node with code k has level `levels[k]`); a numeric one with `"numeric": true` |
+| `attributes` | the attributes the terms read, whose values a compiled model takes by name: a categorical one with `levels`, the labels of its levels in code order (a node with code k has level `levels[k]`); a numeric one with `"numeric": true` |
 | `terms` | the terms, in the order of the statistics; each takes only its own fields (anything else is an error) |
 | `blocks` | optional: pairs of levels of an attribute whose dyads cannot be edges (structural zeros, not statistics) |
 
@@ -153,58 +171,73 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 Every level is kept, so the example has 21 statistics. A fit's coefficients map onto them by name
 (`ModelSpec::coefs_by_name`, `offset()` stripped), and the levels it dropped get 0. `examples/spec.rs` reads the
 file, maps coefficients by name and simulates a year of steps (`cargo run --example spec --features serde`);
-`tests/spec.rs` checks the file's names.
+`tests/spec.rs` checks the file's names, its change statistics and its JSON round trip.
 
 ## Layout
 
 ```
 src/
-  lib.rs          crate docs, re-exports
-  error.rs        Error: everything the checked constructors reject
+  lib.rs          crate docs, the public API (re-exports)
+  spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
+                  names, coefficients by name, change statistics, JSON with `serde`; the attribute table
+                  from named columns
+  compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
+  error.rs        Error: everything the checks reject
   rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
-  network/        Network (+ index.rs, the edge index), the degree-only networks of a step
-  attrs.rs        Attributes: Categorical and Numeric columns
-  term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
-                  degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
-  model.rs        Model (a list of terms), Coefs (with structural zeros)
-  parts.rs        Plan and Parts: the linear predictor's precomputed parts, and the scorer on them
-  stergm/         DynNet, tergm's step and the separable step; Proposal + DiscordTnt, FormationTnt,
-                  WeightedTnt (experiment); StopRule + TergmStop, PerNode, FixedSteps, StopControl; Score
-  compiled.rs     CompiledStergm: a STERGM's parts kept and updated between steps
-  spec.rs         ModelSpec: models as data, ergm's names, coefficients by name (JSON with `serde`)
-  dyadindep.rs    draw_dyadindep(), by node types, and its DrawCache
-  thinning.rs     draw_dyadindep_thinned(), by Poisson thinning, on the parts
-  alias.rs        Walker's alias table
+  network/        Network (+ index.rs, the edge index), read-only outside the crate; the degree-only
+                  networks of a step
   math.rs         the libm erfc; the linear predictor's arithmetic (eta, logistic, hazard)
-tests/
-  distribution.rs exact distributions on a 4-node network: tergm's step, the separable step, WeightedTnt,
-                  a structural zero; PerNode's proposal count
-  thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
-                  numeric structural zero
-  golden.rs       reference chains, as digests
-  spec.rs         specs: names, coefficients, the hand-written model's chain from a spec, JSON, the example file
-  parts.rs        plans (from specs, JSON), parts given from outside, the step on parts = the per-term step
-  compiled.rs     a compiled STERGM's chains = the per-term step's, through population and coefficient
-                  changes, also separably
+  compile/        what a compiled model is made of (crate-private):
+    attrs.rs        Attributes: categorical and numeric columns
+    term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
+                    degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
+    model.rs        Model (a list of terms), Coefs (with structural zeros), StergmModel, StergmCoefs
+    parts.rs        Plan and Parts: the linear predictor's precomputed parts, and the scorer on them
+  engine/         the algorithms that run on it (crate-private):
+    mod.rs          DynNet: tergm's chain, the separable step, the exact draw in place of a step
+    proposal.rs     DiscordTnt, FormationTnt (the separable step's formation chain)
+    stop.rs         StopControl and TergmControl (public); Stop, TergmStop
+    thinning.rs     the exact draw by Poisson thinning, on the parts
+    dyadindep.rs    the exact draw by node types, and its DrawCache
+    alias.rs        Walker's alias table
+    weighted.rs     WeightedTnt (experiment, test-only)
+  tests/          tests of the internals:
+    golden.rs       reference chains, as digests
+    distribution.rs exact distributions on a 4-node network: tergm's step, the separable step,
+                    WeightedTnt, a structural zero; proposals per node
+    thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
+                    numeric structural zero
+    parts.rs        plans from specs; the chain on parts = the per-term chain
+    compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
+                    changes, also separably
+    spec.rs         a model from a spec = the model built term by term
+tests/            tests of the public API:
+  compiled.rs     specs give the recorded reference chains; controls and inputs that are refused; exact
+                  draws across population changes
+  spec.rs         specs: names, coefficients by name, change statistics, blocks, validation, JSON, the
+                  example file
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
   spec.rs            a model from that file: names, coefficients by name, a year of steps
 ```
 
-`docs/wiki/` explains each part; `DESIGN.md` lists the main choices.
+`docs/wiki/` explains each part, and walks through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md));
+`DESIGN.md` lists the main choices.
 
 ## Status
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
 - **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms
   ([Extending](docs/wiki/9-Extending.md) says what they would need).
-- **The separable step and `PerNode`** are validated one step at a time on an EpiModel HIV model's networks
-  (10k and 100k nodes); their draws are not tergm's, so parity with tergm is statistical.
-- **`WeightedTnt` is an experiment:** a TNT proposal whose non-edges are drawn by propensity. It keeps the
-  model's distribution (`tests/distribution.rs`) and mixes about 100 times faster on large duration-1
-  networks (an EpiModel HIV model's one-off partnerships, at 100k nodes), but tergm has no counterpart.
+- **The separable step and proposals per node** are validated one step at a time on an EpiModel HIV model's
+  networks (10k and 100k nodes) and in EpiModel HIV simulations at 100k and 1M nodes; their draws are not
+  tergm's, so parity with tergm is statistical.
+- **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
+  keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
+  duration-1 networks, but no control reaches it. It stays until it is either made a mode (a fallback for
+  dyad-dependent duration-1 models) or dropped.
 - **R:** the package ergmkit, in its own repository (ergmkit-R).
 
 ## License

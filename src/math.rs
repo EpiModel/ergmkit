@@ -7,7 +7,7 @@ mod libm {
         /// libm's complementary error function (std links libm on every
         /// platform with a system math library). The stopping rule's decisions
         /// can depend on its last bit near the threshold, so the recorded
-        /// chains (`tests/golden.rs`) assume this implementation.
+        /// chains (`src/tests/golden.rs`) assume this implementation.
         pub safe fn erfc(x: f64) -> f64;
     }
 }

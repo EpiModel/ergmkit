@@ -21,22 +21,30 @@ versions. A change can then be checked by equality, on top of statistical tests.
 
 ## Tests
 
+The internals are tested inside the crate (`src/tests/`, which reach crate-private items); the public API in
+`tests/`.
+
 | file | what |
 |---|---|
-| `tests/golden.rs` | recorded digests of chains (MH proposal counts and edges in storage order) |
-| `tests/distribution.rs` | exact distributions on a 4-node network, against a chi-square |
-| `tests/thinning.rs` | every dyad's probability under thinning, thinning against the draw by types, a numeric structural zero |
-| `tests/parts.rs` | plans from specs (and JSON), parts from outside, the step on parts against the per-term step |
-| `tests/compiled.rs` | a compiled model's chains against the per-term step, through coefficient changes, attribute changes, departures and arrivals, and separably |
-| `tests/spec.rs` | specs: names, coefficients by name, a model from a spec against a hand-built one, JSON, the example file |
+| `src/tests/golden.rs` | recorded digests of chains (MH proposal counts and edges in storage order) |
+| `src/tests/distribution.rs` | exact distributions on a 4-node network, against a chi-square: tergm's chain, the separable step, `WeightedTnt`, a structural zero; proposals per node |
+| `src/tests/thinning.rs` | every dyad's probability under thinning, thinning against the draw by types, a numeric structural zero |
+| `src/tests/parts.rs` | plans from specs; the chain on parts against the per-term chain |
+| `src/tests/compiled.rs` | a compiled model, built from specs, against the per-term chain on models built term by term, through coefficient changes, attribute changes, departures and arrivals, and separably |
+| `src/tests/spec.rs` | a model from a spec against the same model built term by term |
+| `tests/compiled.rs` | through the public API: specs give the golden digests of `src/tests/golden.rs`; the controls and inputs a compiled model refuses; exact draws across population changes |
+| `tests/spec.rs` | specs: names, coefficients by name, change statistics, blocks, validation, JSON, the example file |
+
+`src/tests/mod.rs` holds the tests' helpers: a step on parts built for the call (the reference a compiled model
+is compared with), and the stopping rules by name.
 
 **Golden digests** cover:
-- `DynNet::step` with discordTNT and tergm's rule;
-- the draw by types through every cache path;
-- `sync_edges` and node churn.
+- tergm's chain (discordTNT, tergm's rule) on three networks, with the edges coefficient moving and nodes
+  deleted and added; `tests/compiled.rs` gets the same digests from specs, through `CompiledStergm`;
+- the draw by types through every cache path, including a cache kept across rebuilt networks.
 
 They were checked against an independent reference implementation, draw for draw.
 
-They do **not** cover thinning, the separable step, `PerNode` or `WeightedTnt`; exact-distribution and
+They do **not** cover thinning, the separable step, proposals per node or `WeightedTnt`; exact-distribution and
 statistical tests check those. A change meant to change the recorded chains needs new digests, after checking
 the new chains statistically or against a reference.

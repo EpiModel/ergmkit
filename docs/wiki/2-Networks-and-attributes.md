@@ -3,28 +3,44 @@
 **Concept.** An undirected network without self-loops (no edge from a node to itself) on nodes `0..n`, and the
 node attributes the terms read: categorical ones as codes into a list of levels, numeric ones as numbers.
 
-## `Network`
+## `Network` and `Dyad`
 
+A user sees a compiled model's network read-only: `n_nodes`, `n_edges`, `edges` (in storage order),
+`degrees` and `contains`. Edges go in as `Dyad`s (an unordered pair of distinct nodes, `Dyad::new(i, j)` in
+either order, stored with the smaller id first: `low()`, `high()`, `nodes()`). They are checked when a model is
+compiled or rebuilt: a node outside the population or a self-loop is `Error::InvalidNode`, an edge given twice
+`Error::DuplicateEdge`.
+
+Inside:
 - **An edge array plus an index.** The edges sit in an array, so a uniform random edge is one random index.
   An open-addressing index (linear probing, murmur3's finalizer as the hash) maps a dyad to its position.
 - **Removal swaps the last edge into the hole.** The array's order, and so every random edge pick, follows from
   the network's history alone. This is one of the things that make chains reproducible
   ([Reproducibility](8-Reproducibility-and-tests.md)).
-- **Degrees on request** (`track_degrees`): the degree terms need them at every toggle.
-- **`Dyad`** is an unordered pair, stored with the smaller id first (`low()`, `high()`).
+- **Degrees on request** (`track_degrees`, internal): the degree terms need them at every toggle.
 
 Inside the time step, the crate also keeps degree-only networks (`DegreeNetwork`, crate-internal): the
 degrees of y ∪ y₀ and y ∩ y₀, which is all the supported change statistics need from those networks.
 
-## `Attributes`
+## Attributes: columns by name
 
-A table of columns, one row per node:
+A user gives the nodes' attributes as **`Columns`**, a list of `(name, AttrColumn)`: `AttrColumn::Codes`, one
+`u32` per node into the spec's levels, for a categorical attribute; `AttrColumn::Values`, one finite `f64` per
+node, for a numeric one. Every attribute the specs read must be there (`Error::MissingAttribute`), and only
+those (`Error::UnknownAttribute`); lengths, code ranges and finiteness are checked (`AttributeLength`,
+`CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and persistence specs read must be
+the same in both. Between steps a compiled model takes new codes (`set_codes`, every node; `update_codes`, some
+nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`, `rebuild`; none without arrivals),
+all by name. `set_codes` and `set_values` update only what changed, so a binding can pass every column at every
+step.
+
+**Inside, `Attributes`** is a table of columns, one row per node:
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);
 - **numeric columns:** a name, one finite `f64` per node.
 
 **Checked once, used freely.** `insert`, `insert_numeric`, `set_codes`, `set_codes_at` and `push_nodes` check
-lengths, code ranges and finiteness, and return `Error`s. They hand back handles (`Categorical`, `Numeric`) that
-terms keep. A term then reads `codes(id)` or `values(id)` without checks.
+lengths, code ranges and finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A term
+then reads `codes(id)` or `values(id)` without checks.
 
 **The population can change.** `subset(nodes)` keeps some nodes (departures); `push_nodes` appends new ones
 (arrivals, with their codes and values); `with_nodes` builds a synthetic table with the same columns. The parts
