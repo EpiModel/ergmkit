@@ -36,7 +36,7 @@ fn too_few_proposals_fall_short() {
     let calibration = Calibration {
         ladder: vec![0.02, 0.5, 2.0, 4.0],
         reference: 8.0,
-        replicates: 300,
+        replicates: 800,
         margin: 0.1,
         ..Calibration::default()
     };

@@ -147,9 +147,10 @@ The model itself does not change: every step of the calibration runs on a copy o
    equivalent if the (1 − 2α) confidence interval of the difference of the means lies within ± `margin` × the
    reference's mean.
 5. **Which flows count.** A flow is tested only if the replicates can resolve it: its mean is not 0, and the
-   interval of an equivalent candidate would take at most half the margin on each side. Rare flows (a small
-   age group's formations) are reported, with the replicates they would need (`needed`), but left out of the
-   decision.
+   interval of a candidate as good as the reference would take at most a third of the margin on each side.
+   Such a candidate then fails the flow by chance with probability about 0.1%, so tens of tested flows
+   rarely move the decision. Rare flows (a small age group's formations) are reported, with the replicates
+   they would need (`needed`), but left out of the decision.
 6. **The decision.** The threshold is the smallest candidate that passes on every tested flow, even if one
    above it does not. The TOST bounds the chance that a candidate too small passes (at most `alpha` for a
    flow it shortens). A candidate large enough, on the other hand, can fail by chance: the more flows are

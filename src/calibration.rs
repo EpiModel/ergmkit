@@ -26,9 +26,12 @@
 //!
 //! A flow is tested only if the replicates can resolve it: its mean must not
 //! be 0, and the confidence interval of an equivalent candidate must take at
-//! most half the margin on either side. The others, rare levels for
-//! instance, are reported but left out of the decision; [`Flow::needed`] says
-//! how many replicates would test them.
+//! most a third of the margin on either side. A candidate as good as the
+//! reference then fails a tested flow by chance with probability about 0.1%
+//! (at `alpha` = 0.05), so that even with tens of tested flows the decision is
+//! rarely moved by chance. The other flows, rare levels for instance, are
+//! reported but left out of the decision; [`Flow::needed`] says how many
+//! replicates would test them.
 //!
 //! Why the smallest equivalent candidate, even when one above it is not: the
 //! TOST bounds the chance that a candidate too small passes (at most `alpha`
@@ -65,13 +68,13 @@ pub struct Calibration {
 
 impl Default for Calibration {
     /// Candidates from 1/8 to 4 proposals per node, doubling; a reference of
-    /// 16; 2,000 replicates; a 5% margin; tests at 5%; a safety factor of 2
+    /// 16; 4,000 replicates; a 5% margin; tests at 5%; a safety factor of 2
     /// (the next candidate up).
     fn default() -> Self {
         Self {
             ladder: vec![0.125, 0.25, 0.5, 1.0, 2.0, 4.0],
             reference: 16.0,
-            replicates: 2_000,
+            replicates: 4_000,
             margin: 0.05,
             alpha: 0.05,
             safety: 2.0,
@@ -181,11 +184,12 @@ impl Calibration {
             .map(|(k, name)| {
                 let (mean, sd) = (reference.mean[k], reference.var(k).sqrt());
                 // an equivalent candidate's interval, z sd sqrt(2 / r) on
-                // either side of its difference, must take at most half the
-                // margin
+                // either side of its difference, must take at most a third of
+                // the margin: it then fails only if its difference is beyond
+                // 2 z standard errors
                 let needed = (mean != 0.0).then(|| {
                     let delta = self.margin * mean.abs();
-                    (8.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
+                    (18.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
                 });
                 Flow {
                     name,
