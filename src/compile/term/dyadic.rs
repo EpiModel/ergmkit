@@ -6,7 +6,7 @@ use crate::{AttrId, Attributes, Categorical, Dyad};
 
 /// ergm's `edges`: the number of edges.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Edges;
+pub(crate) struct Edges;
 
 impl Term for Edges {
     fn len(&self) -> usize {
@@ -21,10 +21,6 @@ impl Term for Edges {
         true
     }
 
-    fn labels(&self, _: &Attributes) -> Vec<String> {
-        vec!["edges".to_owned()]
-    }
-
     fn split(&self) -> Option<Split> {
         Some(Split::Constant)
     }
@@ -33,7 +29,7 @@ impl Term for Edges {
 /// ergm's `nodematch(attr)`: edges between nodes of the same level; with
 /// `diff = TRUE`, one statistic per level.
 #[derive(Clone, Copy, Debug)]
-pub struct NodeMatch {
+pub(crate) struct NodeMatch {
     attr: Categorical,
     diff: bool,
     /// the levels whose matches count (bit l for level l), for `diff = FALSE`
@@ -88,15 +84,6 @@ impl Term for NodeMatch {
         vec![self.attr.id]
     }
 
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        let name = attrs.name(self.attr.id);
-        if self.diff {
-            (0..self.attr.levels).map(|l| format!("nodematch.{name}.{l}")).collect()
-        } else {
-            vec![format!("nodematch.{name}")]
-        }
-    }
-
     fn split(&self) -> Option<Split> {
         Some(Split::Dyadic)
     }
@@ -110,7 +97,7 @@ impl Term for NodeMatch {
 /// unordered pair of levels `a <= b`, the number of edges between them, in
 /// ergm's order (by `b`, then `a`).
 #[derive(Clone, Copy, Debug)]
-pub struct NodeMix {
+pub(crate) struct NodeMix {
     attr: Categorical,
 }
 
@@ -142,11 +129,6 @@ impl Term for NodeMix {
         vec![self.attr.id]
     }
 
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        let name = attrs.name(self.attr.id);
-        (0..self.attr.levels).flat_map(|b| (0..=b).map(move |a| format!("mix.{name}.{a}.{b}"))).collect()
-    }
-
     fn split(&self) -> Option<Split> {
         Some(Split::Dyadic)
     }
@@ -159,7 +141,7 @@ impl Term for NodeMix {
 /// ergm's `nodefactor(attr, levels = TRUE)`: per level, the number of edge
 /// ends at nodes of that level.
 #[derive(Clone, Copy, Debug)]
-pub struct NodeFactor {
+pub(crate) struct NodeFactor {
     attr: Categorical,
 }
 
@@ -187,11 +169,6 @@ impl Term for NodeFactor {
 
     fn attributes(&self) -> Vec<AttrId> {
         vec![self.attr.id]
-    }
-
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        let name = attrs.name(self.attr.id);
-        (0..self.attr.levels).map(|l| format!("nodefactor.{name}.{l}")).collect()
     }
 
     fn split(&self) -> Option<Split> {

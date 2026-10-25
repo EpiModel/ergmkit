@@ -1,72 +1,27 @@
-//! When the within-step chain stops.
+//! How many proposals the within-step chain makes.
 
 use crate::math::normal_upper_tail;
-use crate::{DynNet, Error, Rng};
+use crate::{Error, Rng};
 
-/// Decides when the within-step chain of a time step ends.
-pub trait StopRule {
-    /// Called before the first proposal of a step, with the network at the
-    /// start of the step.
-    fn start(&mut self, dn: &DynNet);
-
-    /// Called after proposal `step` (0-based), which changed the discord size
-    /// (dyads toggled an odd number of times) by `increment`. True to end the
-    /// step after it.
-    fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool;
-}
-
-/// A fixed number of proposals per step.
-#[derive(Clone, Copy, Debug)]
-pub struct FixedSteps(pub u32);
-
-impl StopRule for FixedSteps {
-    fn start(&mut self, _: &DynNet) {}
-
-    fn after(&mut self, step: u32, _: f64, _: &mut Rng) -> bool {
-        step + 1 >= self.0
-    }
-}
-
-/// A fixed number of proposals per node of the network at the start of each
-/// step (at least one): the work grows with the population, where tergm's
-/// rule takes fewer proposals per node as the population grows.
-#[derive(Clone, Copy, Debug)]
-pub struct PerNode {
-    per_node: f64,
-    steps: u32,
-}
-
-impl PerNode {
-    /// `per_node` proposals per node, a positive number.
-    ///
-    /// # Errors
-    ///
-    /// If `per_node` is not finite and positive.
-    pub fn new(per_node: f64) -> Result<Self, Error> {
-        if !(per_node.is_finite() && per_node > 0.0) {
-            return Err(Error::InvalidControl("proposals per node must be finite and positive"));
-        }
-        Ok(Self { per_node, steps: 1 })
-    }
-}
-
-impl StopRule for PerNode {
-    fn start(&mut self, dn: &DynNet) {
-        self.steps = ((self.per_node * f64::from(dn.n_nodes())).round() as u32).max(1);
-    }
-
-    fn after(&mut self, step: u32, _: f64, _: &mut Rng) -> bool {
-        step + 1 >= self.steps
-    }
-}
-
-/// How many proposals a time step makes.
+/// How many Metropolis-Hastings proposals a time step makes: tergm's chain,
+/// and the formation chain of the separable step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StopControl {
-    /// tergm's adaptive rule.
+    /// tergm's adaptive rule ([`TergmControl`]): fewer proposals per node as
+    /// the population grows.
     Tergm(TergmControl),
-    /// A number of proposals per node ([`PerNode`]).
+    /// A fixed number of proposals per node of the network at the start of
+    /// each step, rounded (at least one): the work grows with the population.
     PerNode(f64),
+    /// A fixed number of proposals per step (at least one).
+    Fixed(u32),
+}
+
+impl Default for StopControl {
+    /// tergm's rule with tergm's defaults.
+    fn default() -> Self {
+        Self::Tergm(TergmControl::default())
+    }
 }
 
 impl From<TergmControl> for StopControl {
@@ -75,41 +30,61 @@ impl From<TergmControl> for StopControl {
     }
 }
 
-/// The stopping rule of a [`StopControl`].
+/// The state of a [`StopControl`] during a step: decides when the chain ends.
 #[derive(Clone, Debug)]
-pub enum AnyStop {
+pub(crate) enum Stop {
     /// tergm's adaptive rule.
     Tergm(TergmStop),
-    /// Proposals per node.
-    PerNode(PerNode),
+    /// A number of proposals fixed at the start of each step: per node, or
+    /// per step.
+    Count { per_node: Option<f64>, steps: u32 },
 }
 
-impl AnyStop {
+impl Stop {
     /// The rule of `control`.
     ///
     /// # Errors
     ///
-    /// As [`TergmStop::new`] and [`PerNode::new`].
-    pub fn new(control: StopControl) -> Result<Self, Error> {
+    /// As [`TergmStop::new`]; or proposals per node not finite and positive,
+    /// or a fixed number of 0.
+    pub(crate) fn new(control: StopControl) -> Result<Self, Error> {
         Ok(match control {
             StopControl::Tergm(c) => Self::Tergm(TergmStop::new(c)?),
-            StopControl::PerNode(k) => Self::PerNode(PerNode::new(k)?),
+            StopControl::PerNode(k) => {
+                if !(k.is_finite() && k > 0.0) {
+                    return Err(Error::InvalidControl("proposals per node must be finite and positive"));
+                }
+                Self::Count { per_node: Some(k), steps: 1 }
+            }
+            StopControl::Fixed(steps) => {
+                if steps == 0 {
+                    return Err(Error::InvalidControl("a fixed number of proposals must be at least 1"));
+                }
+                Self::Count { per_node: None, steps }
+            }
         })
     }
-}
 
-impl StopRule for AnyStop {
-    fn start(&mut self, dn: &DynNet) {
+    /// Called before the first proposal of a step, on a network of `n_nodes`
+    /// nodes.
+    pub(crate) fn start(&mut self, n_nodes: u32) {
         match self {
-            Self::Tergm(s) => s.start(dn),
-            Self::PerNode(s) => s.start(dn),
+            Self::Tergm(s) => s.start(),
+            Self::Count { per_node: Some(k), steps } => {
+                *steps = ((*k * f64::from(n_nodes)).round() as u32).max(1);
+            }
+            Self::Count { per_node: None, .. } => {}
         }
     }
 
-    fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool {
+    /// Called after proposal `step` (0-based), which changed the discord size
+    /// (dyads toggled an odd number of times) by `increment`. True to end the
+    /// step after it.
+    #[inline]
+    pub(crate) fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool {
         match self {
             Self::Tergm(s) => s.after(step, increment, rng),
-            Self::PerNode(s) => s.after(step, increment, rng),
+            Self::Count { steps, .. } => step + 1 >= *steps,
         }
     }
 }
@@ -139,7 +114,7 @@ impl Default for TergmControl {
 /// (still growing); once Pr(Z > z) > pval, `add` times as many proposals
 /// again, then stop.
 #[derive(Clone, Debug)]
-pub struct TergmStop {
+pub(crate) struct TergmStop {
     control: TergmControl,
     decay: f64,
     z_crit: f64,
@@ -158,7 +133,7 @@ impl TergmStop {
     ///
     /// Unless 1 <= `min_steps` <= `max_steps`, `pval` is in (0, 1) and `add`
     /// is at least 0.
-    pub fn new(control: TergmControl) -> Result<Self, Error> {
+    pub(crate) fn new(control: TergmControl) -> Result<Self, Error> {
         if control.min_steps < 1 || control.max_steps < control.min_steps {
             return Err(Error::InvalidControl("need 1 <= min_steps <= max_steps"));
         }
@@ -194,8 +169,8 @@ impl TergmStop {
     }
 }
 
-impl StopRule for TergmStop {
-    fn start(&mut self, _: &DynNet) {
+impl TergmStop {
+    fn start(&mut self) {
         self.si = 0.0;
         self.si2 = 0.0;
         self.sw = 0.0;

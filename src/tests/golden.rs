@@ -1,8 +1,7 @@
 //! Reference chains, as recorded digests.
 //!
 //! From fixed seeds and inputs: STERGM steps of three networks with the edges coefficient moving and nodes
-//! deleted and added, kept networks edited between steps, and exact draws through every path of the hazard
-//! cache. Each test folds into a digest the MH proposal counts and the edges, in storage order, after every
+//! deleted and added, and exact draws through every path of the hazard cache. Each test folds into a digest the MH proposal counts and the edges, in storage order, after every
 //! step or draw. A change to any draw, any floating-point operation that decides an acceptance, or the order
 //! of the edge array changes the digest. The recorded chains were checked draw for draw against an
 //! independent reference implementation.
@@ -10,15 +9,16 @@
 //! If a change is meant to change the chains, check the new chains (statistically, or against a reference)
 //! before recording new digests: a test fails with the digest it got.
 
-use ergmkit::{
-    Attributes, Coefs, DiscordTnt, DrawCache, Dyad, DynNet, Rng, StergmModel, TergmControl, TergmStop,
-};
+use super::{StepFresh, tergm};
+use crate::engine::DiscordTnt;
+use crate::engine::dyadindep::DrawCache;
+use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, Rng, StergmModel, TergmControl};
 
 /// The models of the scenarios: an EpiModel HIV model's three networks (main,
 /// casual and one-off partnerships).
 mod emhiv {
-    use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
-    use ergmkit::{Attributes, Error, Model, StergmModel};
+    use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
+    use crate::{Attributes, Error, Model, StergmModel};
 
     /// Main and casual: `~ edges + nodematch("age.grp", diff = TRUE) +
     /// nodefactor("age.grp") + nodematch("race") + nodefactor("race") +
@@ -148,8 +148,17 @@ impl Digest {
     }
 }
 
-fn edges_of(dn: &DynNet) -> Vec<(u32, u32)> {
-    dn.network().edges().iter().map(|d| d.nodes()).collect()
+/// An exact draw by node types, with the hazards of `cache`: returns the
+/// number of node types.
+fn draw_types(
+    dn: &mut DynNet,
+    model: &Model,
+    coefs: &Coefs,
+    attrs: &Attributes,
+    cache: &mut DrawCache,
+    rng: &mut Rng,
+) -> u64 {
+    dn.draw_exact(model, &Parts::new(model, attrs, coefs), attrs, Draw::Types, cache, rng).unwrap()
 }
 
 const LEVELS: [(&str, u32); 7] = [
@@ -219,7 +228,7 @@ impl Population {
 /// A network's model and coefficients.
 struct Spec {
     name: &'static str,
-    model: fn(&Attributes) -> Result<StergmModel, ergmkit::Error>,
+    model: fn(&Attributes) -> Result<StergmModel, crate::Error>,
     form: Vec<f64>,
     pers: Option<Vec<f64>>,
     discordance_fraction: f64,
@@ -288,7 +297,7 @@ fn steps() {
         let mut dn = DynNet::new(pop.n(), []);
         let mut rng = Rng::seed_from(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
-        let mut stop = TergmStop::new(control).unwrap();
+        let mut stop = tergm(control);
         let mut form = spec.form.clone();
         let mut h = Digest::new();
         for t in 0..24 {
@@ -317,10 +326,11 @@ fn exact_draws() {
     let model = emhiv::one_off_formation(&attrs).unwrap();
     let coefs = Coefs::new(&model, &one_off_values()).unwrap();
     let mut dn = DynNet::new(pop.n(), [Dyad::new(0, 1)]);
+    let mut cache = DrawCache::default();
     let mut h = Digest::new();
     for seed in 0..5 {
         let mut rng = Rng::seed_from(seed);
-        h.word(dn.draw_dyadindep(&model, &coefs, &attrs, &mut rng).unwrap().into());
+        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
         h.edges(&dn);
     }
     let got = (dn.network().n_edges(), h.0);
@@ -335,6 +345,7 @@ fn cached_exact_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
     let mut dn = DynNet::new(pop.n(), []);
+    let mut cache = DrawCache::default();
     let mut rng = Rng::seed_from(3);
     let mut redraw = Rng::seed_from(4);
     let mut h = Digest::new();
@@ -353,7 +364,7 @@ fn cached_exact_draws() {
         let attrs = pop.attributes();
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
-        h.word(dn.draw_dyadindep(&model, &coefs, &attrs, &mut rng).unwrap().into());
+        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
         h.edges(&dn);
     }
     let got = (dn.network().n_edges(), h.0);
@@ -384,51 +395,10 @@ fn kept_cache_draws() {
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
         let mut dn = DynNet::new(pop.n(), []);
-        h.word(dn.draw_dyadindep_with(&model, &coefs, &attrs, &mut rng, &mut cache).unwrap().into());
+        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
         h.edges(&dn);
         n_edges = dn.network().n_edges();
     }
     let got = (n_edges, h.0);
     assert_eq!(got, (18_838, 15_078_566_081_462_017_957), "(edges, digest) = {got:?}");
-}
-
-/// A network kept between steps, as EpiModel's modules change it: nodes
-/// deleted and added, the edges of some nodes removed (sexual cessation),
-/// then `sync_edges` to the edited edgelist, then a step.
-#[test]
-fn kept_network_steps() {
-    let control = TergmControl { min_steps: 1_000, max_steps: 30_000, pval: 0.2, add: 1.0 };
-    let spec = specs().swap_remove(0); // main
-    let mut pop = Population::new(2_000, 21);
-    let mut dn = DynNet::new(pop.n(), []);
-    let mut rng = Rng::seed_from(5);
-    let mut edit = Rng::seed_from(6);
-    let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
-    let mut stop = TergmStop::new(control).unwrap();
-    let mut h = Digest::new();
-    for t in 0..16 {
-        if t > 0 {
-            let ids = pop.churn(3, 4);
-            dn.delete_nodes(&ids).unwrap();
-            dn.add_nodes(4);
-            // another module's edits: the edges of 20 nodes go, and the
-            // edgelist comes back sorted
-            let gone: Vec<u32> = (0..20).map(|_| edit.below(pop.n())).collect();
-            let mut el: Vec<(u32, u32)> =
-                edges_of(&dn).into_iter().filter(|(i, j)| !gone.contains(i) && !gone.contains(j)).collect();
-            el.sort_unstable();
-            let target: Vec<Dyad> = el.iter().map(|&e| Dyad::from(e)).collect();
-            let (removed, added) = dn.sync_edges(&target);
-            assert_eq!(added, 0);
-            h.word(removed as u64);
-            h.edges(&dn);
-        }
-        let attrs = pop.attributes();
-        let model = (spec.model)(&attrs).unwrap();
-        let coefs = model.coefs(&spec.form, spec.pers.as_deref()).unwrap();
-        h.word(dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng).into());
-        h.edges(&dn);
-    }
-    let got = (dn.network().n_edges(), h.0);
-    assert_eq!(got, (1_021, 949_309_563_336_906_835), "(edges, digest) = {got:?}");
 }

@@ -12,15 +12,15 @@
 //! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
 //! draw for draw.
 
+use crate::compile::term::{Context, Term};
 use crate::math::log1p_exp;
 use crate::network::Network;
-use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 use std::collections::HashMap;
 
 /// The nodes grouped by type, types in order of first appearance; the
 /// members of each type in node order. Unlike the node types of
-/// [`Parts`](crate::Parts) (the table terms' attributes only, in mixed radix),
+/// `Parts` (the table terms' attributes only, in mixed radix),
 /// these tuple every attribute the model reads, and their order fixes the
 /// order of the drawn edges. The code of a node is its tuple of the
 /// attributes the model reads, in mixed radix with radix the range (largest
@@ -28,6 +28,7 @@ use std::collections::HashMap;
 pub(crate) struct Types {
     offsets: Vec<usize>,
     members: Vec<u32>,
+    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
     type_of: Vec<u32>,
     codes: Vec<u64>,
     radix: Vec<u64>,
@@ -91,6 +92,7 @@ impl Types {
     }
 
     /// The type of each node.
+    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
     pub(crate) fn type_of(&self) -> &[u32] {
         &self.type_of
     }
@@ -110,6 +112,7 @@ impl Types {
     }
 
     /// The number of dyads between types `a` and `b` (within the type if equal).
+    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
     pub(crate) fn pair_dyads(&self, a: usize, b: usize) -> u64 {
         let (size_a, size_b) = (self.members(a).len() as u64, self.members(b).len() as u64);
         if a == b { size_a * size_a.saturating_sub(1) / 2 } else { size_a * size_b }
@@ -126,7 +129,7 @@ impl Types {
 /// recomputed; any other change resets the cache. Kept only for at most 2048
 /// codes (two tables of `n_codes^2` doubles, 32 MiB each).
 #[derive(Clone, Debug, Default)]
-pub struct DrawCache {
+pub(crate) struct DrawCache {
     state: Option<CacheState>,
 }
 
@@ -266,6 +269,22 @@ fn triangle_pair(k: u64, m: u64) -> (u64, u64) {
     (row, k - row * (2 * m - row - 1) / 2 + row + 1)
 }
 
+/// Whether `model` can be drawn by types: dyad-independent, with categorical
+/// attributes only.
+///
+/// # Errors
+///
+/// [`Error::NotDyadIndependent`] or [`Error::NumericAttributes`].
+pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
+    if !model.is_dyad_independent() {
+        return Err(Error::NotDyadIndependent);
+    }
+    if !model.terms().all(Term::is_categorical) {
+        return Err(Error::NumericAttributes);
+    }
+    Ok(())
+}
+
 /// Replaces the edges of `nw` with an exact draw from the dyad-independent
 /// `model` with `coefs`; `attrs` has the network's nodes. Degrees stay up to
 /// date if tracked. Returns the number of node types.
@@ -273,7 +292,8 @@ fn triangle_pair(k: u64, m: u64) -> (u64, u64) {
 /// # Errors
 ///
 /// If `model` is not dyad-independent.
-pub fn draw_dyadindep(
+#[cfg(test)]
+pub(crate) fn draw_dyadindep(
     nw: &mut Network,
     model: &Model,
     coefs: &Coefs,
@@ -283,12 +303,12 @@ pub fn draw_dyadindep(
     draw(nw, model, coefs, attrs, rng, None)
 }
 
-/// [`draw_dyadindep`] with the hazards of `cache`, updated for the next draws.
+/// `draw_dyadindep` with the hazards of `cache`, updated for the next draws.
 ///
 /// # Errors
 ///
 /// If `model` is not dyad-independent.
-pub fn draw_dyadindep_cached(
+pub(crate) fn draw_dyadindep_cached(
     nw: &mut Network,
     model: &Model,
     coefs: &Coefs,
@@ -308,12 +328,7 @@ fn draw(
     rng: &mut Rng,
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
-    if !model.is_dyad_independent() {
-        return Err(Error::NotDyadIndependent);
-    }
-    if !model.terms().all(Term::is_categorical) {
-        return Err(Error::NumericAttributes);
-    }
+    can_draw(model)?;
     nw.clear();
     let types = Types::of(attrs, model);
     let n_types = types.len();

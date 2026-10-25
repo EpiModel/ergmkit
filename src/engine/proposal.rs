@@ -5,7 +5,7 @@ use crate::{Dyad, Error, Rng};
 
 /// A proposed toggle and its proposal ratio.
 #[derive(Clone, Copy, Debug)]
-pub struct Toggle {
+pub(crate) struct Toggle {
     /// The dyad.
     pub dyad: Dyad,
     /// Whether it is an edge of y (the toggle removes it).
@@ -25,7 +25,7 @@ impl Toggle {
 }
 
 /// A Metropolis-Hastings proposal for the within-step chain.
-pub trait Proposal {
+pub(crate) trait Proposal {
     /// Proposes a toggle of `dn`'s current network.
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle;
 }
@@ -54,7 +54,7 @@ fn tnt_probs(in_network: bool, n_edges: usize, n_dyads: f64) -> (f64, f64) {
 /// `discordance_fraction`, a dyad toggled earlier in the step; otherwise TNT
 /// (tie / no tie: half the time an edge, half the time any dyad).
 #[derive(Clone, Copy, Debug)]
-pub struct DiscordTnt {
+pub(crate) struct DiscordTnt {
     discordance_fraction: f64,
 }
 

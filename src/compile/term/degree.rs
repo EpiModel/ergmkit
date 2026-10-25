@@ -1,11 +1,11 @@
 //! Degree terms.
 
 use super::{Context, Term};
-use crate::{Attributes, Dyad};
+use crate::Dyad;
 
 /// ergm's `isolates`: the number of nodes of degree 0.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Isolates;
+pub(crate) struct Isolates;
 
 impl Term for Isolates {
     fn len(&self) -> usize {
@@ -27,16 +27,12 @@ impl Term for Isolates {
     fn is_dyad_independent(&self) -> bool {
         false
     }
-
-    fn labels(&self, _: &Attributes) -> Vec<String> {
-        vec!["isolates".to_owned()]
-    }
 }
 
 /// ergm's `degrange(from)`: the number of nodes of degree `from` or more.
 /// `concurrent` is `degrange(from = 2)`.
 #[derive(Clone, Copy, Debug)]
-pub struct DegRange {
+pub(crate) struct DegRange {
     from: u32,
 }
 
@@ -77,9 +73,5 @@ impl Term for DegRange {
 
     fn is_dyad_independent(&self) -> bool {
         false
-    }
-
-    fn labels(&self, _: &Attributes) -> Vec<String> {
-        if self.from == 2 { vec!["concurrent".to_owned()] } else { vec![format!("deg{}+", self.from)] }
     }
 }

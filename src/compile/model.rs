@@ -1,20 +1,14 @@
 //! ERGM models: lists of terms, and their coefficients.
 
-use crate::term::{AnyTerm, Context, Term};
-use crate::{AttrId, Attributes, Dyad, Error};
+use crate::compile::term::{AnyTerm, Context, Term};
+use crate::{AttrId, Dyad, Error};
 use std::ops::Range;
 
-/// An ERGM's statistics: its terms, in order.
-///
-/// ```
-/// use ergmkit::{Attributes, Model, term::{DegRange, Edges, NodeFactor}};
-/// let mut attrs = Attributes::new(4);
-/// let race = attrs.insert("race", 3, vec![0, 1, 2, 1]).unwrap();
-/// let model = Model::new().with(Edges).with(NodeFactor::new(race)).with(DegRange::concurrent());
-/// assert_eq!(model.len(), 5);
-/// ```
+/// An ERGM's statistics: its terms, in order. A spec builds it
+/// ([`ModelSpec::build`](crate::ModelSpec::build)); tests build one by hand:
+/// `Model::new().with(Edges).with(NodeFactor::new(race))`.
 #[derive(Debug, Default)]
-pub struct Model {
+pub(crate) struct Model {
     pub(crate) terms: Vec<AnyTerm>,
     // where each term's statistics are
     pub(crate) ranges: Vec<Range<usize>>,
@@ -27,8 +21,7 @@ impl Model {
         Self::default()
     }
 
-    /// The model with `term` appended: a built-in term, or
-    /// [`AnyTerm::custom`]`(term)`.
+    /// The model with `term` appended.
     #[must_use]
     pub fn with(mut self, term: impl Into<AnyTerm>) -> Self {
         self.push(term.into());
@@ -46,11 +39,6 @@ impl Model {
     /// Number of statistics.
     pub fn len(&self) -> usize {
         self.len
-    }
-
-    /// Whether the model has no statistics.
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
     }
 
     /// The terms.
@@ -73,23 +61,18 @@ impl Model {
 
     /// Whether every term is dyad-independent.
     pub fn is_dyad_independent(&self) -> bool {
-        self.terms.iter().all(super::term::Term::is_dyad_independent)
+        self.terms.iter().all(crate::compile::term::Term::is_dyad_independent)
     }
 
     /// The attributes the terms read, in order of first use.
     pub fn attributes(&self) -> Vec<AttrId> {
         let mut ids = Vec::new();
-        for id in self.terms.iter().flat_map(super::term::Term::attributes) {
+        for id in self.terms.iter().flat_map(crate::compile::term::Term::attributes) {
             if !ids.contains(&id) {
                 ids.push(id);
             }
         }
         ids
-    }
-
-    /// The names of the statistics.
-    pub fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        self.terms.iter().flat_map(|t| t.labels(attrs)).collect()
     }
 }
 
@@ -98,7 +81,7 @@ impl Model {
 /// -Inf marks a structural zero: a dyad whose change is nonzero on such a
 /// statistic can never be an edge.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Coefs {
+pub(crate) struct Coefs {
     values: Vec<f64>,
 }
 
@@ -131,5 +114,61 @@ impl Coefs {
     #[inline]
     pub fn eta(&self, changes: &[f64]) -> f64 {
         crate::math::eta_from(0.0, changes, &self.values)
+    }
+}
+
+/// A STERGM: a formation model and, unless the network has duration 1, a
+/// persistence model.
+#[derive(Debug)]
+pub(crate) struct StergmModel {
+    /// Statistics of y | y0 (or of y, without persistence).
+    pub formation: Model,
+    /// Statistics of y & y0.
+    pub persistence: Option<Model>,
+}
+
+/// The coefficients of a [`StergmModel`].
+#[derive(Clone, Debug)]
+pub(crate) struct StergmCoefs {
+    formation: Coefs,
+    persistence: Option<Coefs>,
+}
+
+impl StergmModel {
+    /// Checked coefficients: `persistence` exactly when the model has one.
+    ///
+    /// # Errors
+    ///
+    /// If persistence coefficients are given without a persistence model or
+    /// the reverse, or as [`Coefs::new`].
+    pub fn coefs(&self, formation: &[f64], persistence: Option<&[f64]>) -> Result<StergmCoefs, Error> {
+        let persistence = match (&self.persistence, persistence) {
+            (Some(model), Some(values)) => Some(Coefs::new(model, values)?),
+            (None, None) => None,
+            _ => return Err(Error::PersistenceMismatch),
+        };
+        Ok(StergmCoefs { formation: Coefs::new(&self.formation, formation)?, persistence })
+    }
+
+    /// The formation model, then the persistence model if any.
+    pub fn models(&self) -> impl Iterator<Item = &Model> {
+        std::iter::once(&self.formation).chain(self.persistence.as_ref())
+    }
+}
+
+impl StergmCoefs {
+    /// The formation model's coefficients.
+    pub fn formation(&self) -> &Coefs {
+        &self.formation
+    }
+
+    /// The persistence model's coefficients, if any.
+    pub fn persistence(&self) -> Option<&Coefs> {
+        self.persistence.as_ref()
+    }
+
+    /// The formation coefficients, then the persistence ones if any.
+    pub fn each(&self) -> impl Iterator<Item = &Coefs> {
+        std::iter::once(&self.formation).chain(self.persistence.as_ref())
     }
 }

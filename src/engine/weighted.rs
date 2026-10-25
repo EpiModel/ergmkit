@@ -20,16 +20,16 @@
 
 use super::DynNet;
 use super::proposal::{Proposal, Toggle};
-use crate::alias::Alias;
-use crate::dyadindep::Types;
+use crate::compile::term::{Context, Term};
+use crate::engine::alias::Alias;
+use crate::engine::dyadindep::Types;
 use crate::math::{eta_from, logistic};
 use crate::network::Network;
-use crate::term::{Context, Term};
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 
 /// TNT with the non-edge branch drawn by propensity; see the module docs.
 #[derive(Clone, Debug)]
-pub struct WeightedTnt {
+pub(crate) struct WeightedTnt {
     type_of: Vec<u32>,
     members: Vec<Vec<u32>>,
     n_types: usize,
@@ -37,12 +37,10 @@ pub struct WeightedTnt {
     pairs: Vec<(u32, u32)>,
     alias: Alias,
     /// per pair of types (both orders), the probability of each of its dyads
-    /// in the weighted branch, and its edge probability under the weights' model
+    /// in the weighted branch
     q_dyad: Vec<f64>,
-    p_dyad: Vec<f64>,
     uniform: f64,
     n_dyads: f64,
-    expected_edges: f64,
 }
 
 impl WeightedTnt {
@@ -69,7 +67,6 @@ impl WeightedTnt {
 
         let mut pairs = Vec::new();
         let mut weights = Vec::new();
-        let mut p_dyad = vec![0.0; n_types * n_types];
         for a in 0..n_types {
             for b in a..n_types {
                 let pair_dyads = types.pair_dyads(a, b) as f64;
@@ -84,8 +81,6 @@ impl WeightedTnt {
                     eta = eta_from(eta, &changes[range.clone()], &values[range]);
                 }
                 let p = logistic(eta);
-                p_dyad[a * n_types + b] = p;
-                p_dyad[b * n_types + a] = p;
                 if p > 0.0 {
                     pairs.push((a as u32, b as u32));
                     weights.push(pair_dyads * p);
@@ -110,10 +105,8 @@ impl WeightedTnt {
             alias: Alias::new(&weights),
             pairs,
             q_dyad,
-            p_dyad,
             uniform,
             n_dyads,
-            expected_edges,
         })
     }
 
@@ -122,23 +115,6 @@ impl WeightedTnt {
         let (i, j) = dyad.nodes();
         let pair = self.type_of[i as usize] as usize * self.n_types + self.type_of[j as usize] as usize;
         self.uniform / self.n_dyads + self.q_dyad[pair]
-    }
-
-    /// The edge probability of `dyad` under the weights' model (the
-    /// dyad-independent terms).
-    pub fn dyad_prob(&self, dyad: Dyad) -> f64 {
-        let (i, j) = dyad.nodes();
-        self.p_dyad[self.type_of[i as usize] as usize * self.n_types + self.type_of[j as usize] as usize]
-    }
-
-    /// The expected number of edges under the weights' model.
-    pub fn expected_edges(&self) -> f64 {
-        self.expected_edges
-    }
-
-    /// The number of node types.
-    pub fn n_types(&self) -> usize {
-        self.n_types
     }
 
     fn sample(&self, nw: &Network, rng: &mut Rng) -> Dyad {

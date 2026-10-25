@@ -2,84 +2,83 @@
 //!
 //! It runs tergm's time step (discordTNT proposals, `Form(formation) +
 //! Persist(persistence)`, tergm's adaptive number of Metropolis-Hastings
-//! proposals) and exact draws from dyad-independent ERGMs: statnet's
-//! simulations, for the terms it supports. The same seed gives the same chain
-//! on every platform (`tests/golden.rs`).
+//! proposals), a separable variant of it, and exact draws from
+//! dyad-independent ERGMs: statnet's simulations, for the terms it supports.
+//! The same seed gives the same chain on every platform.
 //!
-//! The pieces:
-//! - [`Network`]: an undirected network without loops, with uniform edge picks;
-//! - [`Attributes`]: the node attributes the terms read;
-//! - [`term::Term`]: a block of change statistics; a [`Model`] is a list of
-//!   them, and [`Coefs`] its coefficients (-Inf for structural zeros);
-//! - [`DynNet`]: a network evolving in time, and [`DynNet::step`], driven by a
-//!   [`Proposal`] and a [`StopRule`] (tergm's rule or [`PerNode`]), and
-//!   [`DynNet::step_separable`], persistence drawn exactly;
-//! - [`Plan`] and [`Parts`]: a toggle's linear predictor split into a constant,
-//!   a value per node and a table over node types, precomputed, plus the terms
-//!   evaluated at each toggle; the step builds them at every call;
-//! - [`CompiledStergm`]: a STERGM compiled for a simulation, its parts kept and
-//!   updated in place between steps;
-//! - [`draw_dyadindep`], [`draw_dyadindep_thinned`]: exact draws, by node
-//!   types or by Poisson thinning;
-//! - [`ModelSpec`]: a model as data, the language-agnostic description
-//!   bindings build (JSON with the `serde` feature);
-//! - [`Rng`]: the random number generator, passed explicitly.
+//! The crate has one way in, as Stan does:
+//! - **the language:** a model is data, a [`ModelSpec`] (its terms, the
+//!   attributes they read, its structural zeros), which bindings build from a
+//!   formula (JSON with the `serde` feature);
+//! - **the compiled model:** [`CompiledStergm::new`] turns the specs, their
+//!   coefficients, the nodes' attributes and a network into a model kept from
+//!   step to step, and [`CompiledStergm::step`] runs a time step. Between
+//!   steps it takes new coefficients, attributes, departures and arrivals.
+//!   How it steps is its [`Control`]: tergm's chain, the separable step, or an
+//!   exact draw ([`Mode`]), and how many proposals ([`StopControl`]);
+//! - **the support types:** [`Dyad`], the read-only [`Network`], the explicit
+//!   [`Rng`] and [`Error`].
 //!
 //! ```
-//! use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
-//! use ergmkit::{Attributes, DiscordTnt, DynNet, Model, Rng, StergmModel, TergmControl, TergmStop};
+//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 //!
-//! let n = 200;
-//! let mut attrs = Attributes::new(n);
-//! let age = attrs.insert("age.grp", 5, (0..n as u32).map(|v| v % 5).collect()).unwrap();
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 //! // persistence: ~ edges
-//! let model = StergmModel {
-//!     formation: Model::new()
-//!         .with(Edges)
-//!         .with(NodeMatch::new(age))
-//!         .with(NodeFactor::new(age))
-//!         .with(DegRange::concurrent()),
-//!     persistence: Some(Model::new().with(Edges)),
-//! };
-//! let coefs = model.coefs(&[-5.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5], Some(&[3.0])).unwrap();
+//! let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+//! let formation = ModelSpec::new(
+//!     vec![age],
+//!     vec![
+//!         TermSpec::Edges,
+//!         TermSpec::NodeMatch { attr: "age.grp".into(), diff: false, levels: None },
+//!         TermSpec::NodeFactor { attr: "age.grp".into() },
+//!         TermSpec::Concurrent,
+//!     ],
+//! );
+//! let persistence = ModelSpec::new(vec![], vec![TermSpec::Edges]);
 //!
+//! let n = 200;
+//! let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+//! let mut model = CompiledStergm::new(
+//!     (&formation, &[-5.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5]),
+//!     Some((&persistence, &[3.0])),
+//!     n,
+//!     vec![("age.grp".into(), codes)],
+//!     [],
+//!     Control::default(),
+//! )
+//! .unwrap();
 //! let mut rng = Rng::seed_from(1);
-//! let mut dn = DynNet::new(n as u32, []);
-//! let proposal = DiscordTnt::new(0.5).unwrap();
-//! let mut stop = TergmStop::new(TergmControl::default()).unwrap();
-//! let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+//! let n_mh = model.step(&mut rng);
 //! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
+//!
+//! Inside, `compile` holds what a model is made of (the attribute table, the
+//! terms and their change statistics, the linear predictor's precomputed
+//! parts) and `engine` the algorithms that run on it (the within-step chain,
+//! its proposals and stopping rules, the separable step, the exact draws).
+//! The wiki (`docs/wiki`) walks through both.
 
-mod alias;
-mod attrs;
+mod compile;
 mod compiled;
 mod dyad;
-mod dyadindep;
+mod engine;
 mod error;
 mod math;
-mod model;
 mod network;
-mod parts;
 mod rng;
 pub mod spec;
-mod stergm;
-pub mod term;
-mod thinning;
+#[cfg(test)]
+mod tests;
 
-pub use attrs::{AttrId, Attributes, Categorical, NumId, Numeric};
-pub use compiled::CompiledStergm;
+pub use compiled::{CompiledStergm, Control, Draw, Mode};
 pub use dyad::Dyad;
-pub use dyadindep::{DrawCache, draw_dyadindep, draw_dyadindep_cached};
+pub use engine::{StopControl, TergmControl};
 pub use error::Error;
-pub use model::{Coefs, Model};
 pub use network::Network;
-pub use parts::{MAX_TYPES, Part, Parts, Plan, StergmParts, TableAttr};
 pub use rng::Rng;
-pub use spec::{AttrColumn, AttrSpec, BlockSpec, ModelSpec, TermSpec};
-pub use stergm::{
-    AnyStop, DiscordTnt, DynNet, FixedSteps, PerNode, Proposal, Score, StergmCoefs, StergmModel, StopControl,
-    StopRule, TergmControl, TergmStop, Toggle, WeightedTnt,
-};
-pub use thinning::draw_dyadindep_thinned;
+pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, TermSpec};
+
+pub(crate) use compile::attrs::{AttrId, Attributes, Categorical, Numeric};
+pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
+pub(crate) use compile::parts::{Parts, StergmParts};
+pub(crate) use engine::DynNet;

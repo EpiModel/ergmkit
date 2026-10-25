@@ -3,9 +3,7 @@
 //!
 //! `cargo run --example spec --features serde`
 
-use ergmkit::{
-    AttrColumn, DiscordTnt, DynNet, ModelSpec, Rng, StergmModel, TergmControl, TergmStop, TermSpec,
-};
+use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 
 fn main() {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/spec-example.json"))
@@ -27,31 +25,30 @@ fn main() {
     // a population: codes into each categorical attribute's levels, values of the numeric one
     let n = 500u32;
     let mut rng = Rng::seed_from(1);
-    let columns: Vec<AttrColumn> = formation
+    let columns: Columns = formation
         .attributes
         .iter()
         .map(|a| {
-            if a.numeric {
+            let column = if a.numeric {
                 AttrColumn::Values((0..n).map(|_| 18.0 + 47.0 * rng.unif()).collect())
             } else {
                 AttrColumn::Codes((0..n).map(|_| rng.below(a.levels.len() as u32)).collect())
-            }
+            };
+            (a.name.clone(), column)
         })
         .collect();
-    let attrs = formation.attributes(n as usize, columns).expect("attributes");
 
-    let model = StergmModel {
-        formation: formation.build(&attrs).expect("the formation model"),
-        persistence: Some(persistence.build(&attrs).expect("the persistence model")),
-    };
-    let coefs = model
-        .coefs(&formation.model_coefs(&form_coefs).expect("blocks"), Some(&[19f64.ln()]))
-        .expect("coefficients");
-    let mut dn = DynNet::new(n, []);
-    let proposal = DiscordTnt::new(0.5).expect("discordance fraction");
-    let mut stop = TergmStop::new(TergmControl::default()).expect("control");
+    let mut model = CompiledStergm::new(
+        (&formation, &form_coefs),
+        Some((&persistence, &[19f64.ln()])),
+        n,
+        columns,
+        [],
+        Control::default(),
+    )
+    .expect("a valid model");
     for _ in 0..52 {
-        dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+        model.step(&mut rng);
     }
-    println!("{} edges after 52 steps", dn.network().n_edges());
+    println!("{} edges after 52 steps", model.network().n_edges());
 }

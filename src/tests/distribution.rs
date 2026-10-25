@@ -7,10 +7,11 @@
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 
-use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
-use ergmkit::{
-    Attributes, DiscordTnt, Dyad, DynNet, FixedSteps, Model, Network, PerNode, Rng, StergmModel, WeightedTnt,
-};
+use super::{StepFresh, fixed, per_node};
+use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
+use crate::engine::{DiscordTnt, WeightedTnt};
+use crate::network::Network;
+use crate::{Attributes, Dyad, DynNet, Model, Rng, StergmModel};
 
 const N: u32 = 4;
 const DYADS: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
@@ -89,7 +90,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(Y0));
-        let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+        let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
         assert_eq!(n_mh, 200);
         counts[state_of(dn.network()) as usize] += 1;
     }
@@ -143,7 +144,7 @@ fn structural_zero() {
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(y0));
-        dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+        dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
         counts[state_of(dn.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
@@ -173,14 +174,14 @@ fn weighted_tnt_formation() {
             (form[0] * e + form[1] * c + form[3] * ends_1).exp()
         })
         .collect();
-    let form_coefs = ergmkit::Coefs::new(&model.formation, &form).unwrap();
+    let form_coefs = crate::Coefs::new(&model.formation, &form).unwrap();
     let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
         let mut rng = Rng::seed_from(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(start));
-            dn.step(&model, &coefs, &attrs, &proposal, &mut FixedSteps(200), &mut rng);
+            dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
             counts[state_of(dn.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
@@ -215,7 +216,7 @@ fn separable_step() {
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(Y0));
-            let n_mh = dn.step_separable(&model, &coefs, &attrs, &mut FixedSteps(100), &mut rng).unwrap();
+            let n_mh = dn.step_separable_fresh(&model, &coefs, &attrs, &mut fixed(100), &mut rng);
             assert_eq!(n_mh, if concurrent { 100 } else { 0 });
             counts[state_of(dn.network()) as usize] += 1;
         }
@@ -224,7 +225,7 @@ fn separable_step() {
     }
 }
 
-/// `PerNode` makes as many proposals per step as asked per node.
+/// Proposals per node: as many proposals per step as asked per node.
 #[test]
 fn proposals_per_node() {
     let attrs = Attributes::new(40);
@@ -234,7 +235,7 @@ fn proposals_per_node() {
     let mut dn = DynNet::new(40, []);
     let mut rng = Rng::seed_from(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
-    let mut stop = PerNode::new(2.5).unwrap();
+    let mut stop = per_node(2.5).unwrap();
     assert_eq!(dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng), 100);
-    assert!(PerNode::new(0.0).is_err() && PerNode::new(f64::NAN).is_err());
+    assert!(per_node(0.0).is_err() && per_node(f64::NAN).is_err());
 }

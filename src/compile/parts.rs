@@ -11,36 +11,32 @@
 //!   (`nodematch`, `nodemix`), a node's type being its codes of the attributes
 //!   these terms read, in mixed radix;
 //! - `r`, the other terms, evaluated at each toggle from their change
-//!   statistics: the degree terms, `absdiff`, custom terms.
+//!   statistics: the degree terms, `absdiff`.
 //!
 //! A [`Plan`] says which part each term goes to. It depends on the model and on
-//! which coefficients are -Inf, not on the population: it can be made from a
-//! [`ModelSpec`](crate::ModelSpec) alone and serialized. [`Parts`] hold the
+//! which coefficients are -Inf, not on the population. [`Parts`] hold the
 //! plan's values for a population and coefficients; building them costs
 //! `O(n_nodes)` and a table of `types^2` cells.
 //!
-//! The stateless step ([`DynNet::step`](crate::DynNet::step)) builds the parts
-//! at every call; a [`CompiledStergm`](crate::CompiledStergm) keeps them and
-//! updates them in place. Either way the chains are those of the per-term
-//! linear predictor ([`Plan::residual`]: every term evaluated at every
-//! toggle). The two sum in different orders, so they could in principle differ
-//! in the last bit; no test or benchmark chain ever has.
+//! A [`CompiledStergm`](crate::CompiledStergm) builds the parts once and
+//! updates them in place as coefficients, attributes and the population
+//! change. The chains are those of the per-term linear predictor
+//! (`Plan::residual`: every term evaluated at every toggle). The two sum in
+//! different orders, so they could in principle differ in the last bit; no
+//! test or benchmark chain ever has.
 
+use crate::compile::term::{Context, Split, Term};
+use crate::engine::Toggle;
 use crate::math::eta_from;
-use crate::stergm::{Score, Toggle};
-use crate::term::{Context, Split, Term};
 use crate::{AttrId, Attributes, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
-#[cfg(feature = "serde")]
-use serde::{Deserialize, Serialize};
 
 /// The most node types of a table: beyond, the table terms go to the remainder
 /// (a table has `MAX_TYPES^2` cells).
-pub const MAX_TYPES: usize = 1024;
+pub(crate) const MAX_TYPES: usize = 1024;
 
 /// Where a term's contribution to the linear predictor comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(rename_all = "snake_case"))]
-pub enum Part {
+pub(crate) enum Part {
     /// The same for every dyad (`c`).
     Constant,
     /// A value per node, summed over the dyad's two nodes (`a`).
@@ -53,8 +49,7 @@ pub enum Part {
 
 /// An attribute of the type coding: its name and number of levels.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(deny_unknown_fields))]
-pub struct TableAttr {
+pub(crate) struct TableAttr {
     /// The attribute's name.
     pub name: String,
     /// Its number of levels.
@@ -63,8 +58,7 @@ pub struct TableAttr {
 
 /// Which part each term of a model goes to, and the node types of its table.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(deny_unknown_fields))]
-pub struct Plan {
+pub(crate) struct Plan {
     /// One per term, in the model's order.
     pub parts: Vec<Part>,
     /// The attributes of the table terms. A node's type is
@@ -122,6 +116,7 @@ impl Plan {
     }
 
     /// Every term evaluated at each toggle: the per-term linear predictor.
+    #[cfg(test)]
     pub fn residual(model: &Model) -> Self {
         Self { parts: vec![Part::Residual; model.terms.len()], table: Vec::new() }
     }
@@ -134,7 +129,7 @@ impl Plan {
 
 /// A model's [`Plan`] with its values for a population and coefficients.
 #[derive(Clone, Debug)]
-pub struct Parts {
+pub(crate) struct Parts {
     plan: Plan,
     // the plan's table attributes in the population's table
     ids: Vec<AttrId>,
@@ -152,7 +147,7 @@ impl Parts {
     }
 
     /// The parts of `plan`: [`new`](Self::new) with another plan, such as
-    /// [`Plan::residual`].
+    /// `Plan::residual`.
     ///
     /// # Panics
     ///
@@ -177,43 +172,6 @@ impl Parts {
         parts
     }
 
-    /// Parts computed elsewhere, checked against the plan of `model`, `attrs`
-    /// and `coefs`: one nodal value and one type per node (no types without a
-    /// table), types below the number of types, `types^2` table cells (row:
-    /// the lower node's type), and no NaN or +Inf. Whether the values are the
-    /// model's is the caller's responsibility.
-    ///
-    /// # Errors
-    ///
-    /// If a check fails.
-    pub fn from_values(
-        model: &Model,
-        attrs: &Attributes,
-        coefs: &Coefs,
-        constant: f64,
-        nodal: Vec<f64>,
-        types: Vec<u16>,
-        table: Vec<f64>,
-    ) -> Result<Self, Error> {
-        let plan = Plan::new(model, attrs, coefs);
-        let (n, t) = (attrs.n_nodes(), plan.n_types());
-        let invalid = |what| Err(Error::InvalidParts(what));
-        if nodal.len() != n {
-            return invalid("one nodal value per node");
-        }
-        if types.len() != if t == 0 { 0 } else { n } || types.iter().any(|&k| usize::from(k) >= t.max(1)) {
-            return invalid("one type per node, below the number of types (none without a table)");
-        }
-        if table.len() != t * t {
-            return invalid("types^2 table cells");
-        }
-        if std::iter::once(&constant).chain(&nodal).chain(&table).any(|v| v.is_nan() || *v == f64::INFINITY) {
-            return invalid("no NaN or +Inf");
-        }
-        let ids = table_ids(&plan, attrs)?;
-        Ok(Self { plan, ids, coefs: coefs.clone(), constant, nodal, types, table })
-    }
-
     /// The plan.
     pub fn plan(&self) -> &Plan {
         &self.plan
@@ -229,11 +187,6 @@ impl Parts {
         &self.nodal
     }
 
-    /// The node types, one per node (empty without a table).
-    pub fn types(&self) -> &[u16] {
-        &self.types
-    }
-
     /// `T`, by row: `table[k * n_types + l]` for a lower node of type k.
     pub fn table(&self) -> &[f64] {
         &self.table
@@ -245,7 +198,7 @@ impl Parts {
         &'m self,
         model: &'m Model,
         part: Part,
-    ) -> impl Iterator<Item = (&'m crate::term::AnyTerm, std::ops::Range<usize>)> {
+    ) -> impl Iterator<Item = (&'m crate::compile::term::AnyTerm, std::ops::Range<usize>)> {
         model.terms_with_ranges().zip(&self.plan.parts).filter(move |(_, p)| **p == part).map(|(tr, _)| tr)
     }
 
@@ -436,7 +389,7 @@ fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<AttrId>, Error> {
 
 /// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.
 #[derive(Clone, Debug)]
-pub struct StergmParts {
+pub(crate) struct StergmParts {
     formation: Parts,
     persistence: Option<Parts>,
 }
@@ -451,8 +404,9 @@ impl StergmParts {
         Self { formation: Parts::new(&model.formation, attrs, coefs.formation()), persistence }
     }
 
-    /// Parts made otherwise ([`Parts::with_plan`], [`Parts::from_values`]),
-    /// for the formation model and the persistence model.
+    /// Parts made otherwise ([`Parts::with_plan`]), for the formation model
+    /// and the persistence model.
+    #[cfg(test)]
     pub fn from_parts(formation: Parts, persistence: Option<Parts>) -> Self {
         Self { formation, persistence }
     }
@@ -476,7 +430,11 @@ impl StergmParts {
     }
 }
 
-/// [`Score`] from a STERGM's parts.
+/// The log acceptance odds of a toggle, before its proposal ratio, from a
+/// STERGM's parts: the linear predictor of its change statistics, on y & y0
+/// with the persistence model for a dyad of y0, on y | y0 with the formation
+/// model otherwise (on y without persistence), negated when it removes an
+/// edge.
 pub(crate) struct PartsScorer<'a> {
     model: &'a StergmModel,
     parts: &'a StergmParts,
@@ -492,9 +450,10 @@ impl<'a> PartsScorer<'a> {
     }
 }
 
-impl Score for PartsScorer<'_> {
+impl PartsScorer<'_> {
+    /// The log odds of `toggle` on `dn`.
     #[inline]
-    fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
+    pub(crate) fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
         let (model, parts, degrees) = match (&self.model.persistence, &self.parts.persistence) {
             (Some(m), Some(p)) if toggle.in_y0() => (m, p, dn.persistence_degrees()),
             (Some(_), Some(_)) => (&self.model.formation, &self.parts.formation, dn.formation_degrees()),

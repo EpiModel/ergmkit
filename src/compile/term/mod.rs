@@ -5,9 +5,10 @@
 //! a list of terms ([`Model`](crate::Model)), so a new model needs no new code,
 //! and a new term is one `impl Term`.
 //!
-//! A model keeps its terms as [`AnyTerm`]: the built-in terms are enum
-//! variants, so their change statistics are dispatched statically and inlined
-//! in the hot loop; any other term is `AnyTerm::Dyn`, behind the trait.
+//! A model keeps its terms as [`AnyTerm`], an enum of the built-in terms, so
+//! their change statistics are dispatched statically and inlined in the hot
+//! loop. A new term is a new variant, and a new term of the specs
+//! ([`TermSpec`](crate::TermSpec)).
 //!
 //! Terms see the network through a [`Context`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
@@ -19,16 +20,16 @@ mod degree;
 mod dyadic;
 mod numeric;
 
-pub use degree::{DegRange, Isolates};
-pub use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
-pub use numeric::{AbsDiff, NodeCov};
+pub(crate) use degree::{DegRange, Isolates};
+pub(crate) use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
+pub(crate) use numeric::{AbsDiff, NodeCov};
 
 use crate::{AttrId, Attributes, Dyad};
 use std::fmt::Debug;
 
 /// What a term can read to compute its change statistics.
 #[derive(Clone, Copy, Debug)]
-pub struct Context<'a> {
+pub(crate) struct Context<'a> {
     /// The degrees of the network the statistics are evaluated on.
     pub degrees: &'a [u32],
     /// The node attributes.
@@ -36,11 +37,11 @@ pub struct Context<'a> {
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
-/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::Plan) puts the term
+/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::compile::parts::Plan) puts the term
 /// (constant, nodal, or the table or remainder for a dyadic one), and how the
 /// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Split {
+pub(crate) enum Split {
     /// The same for every dyad (`edges`).
     Constant,
     /// One part per node, summed over the two ends: `node_eta(i) + node_eta(j)`
@@ -52,14 +53,10 @@ pub enum Split {
 }
 
 /// A block of statistics of an ERGM.
-pub trait Term: Debug + Send + Sync {
+pub(crate) trait Term: Debug + Send + Sync {
     /// Number of statistics of the term.
+    #[allow(clippy::len_without_is_empty)] // a term has at least one statistic
     fn len(&self) -> usize;
-
-    /// Whether the term has no statistics.
-    fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
 
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
@@ -74,9 +71,6 @@ pub trait Term: Debug + Send + Sync {
     fn attributes(&self) -> Vec<AttrId> {
         Vec::new()
     }
-
-    /// The names of its statistics, as ergm names them.
-    fn labels(&self, attrs: &Attributes) -> Vec<String>;
 
     /// Whether the change statistics read categorical attributes only. The
     /// exact draw by node types needs that; numeric terms say no.
@@ -117,13 +111,10 @@ pub(crate) fn largest_coef(coefs: &[f64]) -> f64 {
     coefs.iter().copied().filter(|c| c.is_finite()).fold(0.0, f64::max)
 }
 
-/// A term of a [`Model`](crate::Model): a built-in term, dispatched
-/// statically, or any other [`Term`] through the trait.
-///
-/// The built-in terms convert into it (`Model::new().with(Edges)`); another
-/// term goes in with [`AnyTerm::custom`].
+/// A term of a [`Model`](crate::Model), dispatched statically. The terms
+/// convert into it (`Model::new().with(Edges)`).
 #[derive(Debug)]
-pub enum AnyTerm {
+pub(crate) enum AnyTerm {
     /// [`Edges`].
     Edges(Edges),
     /// [`NodeMatch`].
@@ -140,15 +131,6 @@ pub enum AnyTerm {
     NodeCov(NodeCov),
     /// [`AbsDiff`].
     AbsDiff(AbsDiff),
-    /// Any other term.
-    Dyn(Box<dyn Term>),
-}
-
-impl AnyTerm {
-    /// A term that is not built in.
-    pub fn custom(term: impl Term + 'static) -> Self {
-        Self::Dyn(Box::new(term))
-    }
 }
 
 macro_rules! built_in {
@@ -164,7 +146,6 @@ macro_rules! built_in {
             ($self:expr, $term:ident => $call:expr) => {
                 match $self {
                     $(AnyTerm::$variant($term) => $call,)*
-                    AnyTerm::Dyn($term) => $call,
                 }
             };
         }
@@ -189,10 +170,6 @@ impl Term for AnyTerm {
 
     fn attributes(&self) -> Vec<AttrId> {
         dispatch!(self, t => t.attributes())
-    }
-
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        dispatch!(self, t => t.labels(attrs))
     }
 
     fn is_categorical(&self) -> bool {

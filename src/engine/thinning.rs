@@ -20,36 +20,67 @@
 //! Cost: `O(n_nodes + candidates)`, the candidates about
 //! `exp(B) / mean(exp(g))` times the edges. There is no grouping of the nodes
 //! by all their attributes, so numeric attributes (`nodecov`, `absdiff` on age)
-//! cost nothing extra, unlike the draw by types ([`crate::draw_dyadindep`]),
+//! cost nothing extra, unlike the draw by types (`dyadindep`),
 //! whose cost grows with the square of the number of attribute tuples.
 
-use crate::alias::Alias;
+#[cfg(test)]
+use crate::Coefs;
+use crate::compile::parts::{Part, Parts};
+use crate::compile::term::{Context, Term};
+use crate::engine::alias::Alias;
 use crate::math::log1p_exp;
 use crate::network::Network;
-use crate::parts::{Part, Parts};
-use crate::term::{Context, Term};
-use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
+use crate::{Attributes, Dyad, Error, Model, Rng};
+
+/// Whether every term of `model` splits into parts (constant, nodal, table or
+/// a bounded remainder), so that it can be drawn by thinning: every
+/// dyad-independent term does.
+pub(crate) fn can_draw(model: &Model) -> bool {
+    model.terms().all(|t| t.split().is_some())
+}
 
 /// Replaces the edges of `nw` with an exact draw from the dyad-independent
-/// `model` with `coefs`, by Poisson thinning (see the module docs). Returns the
-/// number of candidate pairs drawn.
+/// `model` with `coefs`, by Poisson thinning: [`draw_thinned`] on parts built
+/// for the call.
 ///
 /// # Errors
 ///
-/// If a term has no [`Split`](crate::term::Split) (a dyad-dependent term), or
-/// the coefficients are so large that the rate of candidates overflows.
-#[allow(clippy::many_single_char_names)] // the module docs' notation
-pub fn draw_dyadindep_thinned(
+/// As [`draw_thinned`].
+#[cfg(test)]
+pub(crate) fn draw_dyadindep_thinned(
     nw: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
     rng: &mut Rng,
 ) -> Result<u64, Error> {
-    if model.terms().any(|t| t.split().is_none()) {
+    if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
     }
-    let parts = Parts::new(model, attrs, coefs);
+    draw_thinned(nw, model, &Parts::new(model, attrs, coefs), attrs, rng)
+}
+
+/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
+/// the number of candidate pairs drawn.
+///
+/// # Errors
+///
+/// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
+/// term), or the coefficients are so large that the rate of candidates
+/// overflows.
+#[allow(clippy::many_single_char_names)] // the module docs' notation
+pub(crate) fn draw_thinned(
+    nw: &mut Network,
+    model: &Model,
+    parts: &Parts,
+    attrs: &Attributes,
+    rng: &mut Rng,
+) -> Result<u64, Error> {
+    if !can_draw(model) {
+        return Err(Error::NotDyadIndependent);
+    }
+    let coefs = parts.coefs();
     // the bound of g: the table's largest cell, and the remainder's bounds
     let table = parts.table();
     let mut bound =

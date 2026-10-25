@@ -1,13 +1,9 @@
-//! Model specs: ergm's names, coefficients by name, models built from specs
-//! (the same chains as the hand-written ones), blocks, validation and JSON.
+//! Model specs: ergm's names, coefficients by name, change statistics,
+//! blocks, validation and JSON.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, BlockSpec, DiscordTnt, DynNet, Error, ModelSpec, Rng, StergmModel, TergmControl,
-    TergmStop, TermSpec,
-};
-use ergmkit::{
-    Model,
-    term::{DegRange, Edges, NodeFactor, NodeMatch},
+    AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec,
+    Rng, TermSpec,
 };
 
 fn race_age() -> Vec<AttrSpec> {
@@ -62,16 +58,15 @@ fn names_follow_ergm() {
     ];
     assert_eq!(spec.names().unwrap(), expected);
     let n = 30;
-    let attrs = spec
-        .attributes(
-            n,
-            vec![
-                AttrColumn::Codes((0..n as u32).map(|v| v % 3).collect()),
-                AttrColumn::Values((0..n).map(|v| 20.0 + v as f64).collect()),
-            ],
-        )
-        .unwrap();
-    assert_eq!(spec.build(&attrs).unwrap().len(), expected.len());
+    let columns = vec![
+        ("race".to_owned(), AttrColumn::Codes((0..n).map(|v| v % 3).collect())),
+        ("age".to_owned(), AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())),
+    ];
+    let stats =
+        spec.change_stats(n, columns, &[Dyad::new(0, 1)], &[Dyad::new(0, 3), Dyad::new(0, 1)]).unwrap();
+    assert_eq!(stats.len(), 2 * expected.len());
+    // edges, then nodematch(race): nodes 0 and 3 have the same race
+    assert_eq!(stats[..2], [1.0, 1.0]);
 }
 
 #[test]
@@ -98,83 +93,6 @@ fn coefficients_by_name() {
     assert!(matches!(twice.coef_index(&["edges"]), Err(Error::InvalidSpec(_))));
 }
 
-/// EpiModelHIV-p's main network as a spec: the same model as built from its
-/// terms by hand, so the same chain from the same seed.
-#[test]
-fn spec_model_gives_the_hand_written_chain() {
-    let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
-    let cat = |name: &str, k: u32| AttrSpec { name: name.into(), levels: levels(k), numeric: false };
-    let attributes = vec![cat("age.grp", 5), cat("race", 3), cat("deg.casl", 4), cat("role.class", 3)];
-    let formation = ModelSpec::new(
-        attributes.clone(),
-        vec![
-            TermSpec::Edges,
-            TermSpec::NodeMatch { attr: "age.grp".into(), diff: true, levels: None },
-            TermSpec::NodeFactor { attr: "age.grp".into() },
-            TermSpec::NodeMatch { attr: "race".into(), diff: false, levels: None },
-            TermSpec::NodeFactor { attr: "race".into() },
-            TermSpec::NodeFactor { attr: "deg.casl".into() },
-            TermSpec::Concurrent,
-            TermSpec::DegRange { from: 3 },
-            TermSpec::NodeMatch { attr: "role.class".into(), diff: true, levels: None },
-        ],
-    );
-    let persistence = ModelSpec::new(
-        attributes,
-        vec![TermSpec::Edges, TermSpec::NodeMatch { attr: "age.grp".into(), diff: true, levels: None }],
-    );
-    let n = 1_000u32;
-    let mut pop = Rng::seed_from(3);
-    let columns: Vec<Vec<u32>> =
-        [5, 3, 4, 3].iter().map(|&k| (0..n).map(|_| pop.below(k)).collect()).collect();
-    let attrs =
-        formation.attributes(n as usize, columns.into_iter().map(AttrColumn::Codes).collect()).unwrap();
-    let mut form = vec![0.1; 24];
-    form[0] = -7.0;
-    form[19] = -1.5;
-    form[20] = f64::NEG_INFINITY;
-    form[21] = f64::NEG_INFINITY;
-    form[22] = f64::NEG_INFINITY;
-    let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
-
-    let built = StergmModel {
-        formation: formation.build(&attrs).unwrap(),
-        persistence: Some(persistence.build(&attrs).unwrap()),
-    };
-    let (age, race, deg, role) = (
-        attrs.get("age.grp").unwrap(),
-        attrs.get("race").unwrap(),
-        attrs.get("deg.casl").unwrap(),
-        attrs.get("role.class").unwrap(),
-    );
-    let reference = StergmModel {
-        formation: Model::new()
-            .with(Edges)
-            .with(NodeMatch::diff(age))
-            .with(NodeFactor::new(age))
-            .with(NodeMatch::new(race))
-            .with(NodeFactor::new(race))
-            .with(NodeFactor::new(deg))
-            .with(DegRange::concurrent())
-            .with(DegRange::from(3))
-            .with(NodeMatch::diff(role)),
-        persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))),
-    };
-    let mut edges = Vec::new();
-    for model in [&built, &reference] {
-        let coefs = model.coefs(&form, Some(&pers)).unwrap();
-        let mut rng = Rng::seed_from(11);
-        let mut dn = DynNet::new(n, []);
-        let proposal = DiscordTnt::new(0.5).unwrap();
-        let mut stop = TergmStop::new(TergmControl::default()).unwrap();
-        let mh: Vec<u32> =
-            (0..10).map(|_| dn.step(model, &coefs, &attrs, &proposal, &mut stop, &mut rng)).collect();
-        edges.push((mh, dn.network().edges().to_vec()));
-    }
-    assert!(edges[0].1.len() > 1, "{} edges", edges[0].1.len());
-    assert_eq!(edges[0], edges[1]);
-}
-
 #[test]
 fn blocks_are_structural_zeros() {
     let mut spec = ModelSpec::new(
@@ -187,20 +105,15 @@ fn blocks_are_structural_zeros() {
     }];
     assert_eq!(spec.n_stats().unwrap(), 3);
     let n = 400;
-    let codes: Vec<u32> = (0..n as u32).map(|v| v % 2).collect();
-    let attrs = spec.attributes(n, vec![AttrColumn::Codes(codes.clone())]).unwrap();
-    let model = spec.build(&attrs).unwrap();
-    assert_eq!(model.len(), 3 + 3);
-    let coefs = spec.coefs(&model, &[-4.0, 0.0, 0.0]).unwrap();
+    let codes: Vec<u32> = (0..n).map(|v| v % 2).collect();
     let mut rng = Rng::seed_from(1);
-    for thinned in [false, true] {
-        let mut dn = DynNet::new(n as u32, []);
-        if thinned {
-            dn.draw_dyadindep_thinned(&model, &coefs, &attrs, &mut rng).unwrap();
-        } else {
-            dn.draw_dyadindep(&model, &coefs, &attrs, &mut rng).unwrap();
-        }
-        let e = dn.network().edges();
+    for draw in [Draw::Types, Draw::Thinning] {
+        let columns: Columns = vec![("sex".to_owned(), AttrColumn::Codes(codes.clone()))];
+        let control = Control { mode: Mode::Exact(draw), ..Control::default() };
+        let mut model =
+            CompiledStergm::new((&spec, &[-4.0, 0.0, 0.0]), None, n, columns, [], control).unwrap();
+        assert_eq!(model.step(&mut rng), 0);
+        let e = model.network().edges();
         assert!(e.len() > 100);
         assert!(e.iter().all(|d| codes[d.low() as usize] != codes[d.high() as usize]));
     }
@@ -224,10 +137,22 @@ fn invalid_specs_are_refused() {
     let mut old = ModelSpec::new(race_age(), vec![TermSpec::Edges]);
     old.version = 2;
     assert!(old.validate().is_err());
-    // columns of the wrong kind
+    // columns of the wrong kind, missing, unknown or twice
     let spec = ModelSpec::new(race_age(), vec![TermSpec::Edges]);
-    let r = spec.attributes(2, vec![AttrColumn::Values(vec![0.0, 1.0]), AttrColumn::Values(vec![0.0, 1.0])]);
-    assert!(matches!(r, Err(Error::InvalidSpec(_))));
+    let values = || AttrColumn::Values(vec![0.0, 1.0]);
+    let codes = || AttrColumn::Codes(vec![0, 1]);
+    let stats = |columns: Columns| spec.change_stats(2, columns, &[], &[]);
+    let name = |n: &str| n.to_owned();
+    assert!(stats(vec![(name("race"), codes()), (name("age"), values())]).is_ok());
+    assert!(matches!(
+        stats(vec![(name("race"), values()), (name("age"), values())]),
+        Err(Error::InvalidSpec(_))
+    ));
+    assert!(matches!(stats(vec![(name("race"), codes())]), Err(Error::MissingAttribute(_))));
+    let extra = vec![(name("race"), codes()), (name("age"), values()), (name("sex"), codes())];
+    assert!(matches!(stats(extra), Err(Error::UnknownAttribute(_))));
+    let twice = vec![(name("race"), codes()), (name("age"), values()), (name("race"), codes())];
+    assert!(matches!(stats(twice), Err(Error::InvalidSpec(_))));
 }
 
 #[cfg(feature = "serde")]
@@ -282,21 +207,21 @@ fn example_spec_file() {
     expected.extend(["nodecov.age", "absdiff0.5.age", "concurrent", "deg3+", "isolates"].map(str::to_owned));
     assert_eq!(spec.names().unwrap(), expected);
     assert_eq!(spec.blocks[0].pairs, [["I".to_owned(), "I".to_owned()], ["R".to_owned(), "R".to_owned()]]);
-    // it builds: 21 statistics and the blocks' nodemix (6 cells)
+    // it builds: 21 statistics (the blocks are not among them)
     let n = 20;
     let columns = spec
         .attributes
         .iter()
         .map(|a| {
-            if a.numeric {
+            let column = if a.numeric {
                 AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())
             } else {
                 AttrColumn::Codes((0..n).map(|v| v % a.levels.len() as u32).collect())
-            }
+            };
+            (a.name.clone(), column)
         })
         .collect();
-    let attrs = spec.attributes(n as usize, columns).unwrap();
-    assert_eq!(spec.build(&attrs).unwrap().len(), 21 + 6);
+    assert_eq!(spec.change_stats(n, columns, &[], &[Dyad::new(0, 1)]).unwrap().len(), 21);
     let back: ModelSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
     assert_eq!(back, spec);
 }

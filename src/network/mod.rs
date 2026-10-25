@@ -9,7 +9,7 @@
 
 mod index;
 
-use crate::{Dyad, Rng};
+use crate::{Dyad, Error, Rng};
 use index::EdgeIndex;
 
 /// An undirected network without self-loops (an edge joins two distinct
@@ -24,12 +24,12 @@ pub struct Network {
 
 impl Network {
     /// A network without edges.
-    pub fn new(n_nodes: u32) -> Self {
+    pub(crate) fn new(n_nodes: u32) -> Self {
         Self::with_capacity(n_nodes, 0)
     }
 
     /// A network without edges, with room for `capacity` edges.
-    pub fn with_capacity(n_nodes: u32, capacity: usize) -> Self {
+    pub(crate) fn with_capacity(n_nodes: u32, capacity: usize) -> Self {
         Self {
             n_nodes,
             edges: Vec::with_capacity(capacity),
@@ -39,7 +39,7 @@ impl Network {
     }
 
     /// A network with `edges` (distinct dyads), added in order.
-    pub fn from_edges(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
+    pub(crate) fn from_edges(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
         let edges = edges.into_iter();
         let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
         for dyad in edges {
@@ -48,8 +48,30 @@ impl Network {
         nw
     }
 
+    /// A network with `edges`, checked: nodes below `n_nodes`, no self-loop,
+    /// no edge twice.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidNode`] for a node outside the network (or a self-loop),
+    /// [`Error::DuplicateEdge`] for an edge given twice.
+    pub(crate) fn checked(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Result<Self, Error> {
+        let edges = edges.into_iter();
+        let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
+        for dyad in edges {
+            if dyad.high() >= n_nodes || dyad.low() == dyad.high() {
+                return Err(Error::InvalidNode(dyad.high()));
+            }
+            if nw.contains(dyad) {
+                return Err(Error::DuplicateEdge(dyad));
+            }
+            nw.insert(dyad);
+        }
+        Ok(nw)
+    }
+
     /// Computes the degrees and keeps them up to date from now on.
-    pub fn track_degrees(&mut self) {
+    pub(crate) fn track_degrees(&mut self) {
         let mut degrees = vec![0; self.n_nodes as usize];
         for dyad in &self.edges {
             degrees[dyad.low() as usize] += 1;
@@ -84,7 +106,7 @@ impl Network {
     }
 
     /// Adds `dyad`, which must not be an edge.
-    pub fn insert(&mut self, dyad: Dyad) {
+    pub(crate) fn insert(&mut self, dyad: Dyad) {
         debug_assert!(!self.contains(dyad), "{dyad:?} is already an edge");
         debug_assert!(dyad.high() < self.n_nodes, "{dyad:?} is outside the network");
         self.edges.push(dyad);
@@ -96,7 +118,7 @@ impl Network {
     }
 
     /// Removes `dyad`; false (and no change) if it is not an edge.
-    pub fn remove(&mut self, dyad: Dyad) -> bool {
+    pub(crate) fn remove(&mut self, dyad: Dyad) -> bool {
         let Some(position) = self.index.remove(dyad.key()) else {
             return false;
         };
@@ -112,7 +134,7 @@ impl Network {
     }
 
     /// Removes `dyad` if `is_edge`, adds it otherwise.
-    pub fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
+    pub(crate) fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
         if is_edge {
             self.remove(dyad);
         } else {
@@ -128,7 +150,7 @@ impl Network {
     }
 
     /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more.
-    pub fn random_dyad(&self, rng: &mut Rng) -> Dyad {
+    pub(crate) fn random_dyad(&self, rng: &mut Rng) -> Dyad {
         loop {
             let i = rng.below(self.n_nodes);
             let j = rng.below(self.n_nodes);
@@ -139,12 +161,12 @@ impl Network {
     }
 
     /// A uniform edge. Needs at least one edge.
-    pub fn random_edge(&self, rng: &mut Rng) -> Dyad {
+    pub(crate) fn random_edge(&self, rng: &mut Rng) -> Dyad {
         self.edges[rng.below(self.edges.len() as u32) as usize]
     }
 
     /// Removes every edge, keeping the node set.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.edges.clear();
         self.index.clear();
         if let Some(degrees) = &mut self.degrees {
@@ -153,7 +175,7 @@ impl Network {
     }
 
     /// Adds `n_add` nodes without edges, ids `n_nodes..n_nodes + n_add`.
-    pub fn add_nodes(&mut self, n_add: u32) {
+    pub(crate) fn add_nodes(&mut self, n_add: u32) {
         self.n_nodes += n_add;
         if let Some(degrees) = &mut self.degrees {
             degrees.resize(self.n_nodes as usize, 0);
@@ -163,7 +185,7 @@ impl Network {
 
 /// The degrees of a network, without its edges.
 #[derive(Clone, Debug)]
-pub struct DegreeNetwork {
+pub(crate) struct DegreeNetwork {
     degrees: Vec<u32>,
 }
 
@@ -173,7 +195,7 @@ impl DegreeNetwork {
     /// # Panics
     ///
     /// If `nw` does not track its degrees.
-    pub fn of(nw: &Network) -> Self {
+    pub(crate) fn of(nw: &Network) -> Self {
         Self { degrees: nw.degrees().expect("degrees tracked").to_vec() }
     }
 
@@ -182,17 +204,17 @@ impl DegreeNetwork {
     /// # Panics
     ///
     /// If `nw` does not track its degrees, or has another number of nodes.
-    pub fn copy_from(&mut self, nw: &Network) {
+    pub(crate) fn copy_from(&mut self, nw: &Network) {
         self.degrees.copy_from_slice(nw.degrees().expect("degrees tracked"));
     }
 
     /// The degrees.
-    pub fn degrees(&self) -> &[u32] {
+    pub(crate) fn degrees(&self) -> &[u32] {
         &self.degrees
     }
 
     /// Removes `dyad` if `is_edge`, adds it otherwise.
-    pub fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
+    pub(crate) fn toggle(&mut self, dyad: Dyad, is_edge: bool) {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         if is_edge {
             self.degrees[i] -= 1;
@@ -203,13 +225,8 @@ impl DegreeNetwork {
         }
     }
 
-    /// No edges.
-    pub fn clear(&mut self) {
-        self.degrees.fill(0);
-    }
-
     /// Adds `n_add` nodes of degree 0.
-    pub fn add_nodes(&mut self, n_add: u32) {
+    pub(crate) fn add_nodes(&mut self, n_add: u32) {
         self.degrees.resize(self.degrees.len() + n_add as usize, 0);
     }
 }

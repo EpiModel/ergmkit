@@ -1,32 +1,39 @@
 //! A STERGM with an age-group mixing term, one year of weekly steps (the README's example).
 
-use ergmkit::term::{DegRange, Edges, NodeFactor, NodeMatch};
-use ergmkit::{Attributes, DiscordTnt, DynNet, Model, Rng, StergmModel, TergmControl, TergmStop};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 
 fn main() {
     let n = 1_000;
-    let mut attrs = Attributes::new(n);
-    let age = attrs.insert("age.grp", 5, (0..n as u32).map(|v| v % 5).collect()).unwrap();
+    let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
     // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
     // persistence: ~ edges
-    let model = StergmModel {
-        formation: Model::new()
-            .with(Edges)
-            .with(NodeMatch::new(age))
-            .with(NodeFactor::new(age))
-            .with(DegRange::concurrent()),
-        persistence: Some(Model::new().with(Edges)),
-    };
+    let formation = ModelSpec::new(
+        vec![age],
+        vec![
+            TermSpec::Edges,
+            TermSpec::NodeMatch { attr: "age.grp".into(), diff: false, levels: None },
+            TermSpec::NodeFactor { attr: "age.grp".into() },
+            TermSpec::Concurrent,
+        ],
+    );
+    let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
-    let coefs = model.coefs(&[-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0], Some(&[3.0])).unwrap();
+    let form_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
+    let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+    let mut model = CompiledStergm::new(
+        (&formation, &form_coefs),
+        Some((&persistence, &[3.0])),
+        n,
+        vec![("age.grp".into(), codes)],
+        [],
+        Control::default(),
+    )
+    .expect("a valid model");
     let mut rng = Rng::seed_from(1);
-    let mut dn = DynNet::new(n as u32, []);
-    let proposal = DiscordTnt::new(0.5).unwrap();
-    let mut stop = TergmStop::new(TergmControl::default()).unwrap();
     for _ in 0..52 {
-        dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng);
+        model.step(&mut rng);
     }
-    println!("{} edges", dn.network().n_edges());
+    println!("{} edges", model.network().n_edges());
 }

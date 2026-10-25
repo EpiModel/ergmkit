@@ -1,0 +1,328 @@
+//! The algorithms that run on a compiled model: tergm's time step, the
+//! separable step and the exact draws.
+//!
+//! tergm's `~ Form(formation) + Persist(persistence)` with its within-step
+//! MCMC (`MCMCDyn1Step`): a proposal (tergm's `discordTNT`) and a stopping
+//! rule ([`Stop`]: tergm's adaptive rule, or a number of proposals). Without a
+//! persistence model, the formation model alone on the current network:
+//! EpiModel's duration-1 networks. [`DynNet::step_separable`] draws the two
+//! parts separately instead: persistence exactly, formation exactly or by MCMC
+//! over the non-edges of y0. [`DynNet::draw_exact`] replaces the network with
+//! an exact draw from a dyad-independent model.
+//!
+//! With y0 the network at the start of the step and y the current one, a
+//! [`DynNet`] keeps:
+//! - y, with its degrees;
+//! - the discord set y xor y0 (the dyads toggled an odd number of times);
+//! - the degrees of y | y0, where formation statistics are evaluated, and of
+//!   y & y0, where persistence statistics are.
+//!
+//! Between steps, the discord set is empty and the three networks have the
+//! same degrees.
+
+pub(crate) mod alias;
+pub(crate) mod dyadindep;
+mod proposal;
+mod stop;
+pub(crate) mod thinning;
+#[cfg(test)]
+mod weighted;
+
+pub(crate) use proposal::{DiscordTnt, FormationTnt, Proposal, Toggle};
+pub(crate) use stop::Stop;
+pub use stop::{StopControl, TergmControl};
+#[cfg(test)]
+pub(crate) use weighted::WeightedTnt;
+
+use crate::Draw;
+use crate::compile::parts::{PartsScorer, StergmParts};
+use crate::compile::term::Context;
+use crate::math::logistic;
+use crate::network::{DegreeNetwork, Network};
+use crate::{Attributes, Dyad, Error, Model, Parts, Rng, StergmModel};
+use dyadindep::{DrawCache, draw_dyadindep_cached};
+
+/// A network evolving in discrete time (see the module documentation).
+#[derive(Clone, Debug)]
+pub(crate) struct DynNet {
+    y: Network,
+    discord: Network,
+    form: DegreeNetwork,
+    pers: DegreeNetwork,
+}
+
+impl DynNet {
+    /// A network on `n_nodes` nodes with `edges` (distinct dyads), added in
+    /// order.
+    pub(crate) fn new(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
+        let mut y = Network::from_edges(n_nodes, edges);
+        y.track_degrees();
+        let form = DegreeNetwork::of(&y);
+        let pers = DegreeNetwork::of(&y);
+        Self { y, discord: Network::new(n_nodes), form, pers }
+    }
+
+    /// The degrees of y | y0, where formation statistics are evaluated.
+    pub(crate) fn formation_degrees(&self) -> &[u32] {
+        self.form.degrees()
+    }
+
+    /// The degrees of y & y0, where persistence statistics are evaluated.
+    pub(crate) fn persistence_degrees(&self) -> &[u32] {
+        self.pers.degrees()
+    }
+
+    /// The current network.
+    pub(crate) fn network(&self) -> &Network {
+        &self.y
+    }
+
+    /// Number of nodes.
+    pub(crate) fn n_nodes(&self) -> u32 {
+        self.y.n_nodes()
+    }
+
+    /// Deletes nodes between time steps: their edges go, and the remaining
+    /// ids shift down to stay contiguous (node k becomes k - #{deleted ids <
+    /// k}), like EpiModel's `tergmLite` `delete_vertices()`.
+    ///
+    /// # Errors
+    ///
+    /// If an id is outside the network or repeated (then nothing changes).
+    #[cfg(test)]
+    pub(crate) fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
+        let kept = kept_nodes(self.n_nodes() as usize, ids)?;
+        self.keep_nodes(&kept);
+        Ok(())
+    }
+
+    /// Keeps the nodes `kept` (old ids, in order, from [`kept_nodes`]), which
+    /// become `0..kept.len()`, and their edges, in y's order.
+    pub(crate) fn keep_nodes(&mut self, kept: &[u32]) {
+        const GONE: u32 = u32::MAX;
+        let mut new_id = vec![GONE; self.n_nodes() as usize];
+        for (k, &v) in kept.iter().enumerate() {
+            new_id[v as usize] = k as u32;
+        }
+        let edges: Vec<Dyad> = self
+            .y
+            .edges()
+            .iter()
+            .filter_map(|d| {
+                let (i, j) = (new_id[d.low() as usize], new_id[d.high() as usize]);
+                (i != GONE && j != GONE).then(|| Dyad::new(i, j))
+            })
+            .collect();
+        *self = Self::new(kept.len() as u32, edges);
+    }
+
+    /// Adds `n_add` nodes without edges between time steps, ids
+    /// `n_nodes..n_nodes + n_add`, like EpiModel's `add_vertices()`.
+    pub(crate) fn add_nodes(&mut self, n_add: u32) {
+        self.y.add_nodes(n_add);
+        self.discord.add_nodes(n_add);
+        self.form.add_nodes(n_add);
+        self.pers.add_nodes(n_add);
+    }
+
+    /// After y was replaced between steps: y | y0 and y & y0 become y.
+    fn reset_degrees(&mut self) {
+        self.form.copy_from(&self.y);
+        self.pers.copy_from(&self.y);
+    }
+
+    /// Replaces the edges with an exact draw from the dyad-independent `model`
+    /// (with its `parts`), in place of a time step (duration-1 networks): by
+    /// node types with the hazards of `cache`, or by Poisson thinning on the
+    /// parts. Returns the number of node types, or of candidate pairs.
+    ///
+    /// # Errors
+    ///
+    /// If `model` cannot be drawn that way: see [`can_draw`].
+    pub(crate) fn draw_exact(
+        &mut self,
+        model: &Model,
+        parts: &Parts,
+        attrs: &Attributes,
+        draw: Draw,
+        cache: &mut DrawCache,
+        rng: &mut Rng,
+    ) -> Result<u64, Error> {
+        let n = match draw {
+            Draw::Types => {
+                draw_dyadindep_cached(&mut self.y, model, parts.coefs(), attrs, rng, cache)?.into()
+            }
+            Draw::Thinning => thinning::draw_thinned(&mut self.y, model, parts, attrs, rng)?,
+        };
+        self.reset_degrees();
+        Ok(n)
+    }
+
+    /// One time step of tergm's chain (`proposal`, `stop`) on the model's
+    /// `parts`: returns the number of MH proposals.
+    pub(crate) fn step_chain(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        proposal: &impl Proposal,
+        stop: &mut Stop,
+        rng: &mut Rng,
+    ) -> u32 {
+        let step = self.chain(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng);
+        self.end_step();
+        step
+    }
+
+    /// One time step of a separable STERGM drawn in two independent parts:
+    /// formation on the non-edges of y0, persistence on its edges. tergm runs
+    /// one chain over both; given y0 the two are independent, so each can be
+    /// drawn on its own:
+    /// - persistence, which must be dyad-independent, exactly: each edge of y0
+    ///   persists with probability logistic(eta), one Bernoulli per edge;
+    /// - formation exactly by Poisson thinning if every formation term can be
+    ///   drawn that way; otherwise by MCMC over the non-edges of y0 alone (TNT
+    ///   on them), for as long as `stop` says.
+    ///
+    /// The target is the step's distribution, which tergm's chain reaches only
+    /// if it runs long enough; the draws are not tergm's. Returns the number of
+    /// formation proposals (0 for an exact draw).
+    ///
+    /// # Panics
+    ///
+    /// If the model has no persistence model, or a dyad-dependent one: see
+    /// [`can_step_separably`].
+    pub(crate) fn step_separable(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        stop: &mut Stop,
+        rng: &mut Rng,
+    ) -> u32 {
+        let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
+            panic!("a separable step needs a persistence model");
+        };
+        let n_mh = if thinning::can_draw(&model.formation) {
+            let mut draw = Network::new(self.n_nodes());
+            thinning::draw_thinned(&mut draw, &model.formation, parts.formation(), attrs, rng)
+                .expect("a model of split terms");
+            for &dyad in draw.edges() {
+                if !self.y.contains(dyad) {
+                    self.toggle(&Toggle { dyad, in_network: false, in_discord: false, logratio: 0.0 });
+                }
+            }
+            0
+        } else {
+            self.chain(&mut PartsScorer::new(model, parts, attrs), &FormationTnt, stop, rng)
+        };
+        // the edges of y0 are those of y not formed in this step
+        let ctx = Context { degrees: self.pers.degrees(), attrs };
+        let mut scratch = vec![0.0; pm.len()];
+        let kept: Vec<(Dyad, f64)> = self
+            .y
+            .edges()
+            .iter()
+            .filter(|&&d| !self.discord.contains(d))
+            .map(|&d| (d, logistic(pp.eta(pm, &ctx, d, true, &mut scratch))))
+            .collect();
+        for (dyad, p) in kept {
+            if rng.unif() >= p {
+                self.toggle(&Toggle { dyad, in_network: true, in_discord: false, logratio: 0.0 });
+            }
+        }
+        self.end_step();
+        n_mh
+    }
+
+    /// The within-step chain, without the end of the step.
+    fn chain(
+        &mut self,
+        scorer: &mut PartsScorer<'_>,
+        proposal: &impl Proposal,
+        stop: &mut Stop,
+        rng: &mut Rng,
+    ) -> u32 {
+        let mut step = 0;
+        stop.start(self.n_nodes());
+        loop {
+            let before = self.discord.n_edges();
+            let toggle = proposal.propose(self, rng);
+            let cutoff = scorer.score(self, &toggle) + toggle.logratio;
+            if cutoff >= 0.0 || rng.unif().ln() < cutoff {
+                self.toggle(&toggle);
+            }
+            let increment = self.discord.n_edges() as f64 - before as f64;
+            let done = stop.after(step, increment, rng);
+            step += 1;
+            if done {
+                break;
+            }
+        }
+        step
+    }
+
+    fn toggle(&mut self, toggle: &Toggle) {
+        let side = if toggle.in_y0() { &mut self.pers } else { &mut self.form };
+        side.toggle(toggle.dyad, toggle.in_network);
+        self.y.toggle(toggle.dyad, toggle.in_network);
+        self.discord.toggle(toggle.dyad, toggle.in_discord);
+    }
+
+    /// End of step, y0 <- y: y | y0 loses the dyads dissolved in the step,
+    /// y & y0 gains the ones formed.
+    fn end_step(&mut self) {
+        while let Some(dyad) = self.discord.pop_first() {
+            if self.y.contains(dyad) {
+                self.pers.toggle(dyad, false);
+            } else {
+                self.form.toggle(dyad, true);
+            }
+        }
+    }
+}
+
+/// Whether `model` can be drawn exactly by `draw`: dyad-independent, and for a
+/// draw by types, categorical attributes only.
+///
+/// # Errors
+///
+/// [`Error::NotDyadIndependent`] or [`Error::NumericAttributes`].
+pub(crate) fn can_draw(model: &Model, draw: Draw) -> Result<(), Error> {
+    match draw {
+        Draw::Thinning if thinning::can_draw(model) => Ok(()),
+        Draw::Thinning => Err(Error::NotDyadIndependent),
+        Draw::Types => dyadindep::can_draw(model),
+    }
+}
+
+/// Whether `model` can step separably: a dyad-independent persistence model.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] saying why.
+pub(crate) fn can_step_separably(model: &StergmModel) -> Result<(), Error> {
+    match &model.persistence {
+        None => Err(Error::Unsupported("a separable step needs a persistence model")),
+        Some(p) if !p.is_dyad_independent() => {
+            Err(Error::Unsupported("a separable step needs a dyad-independent persistence model"))
+        }
+        Some(_) => Ok(()),
+    }
+}
+
+/// The nodes of `0..n` other than `deleted`, in order.
+///
+/// # Errors
+///
+/// If an id of `deleted` is outside `0..n` or repeated.
+pub(crate) fn kept_nodes(n: usize, deleted: &[u32]) -> Result<Vec<u32>, Error> {
+    let mut gone = vec![false; n];
+    for &id in deleted {
+        if id as usize >= n || gone[id as usize] {
+            return Err(Error::InvalidNode(id));
+        }
+        gone[id as usize] = true;
+    }
+    Ok((0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect())
+}

@@ -1,18 +1,22 @@
 //! Errors.
 //!
-//! Inputs are validated once, when attributes, coefficients and controls are
-//! built, so the time step (`DynNet::step`) runs without checks. The methods
-//! that need a model of some shape check it and say why they cannot run: the
-//! exact draws (a dyad-independent model) and the separable step (a
-//! dyad-independent persistence model).
+//! Inputs are validated once, when a model is compiled or changed between
+//! steps, so the time step runs without checks. A control that needs a model of
+//! some shape checks it and says why it cannot run: the exact draws (a
+//! dyad-independent model) and the separable step (a dyad-independent
+//! persistence model).
 
 use std::fmt;
 
 /// An invalid input to one of the checked constructors.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
-    /// No attribute of that name.
+    /// No attribute of that name, or one the model does not read.
     UnknownAttribute(String),
+    /// An attribute the model reads that was not given.
+    MissingAttribute(String),
+    /// An edge given twice.
+    DuplicateEdge(crate::Dyad),
     /// An attribute's codes do not cover the population.
     AttributeLength {
         /// Attribute name.
@@ -57,8 +61,6 @@ pub enum Error {
     InvalidInput(&'static str),
     /// A model or setting this method cannot handle: why.
     Unsupported(&'static str),
-    /// [`Parts`](crate::Parts) computed elsewhere that fail a check: what it is.
-    InvalidParts(&'static str),
     /// A node id outside the network, or repeated.
     InvalidNode(u32),
     /// A numeric attribute value that is NaN or infinite.
@@ -78,6 +80,11 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownAttribute(name) => write!(f, "unknown attribute `{name}`"),
+            Self::MissingAttribute(name) => write!(f, "attribute `{name}` is missing"),
+            Self::DuplicateEdge(d) => {
+                let (i, j) = d.nodes();
+                write!(f, "edge ({i}, {j}) given twice")
+            }
             Self::AttributeLength { name, expected, found } => {
                 write!(f, "attribute `{name}` has {found} codes for {expected} nodes")
             }
@@ -98,7 +105,6 @@ impl fmt::Display for Error {
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
             Self::InvalidInput(what) => write!(f, "invalid input: {what}"),
             Self::Unsupported(why) => write!(f, "unsupported: {why}"),
-            Self::InvalidParts(what) => write!(f, "invalid parts: {what}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
             Self::NonFiniteValue { name, node } => {
                 write!(f, "attribute `{name}`: node {node} has a non-finite value")

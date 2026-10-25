@@ -7,7 +7,7 @@ use crate::{Attributes, Dyad, Numeric};
 
 /// ergm's `nodecov(attr)`: the sum of the attribute over the edges' ends.
 #[derive(Clone, Copy, Debug)]
-pub struct NodeCov {
+pub(crate) struct NodeCov {
     attr: Numeric,
 }
 
@@ -32,10 +32,6 @@ impl Term for NodeCov {
         true
     }
 
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        vec![format!("nodecov.{}", attrs.numeric_name(self.attr.id))]
-    }
-
     fn is_categorical(&self) -> bool {
         false
     }
@@ -49,7 +45,7 @@ impl Term for NodeCov {
     }
 
     /// The part is 0 or -Inf with a -Inf coefficient (the only case where
-    /// it is not a nodal value: see [`Plan`](crate::Plan)).
+    /// it is not a nodal value: see [`Plan`](crate::compile::parts::Plan)).
     fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
         if coefs[0] == f64::NEG_INFINITY { 0.0 } else { f64::INFINITY }
     }
@@ -63,7 +59,7 @@ impl Term for NodeCov {
 
 /// ergm's `absdiff(attr, pow)`: the sum over edges of `|x_i - x_j|^pow`.
 #[derive(Clone, Copy, Debug)]
-pub struct AbsDiff {
+pub(crate) struct AbsDiff {
     attr: Numeric,
     pow: f64,
 }
@@ -87,12 +83,6 @@ impl Term for AbsDiff {
 
     fn is_dyad_independent(&self) -> bool {
         true
-    }
-
-    fn labels(&self, attrs: &Attributes) -> Vec<String> {
-        #[allow(clippy::float_cmp)] // ergm's own test: the default is exactly 1
-        let pow = if self.pow == 1.0 { String::new() } else { crate::spec::r_number(self.pow) };
-        vec![format!("absdiff{pow}.{}", attrs.numeric_name(self.attr.id))]
     }
 
     fn is_categorical(&self) -> bool {

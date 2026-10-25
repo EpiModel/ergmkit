@@ -4,13 +4,16 @@
 
 #![allow(clippy::many_single_char_names)] // the attributes a, b, x of a toy model
 
-use ergmkit::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term};
-use ergmkit::{Attributes, Coefs, Dyad, Error, Model, Network, Rng, draw_dyadindep, draw_dyadindep_thinned};
+use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term};
+use crate::engine::dyadindep::draw_dyadindep;
+use crate::engine::thinning::draw_dyadindep_thinned;
+use crate::network::Network;
+use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
     let zero = vec![0; n as usize];
-    let ctx = ergmkit::term::Context { degrees: &zero, attrs };
+    let ctx = crate::compile::term::Context { degrees: &zero, attrs };
     let mut out = Vec::new();
     let mut changes = vec![0.0; model.len()];
     for i in 0..n {
@@ -93,7 +96,7 @@ fn same_as_the_draw_by_types() {
     values.extend([f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0]); // nodematch role diff
     let coefs = Coefs::new(&model, &values).unwrap();
     let zero = vec![0; n as usize];
-    let ctx = ergmkit::term::Context { degrees: &zero, attrs: &attrs };
+    let ctx = crate::compile::term::Context { degrees: &zero, attrs: &attrs };
     let stats = |nw: &Network| {
         let mut s = vec![0.0; model.len()];
         for &d in nw.edges() {

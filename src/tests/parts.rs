@@ -1,19 +1,19 @@
 //! The plan and the parts of a model's linear predictor: which part each term
-//! goes to, the plan made from a spec without a population, parts computed
-//! elsewhere and checked, and the stateless step on parts.
+//! goes to, the plan made from a spec without a population, and the chain on
+//! parts against the per-term linear predictor.
 
-use ergmkit::term::{DegRange, Edges, NodeCov, NodeFactor, NodeMatch};
-use ergmkit::{
-    Attributes, Coefs, DiscordTnt, Dyad, DynNet, Error, MAX_TYPES, Model, Part, Parts, Plan, Rng,
-    StergmModel, StergmParts, TergmControl, TergmStop,
-};
+use super::tergm;
+use crate::compile::parts::{MAX_TYPES, Part, Plan};
+use crate::compile::term::{DegRange, Edges, NodeCov, NodeFactor, NodeMatch};
+use crate::engine::DiscordTnt;
+use crate::{Attributes, Coefs, Dyad, DynNet, Model, Parts, Rng, StergmModel, StergmParts, TergmControl};
 #[cfg(feature = "serde")]
-use ergmkit::{ModelSpec, TableAttr};
+use crate::{ModelSpec, compile::parts::TableAttr};
 
 /// The crate's reference spec: every term, a numeric attribute, `blocks()`.
 #[cfg(feature = "serde")]
 fn example() -> ModelSpec {
-    serde_json::from_str(include_str!("../examples/spec-example.json")).unwrap()
+    serde_json::from_str(include_str!("../../examples/spec-example.json")).unwrap()
 }
 
 #[cfg(feature = "serde")]
@@ -31,10 +31,6 @@ fn plan_from_a_spec() {
     let attr = |name: &str, levels| TableAttr { name: name.into(), levels };
     assert_eq!(plan.table, [attr("age.grp", 5), attr("race", 3), attr("role.class", 3)]);
     assert_eq!(plan.n_types(), 45);
-    // a plan is data: it goes through JSON unchanged
-    let json = serde_json::to_string(&plan).unwrap();
-    assert!(json.contains("\"constant\""), "{json}");
-    assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
 }
 
 #[cfg(feature = "serde")]
@@ -88,65 +84,19 @@ const PERS: [f64; 2] = [3.0, 0.5];
 /// The MH proposals and edges of `steps` steps, from the same start and seed.
 fn chain(parts: &StergmParts, model: &StergmModel, attrs: &Attributes, steps: u32) -> Vec<(u32, usize)> {
     let control = TergmControl { min_steps: 2_000, max_steps: 50_000, pval: 0.5, add: 1.0 };
-    let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), TergmStop::new(control).unwrap());
+    let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), tergm(control));
     let mut dn = DynNet::new(attrs.n_nodes() as u32, (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)));
     let mut rng = Rng::seed_from(3);
     (0..steps)
         .map(|_| {
-            let k = dn.step_parts(model, parts, attrs, &proposal, &mut stop, &mut rng);
+            let k = dn.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);
             (k, dn.network().n_edges())
         })
         .collect()
 }
 
 #[test]
-fn parts_from_values_run_the_same_chain() {
-    let attrs = population(800);
-    let model = stergm(&attrs);
-    let coefs = model.coefs(&FORM, Some(&PERS)).unwrap();
-    let parts = StergmParts::new(&model, &coefs, &attrs);
-    // the same values, given from outside
-    let copy = |p: &Parts, m: &Model, c: &Coefs| {
-        Parts::from_values(
-            m,
-            &attrs,
-            c,
-            p.constant(),
-            p.nodal().to_vec(),
-            p.types().to_vec(),
-            p.table().to_vec(),
-        )
-        .unwrap()
-    };
-    let pers = model.persistence.as_ref().unwrap();
-    let external = StergmParts::from_parts(
-        copy(parts.formation(), &model.formation, coefs.formation()),
-        Some(copy(parts.persistence().unwrap(), pers, coefs.persistence().unwrap())),
-    );
-    let reference = chain(&parts, &model, &attrs, 6);
-    assert_eq!(chain(&external, &model, &attrs, 6), reference);
-    assert!(reference.last().unwrap().1 > 100, "{reference:?}");
-
-    // checked: lengths, types, NaN and +Inf
-    let (m, c, p) = (&model.formation, coefs.formation(), parts.formation());
-    let bad = |nodal: Vec<f64>, types: Vec<u16>, table: Vec<f64>| {
-        matches!(
-            Parts::from_values(m, &attrs, c, p.constant(), nodal, types, table),
-            Err(Error::InvalidParts(_))
-        )
-    };
-    let (nodal, types, table) = (p.nodal().to_vec(), p.types().to_vec(), p.table().to_vec());
-    assert!(bad(nodal[1..].to_vec(), types.clone(), table.clone()));
-    assert!(bad(nodal.clone(), vec![5; types.len()], table.clone()));
-    assert!(bad(nodal.clone(), types.clone(), table[1..].to_vec()));
-    let mut nan = nodal.clone();
-    nan[3] = f64::NAN;
-    assert!(bad(nan, types.clone(), table.clone()));
-    assert!(!bad(nodal, types, table));
-}
-
-#[test]
-fn the_stateless_step_is_the_per_term_predictor() {
+fn the_parts_give_the_per_term_chain() {
     let attrs = population(800);
     let model = stergm(&attrs);
     let coefs = model.coefs(&FORM, Some(&PERS)).unwrap();

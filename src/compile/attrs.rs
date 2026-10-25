@@ -9,11 +9,11 @@ use crate::Error;
 
 /// Position of a column in an [`Attributes`] table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct AttrId(usize);
+pub(crate) struct AttrId(usize);
 
 /// A categorical attribute: its column and its number of levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Categorical {
+pub(crate) struct Categorical {
     /// The column.
     pub id: AttrId,
     /// Number of levels: codes are `0..levels`.
@@ -22,14 +22,14 @@ pub struct Categorical {
 
 /// A numeric attribute: its column among the numeric ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Numeric {
+pub(crate) struct Numeric {
     /// The column.
     pub id: NumId,
 }
 
 /// Position of a numeric column in an [`Attributes`] table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NumId(usize);
+pub(crate) struct NumId(usize);
 
 #[derive(Clone, Debug)]
 struct Column {
@@ -46,7 +46,7 @@ struct NumColumn {
 
 /// The attributes of the nodes `0..n_nodes`.
 #[derive(Clone, Debug, Default)]
-pub struct Attributes {
+pub(crate) struct Attributes {
     n_nodes: usize,
     columns: Vec<Column>,
     numeric: Vec<NumColumn>,
@@ -129,11 +129,6 @@ impl Attributes {
     /// The values of a numeric column.
     pub fn values(&self, id: NumId) -> &[f64] {
         &self.numeric[id.0].values
-    }
-
-    /// The name of a numeric column.
-    pub fn numeric_name(&self, id: NumId) -> &str {
-        &self.numeric[id.0].name
     }
 
     /// The names of the categorical columns, in the table's order.

@@ -1,5 +1,5 @@
 //! Models as data: the language-agnostic description that bindings build and
-//! the engine turns into a [`Model`].
+//! the crate compiles into a model.
 //!
 //! A [`ModelSpec`] lists the terms of a model ([`TermSpec`]) and the attributes
 //! they read ([`AttrSpec`]), each categorical attribute with its levels in code
@@ -15,6 +15,10 @@
 //! `examples/spec-example.json` is the reference example of the format, with
 //! every term (the README documents it).
 //!
+//! A spec is the only way to define a model: [`CompiledStergm`](crate::CompiledStergm)
+//! compiles specs with their coefficients and the nodes' attributes, and
+//! [`ModelSpec::change_stats`] evaluates a spec's statistics on a network.
+//!
 //! A spec keeps every level of every term (ergm's `levels = TRUE`), so it does
 //! not depend on which levels a fit dropped. [`ModelSpec::names`] gives ergm's
 //! names of its statistics, and [`ModelSpec::coef_index`] matches a fit's
@@ -25,8 +29,13 @@
 //! coefficients, -Inf on the blocked pairs and 0 elsewhere; they are not among
 //! the spec's statistics.
 
-use crate::term::{AbsDiff, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix};
-use crate::{Attributes, Categorical, Coefs, Error, Model};
+#[cfg(test)]
+use crate::Coefs;
+use crate::compile::term::{
+    AbsDiff, Context, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix,
+};
+use crate::network::Network;
+use crate::{Attributes, Categorical, Dyad, Error, Model};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -225,8 +234,11 @@ pub struct BlockSpec {
     pub pairs: Vec<[String; 2]>,
 }
 
-/// The values of one attribute for every node, as [`ModelSpec::attributes`]
-/// takes them: codes for a categorical attribute, values for a numeric one.
+/// Node attributes by name, one column per attribute.
+pub type Columns = Vec<(String, AttrColumn)>;
+
+/// The values of one attribute for every node: codes into the spec's levels for
+/// a categorical attribute, values for a numeric one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AttrColumn {
     /// Codes into the attribute's levels.
@@ -468,62 +480,49 @@ impl ModelSpec {
         Ok(out)
     }
 
-    /// The attribute table of `n_nodes` nodes, from one column per attribute
-    /// of the spec, in the spec's order.
+    /// The change statistics of `dyads` on the network of `edges` (distinct
+    /// dyads) on `n_nodes` nodes with attributes `columns` (by name, every
+    /// attribute of the spec): with the dyad as an edge minus without, one row
+    /// of [`n_stats`](Self::n_stats) values per dyad, rows one after the other.
     ///
     /// # Errors
     ///
-    /// If the spec is invalid; if the columns differ in number from the
-    /// attributes, or in kind; or as [`Attributes::insert`] and
-    /// [`Attributes::insert_numeric`] (lengths, codes out of range, values
-    /// not finite).
-    pub fn attributes(&self, n_nodes: usize, columns: Vec<AttrColumn>) -> Result<Attributes, Error> {
-        let mut attrs = Attributes::new(n_nodes);
-        self.insert_attributes(&mut attrs, columns)?;
-        Ok(attrs)
+    /// If the spec is invalid; as [`CompiledStergm::new`](crate::CompiledStergm::new)
+    /// for the attributes and edges; or a dyad outside the network.
+    pub fn change_stats(
+        &self,
+        n_nodes: u32,
+        columns: Columns,
+        edges: &[Dyad],
+        dyads: &[Dyad],
+    ) -> Result<Vec<f64>, Error> {
+        let n_stats = self.n_stats()?;
+        let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
+        let model = self.build(&attrs)?;
+        let mut nw = Network::checked(n_nodes, edges.iter().copied())?;
+        if let Some(d) = dyads.iter().find(|d| d.high() >= n_nodes || d.low() == d.high()) {
+            return Err(Error::InvalidNode(d.high()));
+        }
+        nw.track_degrees();
+        let ctx = Context { degrees: nw.degrees().unwrap_or(&[]), attrs: &attrs };
+        let mut out = Vec::with_capacity(dyads.len() * n_stats);
+        let mut row = vec![0.0; model.len()];
+        for &d in dyads {
+            row.fill(0.0);
+            model.add_change(&ctx, d, nw.contains(d), &mut row);
+            out.extend_from_slice(&row[..n_stats]);
+        }
+        Ok(out)
     }
 
-    /// Adds (or replaces) the spec's attributes in `attrs`, from one column
-    /// per attribute, in the spec's order: for a table shared by two models
-    /// (formation and persistence).
-    ///
-    /// # Errors
-    ///
-    /// As [`attributes`](Self::attributes).
-    pub fn insert_attributes(&self, attrs: &mut Attributes, columns: Vec<AttrColumn>) -> Result<(), Error> {
-        self.validate()?;
-        if columns.len() != self.attributes.len() {
-            return Err(invalid(format!(
-                "{} attribute columns for {} attributes",
-                columns.len(),
-                self.attributes.len()
-            )));
-        }
-        for (a, column) in self.attributes.iter().zip(columns) {
-            match column {
-                AttrColumn::Codes(codes) if !a.numeric => {
-                    attrs.insert(&a.name, a.levels.len() as u32, codes)?;
-                }
-                AttrColumn::Values(values) if a.numeric => {
-                    attrs.insert_numeric(&a.name, values)?;
-                }
-                _ => {
-                    let kind = if a.numeric { "values" } else { "codes" };
-                    return Err(invalid(format!("attribute `{}`: expected {kind}", a.name)));
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// The model, on attributes made by [`attributes`](Self::attributes): the
-    /// terms, then one `nodemix` per block.
+    /// The model, on attributes made by [`attribute_table`]: the terms, then
+    /// one `nodemix` per block.
     ///
     /// # Errors
     ///
     /// If the spec is invalid, or `attrs` lacks one of its attributes or has
     /// another number of levels.
-    pub fn build(&self, attrs: &Attributes) -> Result<Model, Error> {
+    pub(crate) fn build(&self, attrs: &Attributes) -> Result<Model, Error> {
         self.validate()?;
         let cat = |name: &str| -> Result<Categorical, Error> {
             let c = attrs.get(name)?;
@@ -559,23 +558,28 @@ impl ModelSpec {
         Ok(model)
     }
 
-    /// The [`Plan`](crate::Plan) of the spec's model with coefficients `values`
+    /// The plan of the spec's model with coefficients `values`
     /// (one per statistic): which part of the linear predictor each term goes
     /// to, and the node types of its table. It needs no population.
     ///
     /// # Errors
     ///
     /// As [`build`](Self::build) and [`coefs`](Self::coefs).
-    pub fn plan(&self, values: &[f64]) -> Result<crate::Plan, Error> {
+    #[cfg(test)]
+    pub(crate) fn plan(&self, values: &[f64]) -> Result<crate::compile::parts::Plan, Error> {
         let columns = self
             .attributes
             .iter()
-            .map(|a| if a.numeric { AttrColumn::Values(Vec::new()) } else { AttrColumn::Codes(Vec::new()) })
+            .map(|a| {
+                let column =
+                    if a.numeric { AttrColumn::Values(Vec::new()) } else { AttrColumn::Codes(Vec::new()) };
+                (a.name.clone(), column)
+            })
             .collect();
-        let table = self.attributes(0, columns)?;
+        let table = attribute_table(&[self], 0, columns)?;
         let model = self.build(&table)?;
         let coefs = self.coefs(&model, values)?;
-        Ok(crate::Plan::new(&model, &table, &coefs))
+        Ok(crate::compile::parts::Plan::new(&model, &table, &coefs))
     }
 
     /// The coefficients of `model` (made by [`build`](Self::build)) from those
@@ -584,7 +588,8 @@ impl ModelSpec {
     /// # Errors
     ///
     /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf).
-    pub fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
+    #[cfg(test)]
+    pub(crate) fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
         Coefs::new(model, &self.model_coefs(values)?)
     }
 
@@ -595,7 +600,7 @@ impl ModelSpec {
     /// # Errors
     ///
     /// If the spec is invalid, or `values` is not one per statistic.
-    pub fn model_coefs(&self, values: &[f64]) -> Result<Vec<f64>, Error> {
+    pub(crate) fn model_coefs(&self, values: &[f64]) -> Result<Vec<f64>, Error> {
         let n = self.n_stats()?;
         if values.len() != n {
             return Err(Error::CoefLength { expected: n, found: values.len() });
@@ -613,6 +618,63 @@ impl ModelSpec {
         }
         Ok(all)
     }
+}
+
+/// The attribute table of `n_nodes` nodes for the models of `specs`, from
+/// `columns` by name: every attribute of the specs, in order of first
+/// appearance (an attribute in two specs must be the same in both).
+///
+/// # Errors
+///
+/// If a spec is invalid; two specs differ on an attribute; a column is given
+/// twice, is missing ([`Error::MissingAttribute`]), is not read by the specs
+/// ([`Error::UnknownAttribute`]), or has the wrong kind; or as
+/// `Attributes::insert` and `Attributes::insert_numeric` (lengths, codes out of
+/// range, values not finite).
+pub(crate) fn attribute_table(
+    specs: &[&ModelSpec],
+    n_nodes: usize,
+    columns: Columns,
+) -> Result<Attributes, Error> {
+    let mut declared: Vec<&AttrSpec> = Vec::new();
+    for spec in specs {
+        spec.validate()?;
+        for a in &spec.attributes {
+            match declared.iter().find(|b| b.name == a.name) {
+                Some(b) if *b != a => {
+                    return Err(invalid(format!("attribute `{}` differs between the specs", a.name)));
+                }
+                Some(_) => {}
+                None => declared.push(a),
+            }
+        }
+    }
+    let mut given: HashMap<String, AttrColumn> = HashMap::with_capacity(columns.len());
+    for (name, column) in columns {
+        if !declared.iter().any(|a| a.name == name) {
+            return Err(Error::UnknownAttribute(name));
+        }
+        if given.insert(name.clone(), column).is_some() {
+            return Err(invalid(format!("attribute `{name}` given twice")));
+        }
+    }
+    let mut attrs = Attributes::new(n_nodes);
+    for a in declared {
+        match given.remove(&a.name) {
+            Some(AttrColumn::Codes(codes)) if !a.numeric => {
+                attrs.insert(&a.name, a.levels.len() as u32, codes)?;
+            }
+            Some(AttrColumn::Values(values)) if a.numeric => {
+                attrs.insert_numeric(&a.name, values)?;
+            }
+            Some(_) => {
+                let kind = if a.numeric { "values" } else { "codes" };
+                return Err(invalid(format!("attribute `{}`: expected {kind}", a.name)));
+            }
+            None => return Err(Error::MissingAttribute(a.name.clone())),
+        }
+    }
+    Ok(attrs)
 }
 
 /// A number as R's `as.character()` writes it (15 significant digits, `%g`
