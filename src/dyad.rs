@@ -1,4 +1,4 @@
-//! Dyads of an undirected network without loops.
+//! Dyads of an undirected network without self-loops.
 
 /// An unordered pair of distinct nodes, stored with the smaller id first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

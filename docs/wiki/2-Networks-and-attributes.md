@@ -1,7 +1,7 @@
 # Networks and attributes
 
-**Concept.** An undirected network without loops on nodes `0..n`, and the node attributes the terms read:
-categorical ones as codes into a list of levels, numeric ones as numbers.
+**Concept.** An undirected network without self-loops (no edge from a node to itself) on nodes `0..n`, and the
+node attributes the terms read: categorical ones as codes into a list of levels, numeric ones as numbers.
 
 ## `Network`
 

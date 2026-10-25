@@ -4,8 +4,9 @@ What ergmkit's pieces are, without code. Each section ends with the page that ex
 
 ## A network and its nodes
 
-An undirected network without loops: nodes 0 to n−1, and edges between pairs of them (dyads). Nodes carry
-attributes: categorical ones (age group, race), given as codes into a list of levels, and numeric ones (age).
+An undirected network without self-loops: nodes 0 to n−1, and edges between pairs of distinct nodes (dyads),
+never from a node to itself. Cycles are allowed: A–B, B–C and A–C can all be edges. Nodes carry attributes:
+categorical ones (age group, race), given as codes into a list of levels, and numeric ones (age).
 → [Networks and attributes](2-Networks-and-attributes.md)
 
 ## ERGMs: statistics and coefficients

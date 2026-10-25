@@ -1,4 +1,4 @@
-//! Undirected networks without loops.
+//! Undirected networks without self-loops.
 //!
 //! [`Network`] keeps its edges in an array (so that a uniform edge is one
 //! random index) with an index from dyad to position, and optionally the node
@@ -12,7 +12,8 @@ mod index;
 use crate::{Dyad, Rng};
 use index::EdgeIndex;
 
-/// An undirected network without loops, on nodes `0..n_nodes`.
+/// An undirected network without self-loops (an edge joins two distinct
+/// nodes), on nodes `0..n_nodes`.
 #[derive(Clone, Debug)]
 pub struct Network {
     n_nodes: u32,
