@@ -276,10 +276,8 @@ margin in the units of the flows, and one decision per model.
 
 ## 5. Which rule, in short
 
-| network | mode | rule |
-|---|---|---|
-| parity with tergm | `Chain` | `Tergm` (the default) |
-| large populations, with a persistence model | `Chain` | `PerNode(c)`, calibrated |
-| a dyad-independent persistence model | `Separable` | `PerNode(c)`, calibrated; none needed if formation is dyad-independent too |
-| duration 1, dyad-independent | `Exact` | none |
-| duration 1, dyad-dependent | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large; calibrate and check that the largest candidates pass |
+- `Tergm` for parity with tergm;
+- `PerNode(c)`, calibrated, in every other mode that makes proposals;
+- `Fixed(k)` for tests and benchmarks.
+
+Which mode fits which model is on [Choosing a sampler](13-Choosing-a-sampler.md).

@@ -46,7 +46,7 @@ rule, a number per node, or a fixed number. How many per node a model needs can 
 **calibration** ([Stopping rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable
 step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
 instead be drawn afresh at every step (an **exact draw**).
-→ [The time step](5-Time-step.md)
+→ [The time step](5-Time-step.md); which to use when: [Choosing a sampler](13-Choosing-a-sampler.md)
 
 ## One way in: specs, compiled once
 

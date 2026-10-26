@@ -41,6 +41,8 @@ duration-1 networks. A mode that does not fit the model is refused, by `new` and
 - `Exact` needs no persistence model and a dyad-independent formation model (categorical attributes only, by
   types).
 
+Which mode and rule fit which model, and why: [Choosing a sampler](13-Choosing-a-sampler.md).
+
 ## How many proposals: `StopControl`
 
 | control | what |

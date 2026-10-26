@@ -46,17 +46,21 @@ impl Default for Control {
 pub enum Mode {
     /// tergm's single chain over formation and persistence (discordTNT), or
     /// over the formation model alone on the current network without a
-    /// persistence model (EpiModel's duration-1 networks).
+    /// persistence model (EpiModel's duration-1 networks). The mode for parity
+    /// with tergm, and for a dyad-dependent persistence model.
     #[default]
     Chain,
     /// Persistence drawn exactly (one Bernoulli per edge), formation exactly
     /// if every formation term is dyad-independent, otherwise by MCMC over the
     /// non-edges of the previous network. Needs a dyad-independent persistence
-    /// model.
+    /// model. The mode for such models outside parity: the step's
+    /// distribution, with at most as many proposals as tergm's chain, often
+    /// half.
     Separable,
     /// A fresh exact draw from the formation model at every step, for a
     /// duration-1 network: no persistence model, and a dyad-independent
-    /// formation model.
+    /// formation model. The mode for such networks: tergm's chain from the
+    /// previous network keeps many of its edges.
     Exact(Draw),
 }
 
@@ -64,12 +68,13 @@ pub enum Mode {
 /// dyad its probability, independently.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Draw {
-    /// By Poisson thinning over node pairs: any attributes.
+    /// By Poisson thinning over node pairs: any attributes, no kept state.
     #[default]
     Thinning,
     /// By node types (each pair of types a binomial number of edges, by
     /// geometric skips), with hazards kept between draws: categorical
-    /// attributes only.
+    /// attributes only. Faster than thinning when they make few node types;
+    /// its cost grows with the square of their number.
     Types,
 }
 

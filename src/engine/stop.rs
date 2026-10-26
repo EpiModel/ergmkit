@@ -8,12 +8,15 @@ use crate::{Error, Rng};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StopControl {
     /// tergm's adaptive rule ([`TergmControl`]): fewer proposals per node as
-    /// the population grows.
+    /// the population grows. The rule for parity with tergm.
     Tergm(TergmControl),
     /// A fixed number of proposals per node of the network at the start of
     /// each step, rounded (at least one): the work grows with the population.
+    /// The rule outside parity, with the number from
+    /// [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate).
     PerNode(f64),
-    /// A fixed number of proposals per step (at least one).
+    /// A fixed number of proposals per step (at least one): tests,
+    /// benchmarks, a population that does not change.
     Fixed(u32),
 }
 

@@ -24,6 +24,12 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 | `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
+[Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
+- the separable step for relations that last, when the persistence model is dyad-independent;
+- an exact draw for duration-1 networks;
+- tergm's chain and rule for parity with tergm;
+- in the modes that make proposals, a number per node from `calibrate`.
+
 The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
 through the code.
 

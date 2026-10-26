@@ -1,0 +1,163 @@
+# Choosing a sampler
+
+**Concept.** A compiled model's `Control` is its sampler. It has three parts:
+- the `mode`: how a step is drawn;
+- the `stop` rule: how many Metropolis–Hastings proposals, in the modes that make them;
+- discordTNT's `discordance_fraction`, used by tergm's chain only.
+
+The right one depends on three questions:
+- does the network have a persistence model?
+- are its models dyad-independent?
+- must the simulation follow tergm's algorithm?
+
+This page says which sampler to use in each case, and why. The evidence comes from the crate's exact tests and
+from measurements on an EpiModel HIV model's three networks (main, casual and one-off partnerships), at 10k to
+1M nodes.
+
+## In short
+
+| case | `mode` | `stop` | R |
+|---|---|---|---|
+| parity with tergm | `Chain` | `Tergm` (the default) | `stergm_control()`, or `as_stergm_control(ctl)` |
+| persistence and formation dyad-independent | `Separable` | none: the step is exact | `stergm_control(separable = TRUE)` |
+| persistence dyad-independent, formation dyad-dependent | `Separable` | `PerNode(c)` | `stergm_control(separable = TRUE, per_node = c)` |
+| persistence dyad-dependent | `Chain` | `PerNode(c)` | `stergm_control(per_node = c)` |
+| duration 1, formation dyad-independent | `Exact(Draw::Thinning)` | none: drawn afresh | `stergm_control(exact = "thinning")` |
+| duration 1, formation dyad-dependent | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large | `stergm_control(per_node = c, discordance_fraction = 0)` |
+
+- **"Persistence"** means the network's relations can last more than one step. **"Duration 1"** means there is
+  no persistence model: one-off contacts.
+- **c** comes from `calibrate`, run once per model in the mode the simulation uses (section 4).
+
+```rust
+use ergmkit::{Control, Draw, Mode, StopControl};
+
+let c = 1.0; // from `calibrate`
+let parity = Control::default();
+let separable = Control { mode: Mode::Separable, stop: StopControl::PerNode(c), ..Control::default() };
+let chain = Control { stop: StopControl::PerNode(c), ..Control::default() };
+let exact = Control { mode: Mode::Exact(Draw::Thinning), ..Control::default() };
+let duration_one = Control { stop: StopControl::PerNode(c), discordance_fraction: 0.0, ..Control::default() };
+```
+
+**Which models are dyad-independent.** A term is dyad-independent when its change statistics at a dyad depend
+only on the two nodes' attributes:
+- dyad-independent: `edges`, `nodematch`, `nodefactor`, `nodemix`, `nodecov`, `absdiff`, and structural zeros;
+- dyad-dependent: `concurrent`, `degrange` and `isolates`.
+
+A model is dyad-independent when all of its terms are ([Concepts](1-Concepts.md#dyad-independence)).
+Persistence models built from mean durations, such as `offset(edges)` plus offsets on `nodematch` in EpiModel,
+are dyad-independent.
+
+The crate checks the mode: `CompiledStergm::new` and `set_control` refuse a mode that does not fit the model,
+with an error that says why. A program can therefore ask for the separable step and fall back to tergm's chain.
+
+## 1. Parity with tergm: tergm's chain and rule
+
+**When:** the simulation must follow tergm, to compare with tergm's runs or to reproduce results made with it.
+
+`Control::default()` is tergm's `simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`:
+- discordTNT proposals;
+- tergm's adaptive rule, with tergm's defaults.
+
+In R, `as_stergm_control()` takes its settings from a tergm control list. Its steps match tergm's
+statistically, not draw for draw.
+
+**Its limit is size.** tergm's rule makes fewer proposals per node as the population grows. On the main
+network:
+- **proposals per node:** 1.13 at 10k, 0.28 at 100k and 0.08 at 1M, where the calibration says that
+  network's steps need 1;
+- **at 100k,** each step forms 8% fewer partnerships than the model says;
+- **at 1M,** the network thins: after 10 simulated years, its mean degree is 0.396, against 0.434 with
+  steps that reach their distribution.
+
+**Check it:** `step` returns its number of proposals. Divide it by the number of nodes and compare with the
+threshold from a calibration of tergm's chain. Below the threshold, the simulation follows tergm, not the model.
+
+## 2. Relations that last: the separable step
+
+**When:** the network has a persistence model, and that model is dyad-independent.
+
+Given y₀, formation acts on y₀'s non-edges and persistence on its edges. `Mode::Separable` draws the two apart:
+- **persistence** exactly, one Bernoulli per edge of y₀;
+- **formation** exactly if its model is dyad-independent too, with no proposals and no stopping rule.
+  Otherwise, formation runs by MCMC over y₀'s non-edges, with `PerNode(c)` proposals.
+
+**Why.** Its target is the step's distribution, the same one tergm's chain reaches when it runs long enough.
+`src/tests/distribution.rs` checks this exactly on a 4-node network, for both kinds of formation. The
+separable step spends no proposals on persistence or on y₀'s edges. So its formation chain never needed more
+proposals than tergm's chain, and often needed half. The calibrated thresholds, in proposals per node:
+
+| network | tergm's chain | separable |
+|---|---:|---:|
+| main, 10k | 1 | 0.5 |
+| main, 100k, 4,000 replicates | 1 | 1 |
+| casual, 10k and 100k | 0.5 | 0.25 |
+
+At 1M nodes, inside an EpiModel simulation, a main network step took:
+- 151 ms with the separable step at 0.5 per node;
+- 281 ms with tergm's chain at 1 per node.
+
+Its draws are not tergm's, so for parity use tergm's chain.
+
+**With a dyad-dependent persistence model,** an edge's survival depends on which other edges survive, so the
+persistence part has no exact draw. Use tergm's chain with `PerNode(c)`, calibrated in that mode.
+
+## 3. Duration 1: an exact draw
+
+**When:** the network has no persistence model, and its formation model is dyad-independent.
+
+Without persistence, the model says nothing about y₀: each step is a fresh draw from the formation model.
+`Mode::Exact` makes that draw exactly, without MCMC.
+
+**Why.** tergm's chain starts from y₀ and must dissolve nearly all of its edges in one step. On the one-off
+network, the model keeps 0.004% of y₀'s edges, by chance alone. Steps of tergm's chain keep:
+
+| proposals | 10k | 100k |
+|---|---:|---:|
+| tergm's rule | 12% | 51% |
+| 16 per node | 6% | 6% |
+| 64 per node | 1.0% | 0.7% |
+
+The calibration gives no number for this network: even at 4 proposals per node, its flows fall a third short.
+
+**Which draw** ([Exact draws](6-Exact-draws.md)). Both give the same distribution:
+- **`Draw::Thinning`, the default:** any attributes, numeric ones included, and no kept state;
+- **`Draw::Types`:** categorical attributes only. It is faster when they make few node types: on the one-off
+  network at 100k, 2.25 ms against 4.19 ms. Its cost grows with the square of the number of types.
+
+**With a dyad-dependent formation model,** there is no exact draw. Use tergm's chain with
+`discordance_fraction` 0, as EpiModel does, and `PerNode(c)` with a large c. Calibrate it with a longer
+reference and ladder, up to 64 per node, and check that the largest candidates pass. This is the one case
+for which the crate has no fast sampler.
+
+## 4. How many proposals
+
+These rules apply in the modes that make proposals: tergm's chain, and the separable step with a dyad-dependent
+formation model.
+- **`PerNode(c)`, with c from `calibrate`.** Run it once per model, in the mode the simulation uses, on a
+  network at equilibrium such as the fit's. The work grows with the population, so the dynamics per node stay
+  the same at every size: c measured at 10k holds at 1M. Calibrate again for new coefficients, a new mode or a
+  new model, but not for a new size. [Stopping rules](12-Stopping-rules.md) is the tutorial.
+- **`Tergm`** for parity only (section 1).
+- **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
+
+The calibration recommends its threshold times 2. On the EpiModel HIV model's networks, the recommendations
+were:
+- **main:** 2 per node in both modes;
+- **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
+
+Other models can need more. What costs proposals is fast, constrained turnover: in that model, the youngest
+age group's partnerships.
+
+## 5. discordTNT's fraction
+
+Only tergm's chain uses `discordance_fraction`:
+- with a persistence model, keep tergm's 0.5;
+- for a duration-1 network, use 0, as EpiModel does.
+
+## What the choice does not change
+
+- **The target:** every sampler aims at the step's distribution. They differ in how close they get within a
+  step, and at what cost.
+- **Reproducibility:** every sampler gives the same chain from the same seed on every platform.

@@ -21,6 +21,17 @@
 //! - **the support types:** [`Dyad`], the read-only [`Network`], the explicit
 //!   [`Rng`] and [`Error`].
 //!
+//! Which sampler fits which model, with c from
+//! [`CompiledStergm::calibrate`] (the wiki's "Choosing a sampler" says why):
+//!
+//! | case | [`Mode`] | [`StopControl`] |
+//! |---|---|---|
+//! | parity with tergm | `Chain` | `Tergm` (the default) |
+//! | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
+//! | a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
+//! | duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)` | none |
+//! | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
+//!
 //! ```
 //! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 //!

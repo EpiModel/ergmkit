@@ -9,13 +9,15 @@ attributes and a network, and steps it.
 ## How to read this wiki
 
 Start with **[Concepts](1-Concepts.md)**: one page, no code, what each piece is and why it exists. Every
-concept there links to the page that explains it technically. You only need the pages of the parts you work on.
+concept there links to the page that explains it technically. Then **[Choosing a sampler](13-Choosing-a-sampler.md)**
+says which sampler fits which model. You only need the pages of the parts you work on.
 
 ### For users: building and running models
 
 | page | concept | technical |
 |---|---|---|
 | [Concepts](1-Concepts.md) | everything, briefly | — |
+| [Choosing a sampler](13-Choosing-a-sampler.md) | which sampler to use in which case, and why | `Control`: `Mode`, `StopControl`, `discordance_fraction` |
 | [Networks and attributes](2-Networks-and-attributes.md) | the graph, node attributes | `Dyad`, the read-only `Network`, columns by name |
 | [Terms and models](3-Terms-and-models.md) | statistics, change statistics, coefficients | the terms of the specs, structural zeros |
 | [The time step](5-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Mode`, `StopControl`, the separable step |
