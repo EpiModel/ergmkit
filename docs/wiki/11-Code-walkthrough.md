@@ -83,7 +83,7 @@ Everything after this point is the crate.
      remainder.
    - `Parts::with_plan`: `compute_constant` (the constant terms' change on a synthetic 2-node table),
      `compute_table` (every pair of types, on 2 × types synthetic nodes from `Attributes::with_nodes`),
-     `all_nodal` (`add_node_etas`, term by term), `all_types`.
+     `all_nodal` (`add_node_log_odds`, term by term), `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
@@ -114,9 +114,9 @@ network sorted and 1-based, with the proposal counts. `CompiledStergm::step` dis
          `logratio` is the log proposal ratio;
       2. `PartsScorer::score(dn, toggle)`: a dyad of y₀ (`Toggle::in_y0`) is scored by the persistence
          model on the degrees of y ∩ y₀, any other by the formation model on y ∪ y₀ (on y without
-         persistence). `Parts::eta` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
-         `add_change` dotted with its coefficients (`math::eta_from`, in statistic order). The score is −η for
-         a removal;
+         persistence). `Parts::log_odds` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
+         `add_change` dotted with its coefficients (`math::log_odds_from`, in statistic order). The score is
+         −log_odds for a removal;
       3. accept if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = score + logratio`: u is drawn only when
          needed;
       4. `DynNet::toggle`: y, the discord set, and one degree network (y ∩ y₀ for a dyad of y₀, y ∪ y₀
@@ -139,8 +139,8 @@ The returned count is the number of proposals.
      edge of y₀ is toggled in as formed. Otherwise the chain above with `FormationTnt` in
      *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges (formed or not), half the time
      a formed edge, with TNT's ratio on that subspace. The persistence model never scores a toggle here.
-  2. **Persistence.** For each edge of y₀ (an edge of y not in the discord set), `Parts::eta` of the
-     persistence model gives p = logistic(η); the edge dissolves if `unif() ≥ p`. One Bernoulli per edge, in
+  2. **Persistence.** For each edge of y₀ (an edge of y not in the discord set), `Parts::log_odds` of the
+     persistence model gives p = logistic(log_odds); the edge dissolves if `unif() ≥ p`. One Bernoulli per edge, in
      edge order.
   3. `end_step`.
 
@@ -155,14 +155,14 @@ The returned count is the formation chain's (0 for an exact formation draw).
     - `DrawCache::prepare`: the hazards of pairs of attribute codes are kept while the coefficients and the
       code space stay the same; a change to a constant term's coefficient (the edges correction) shifts them,
       anything else resets them;
-    - per pair of types, the hazard ln(1 + e^η), from representatives (`Types::representatives`);
+    - per pair of types, the hazard ln(1 + exp(log_odds)), from representatives (`Types::representatives`);
     - one exponential walk over all pairs' dyads: a dyad is an edge when an Exp(1) variable falls in its slot,
       so each pair gets its edges by skips, without visiting the others.
   - `Draw::Thinning` → `thinning::draw_thinned` in *src/engine/thinning.rs*, on the formation parts:
-    - the bound B: the table's largest cell plus each remainder term's `eta_bound`;
+    - the bound B: the table's largest cell plus each remainder term's `log_odds_bound`;
     - an alias table (*src/engine/alias.rs*) over the nodes, weights exp(a_i);
-    - Poisson candidates of rate exp(c + B) W² / 2; each kept with probability ln(1 + e^η) / (exp(c + B) w_i
-      w_j).
+    - Poisson candidates of rate exp(c + B) W² / 2; each kept with probability ln(1 + exp(log_odds)) / (exp(c +
+      B) w_i w_j).
   - `reset_degrees`: the degree networks become the new y's.
 
 The step returns 0 proposals. The cache lives in the compiled model, not in the `DynNet`, so it survives
@@ -194,7 +194,7 @@ departures and arrivals by matching the new ids to the old in order, codes every
 A calibration steps copies of the model many times from its current state and compares the steps' flows
 ([Stopping rules](12-Stopping-rules.md)).
 
-- `calibrate_proposals(model, ladder, reference, replicates, margin, alpha, safety)` in *R/compiled.R* (R
+- `calibrate_proposals(model, ladder, reference, replicates, margin, significance, safety)` in *R/compiled.R* (R
   package) → `rs_compiled_calibrate` in *src/rust/src/lib.rs*, which returns the report as vectors that the R
   side makes data frames.
 - `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*
@@ -212,9 +212,9 @@ A calibration steps copies of the model many times from its current state and co
       degrees again, each edge dissolved is removed, summing the persistence model's (y₀ ∩ y₁ → y₀). Block
       statistics are left out;
     - `Moments::add`: Welford's running means and variances.
-  - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
-    replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of the
-    difference relative to the reference's mean; the threshold: the first rung that passes.
+  - `Calibration::report`: z = `math::normal_upper_quantile(significance)`; per flow, whether it is tested
+    (`needed` replicates: its interval must take at most a third of the margin); per candidate and flow, the
+    interval of the difference relative to the reference's mean; the threshold: the first rung that passes.
 
 ## 5. Adding a term
 
@@ -232,8 +232,8 @@ A term is a term of the language: it goes in the spec and in the crate together.
    `impl Term`:
    - `len()` and `add_change(ctx, dyad, is_edge, out)`, which adds its change statistics to its slice;
    - `is_dyad_independent()`, `attributes()`, `is_categorical()`;
-   - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
-     the parts, both exact draws and the separable step then take it with no other change.
+   - for a dyad-independent term, `split()`, and `node_log_odds`/`add_node_log_odds` (nodal) or `log_odds_bound`
+     (dyadic): the parts, both exact draws and the separable step then take it with no other change.
 3. **The enum**, in *src/compile/term/mod.rs*: an `AnyTerm` variant, and its name in the `built_in!` list,
    which writes the static dispatch and the `From` impl.
 4. **The tests:**

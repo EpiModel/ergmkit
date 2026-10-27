@@ -28,18 +28,18 @@
 //! be 0, and the confidence interval of an equivalent candidate must take at
 //! most a third of the margin on either side. A candidate as good as the
 //! reference then fails a tested flow by chance with probability about 0.1%
-//! (at `alpha` = 0.05), so that even with tens of tested flows the decision is
-//! rarely moved by chance. The other flows, rare levels for instance, are
-//! reported but left out of the decision; [`Flow::needed`] says how many
-//! replicates would test them.
+//! (at `significance` = 0.05), so that even with tens of tested flows the
+//! decision is rarely moved by chance. The other flows, rare levels for
+//! instance, are reported but left out of the decision; [`Flow::needed`] says
+//! how many replicates would test them.
 //!
 //! Why the smallest equivalent candidate, even when one above it is not: the
-//! TOST bounds the chance that a candidate too small passes (at most `alpha`
-//! for a flow it shortens), while a candidate large enough can fail by chance,
-//! more likely as the tested flows are many and the candidates share the
-//! reference's sampling error. More proposals never take a step further from
-//! its distribution, so a failure above a pass says the replicates are few,
-//! not that the passing candidate is short.
+//! TOST bounds the chance that a candidate too small passes (at most
+//! `significance` for a flow it shortens), while a candidate large enough can
+//! fail by chance, more likely as the tested flows are many and the candidates
+//! share the reference's sampling error. More proposals never take a step
+//! further from its distribution, so a failure above a pass says the
+//! replicates are few, not that the passing candidate is short.
 
 use crate::compile::term::Context;
 use crate::math::normal_upper_quantile;
@@ -61,7 +61,7 @@ pub struct Calibration {
     /// for 5%.
     pub margin: f64,
     /// The level of each of the two one-sided tests, in (0, 0.5).
-    pub alpha: f64,
+    pub significance: f64,
     /// The recommendation is the threshold times this factor, at least 1.
     pub safety: f64,
 }
@@ -76,7 +76,7 @@ impl Default for Calibration {
             reference: 16.0,
             replicates: 4_000,
             margin: 0.05,
-            alpha: 0.05,
+            significance: 0.05,
             safety: 2.0,
         }
     }
@@ -122,9 +122,9 @@ pub struct Rung {
     pub per_node: f64,
     /// Per flow: the candidate's mean.
     pub mean: Vec<f64>,
-    /// Per flow: the lower bound of the (1 - 2 alpha) confidence interval of
-    /// the difference with the reference's mean, relative to that mean (NaN if
-    /// it is 0).
+    /// Per flow: the lower bound of the (1 - 2 `significance`) confidence
+    /// interval of the difference with the reference's mean, relative to that
+    /// mean (NaN if it is 0).
     pub lower: Vec<f64>,
     /// Per flow: the upper bound.
     pub upper: Vec<f64>,
@@ -157,8 +157,8 @@ impl Calibration {
         if !positive(self.margin) {
             return Err(Error::InvalidControl("calibration: the margin must be finite and positive"));
         }
-        if !(self.alpha > 0.0 && self.alpha < 0.5) {
-            return Err(Error::InvalidControl("calibration: alpha must be in (0, 0.5)"));
+        if !(self.significance > 0.0 && self.significance < 0.5) {
+            return Err(Error::InvalidControl("calibration: significance must be in (0, 0.5)"));
         }
         if !(self.safety.is_finite() && self.safety >= 1.0) {
             return Err(Error::InvalidControl(
@@ -176,7 +176,7 @@ impl Calibration {
         reference: &Moments,
         candidates: &[Moments],
     ) -> CalibrationReport {
-        let z = normal_upper_quantile(self.alpha);
+        let z = normal_upper_quantile(self.significance);
         let r = f64::from(self.replicates);
         let flows: Vec<Flow> = names
             .into_iter()

@@ -11,21 +11,23 @@ categorical ones (age group, race), given as codes into a list of levels, and nu
 
 ## ERGMs: statistics and coefficients
 
-An ERGM gives a network y the probability P(y) ∝ exp(θ · g(y)). The statistics g count features of the network
-(edges, edges within an age group, nodes with two or more partners), and the coefficients θ weigh them. A
-sampler never needs g itself, only how it changes when one dyad is toggled: the **change statistics**. The
-**linear predictor** of a toggle, θ · Δg, decides whether the sampler accepts it. A coefficient of −∞ is a
-**structural zero**: a dyad whose change on that statistic is not 0 can never be an edge.
+An ERGM gives a network y a probability proportional to exp(coefs · g(y)). The statistics g count features of
+the network (edges, edges within an age group, nodes with two or more partners), and the coefficients `coefs`
+weigh them. A sampler never needs g itself, only how it changes when one dyad is toggled: the **change
+statistics**. The coefficients times a dyad's change statistics are its **log-odds** of being an edge, given the
+rest of the network (the linear predictor, `log_odds` in the code); they decide whether the sampler accepts a
+toggle. A coefficient of −∞ is a **structural zero**: a dyad whose change on that statistic is not 0 can never
+be an edge.
 → [Terms and models](3-Terms-and-models.md)
 
 ## Dyad independence
 
 A term is **dyad-independent** when its change statistics at a dyad depend only on the two nodes' attributes
 (edges, nodematch, nodefactor, absdiff), not on the rest of the network (concurrent, degree terms). A model of
-such terms makes every dyad an edge independently, with probability logistic(η). Two things follow:
+such terms makes every dyad an edge independently, with probability logistic(log_odds). Two things follow:
 - the network can be drawn exactly, without MCMC (→ [Exact draws](6-Exact-draws.md));
-- the dyad-independent part of η can be computed before the chain runs: a constant, a value per node, a table
-  over pairs of node types (→ [The linear predictor in parts](4-Linear-predictor-parts.md)).
+- the dyad-independent part of the log-odds can be computed before the chain runs: a constant, a value per node, a
+  table over pairs of node types (→ [The linear predictor in parts](4-Linear-predictor-parts.md)).
 
 ## STERGMs: one time step
 
@@ -40,12 +42,12 @@ whose relations last one step (one-off contacts) has only a formation model, sim
 ## The within-step chain
 
 tergm draws y₁ by Metropolis–Hastings: from y₀, propose toggles (**discordTNT**: half the time an edge, half the
-time any dyad, sometimes a dyad already toggled in the step) and accept each with probability
-min(1, exp(η) × proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive
-rule, a number per node, or a fixed number. How many per node a model needs can be measured once, by a
-**calibration** ([Stopping rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable
-step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
-instead be drawn afresh at every step (an **exact draw**).
+time any dyad, sometimes a dyad already toggled in the step) and accept each with probability min(1, exp(log_odds)
+× proposal ratio). A **stopping rule** decides how many proposals a step makes: tergm's adaptive rule, a number
+per node, or a fixed number. How many per node a model needs can be measured once, by a **calibration** ([Stopping
+rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable step**):
+persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can instead be
+drawn afresh at every step (an **exact draw**).
 → [The time step](5-Time-step.md); which to use when: [Choosing a sampler](13-Choosing-a-sampler.md)
 
 ## One way in: specs, compiled once
@@ -74,5 +76,6 @@ lets changes be checked by equality, on top of statistical tests.
 
 ## What is not there
 
-Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and an MCMC
-sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would touch.
+Estimation (fitting the coefficients), directed and bipartite networks, shared-partner terms (triangles, gwesp),
+and an MCMC sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would
+touch.

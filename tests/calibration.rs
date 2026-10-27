@@ -80,7 +80,7 @@ fn only_steps_with_proposals_are_calibrated() {
         Calibration { reference: 0.0, ..calibration.clone() },
         Calibration { replicates: 1, ..calibration.clone() },
         Calibration { margin: f64::NAN, ..calibration.clone() },
-        Calibration { alpha: 0.5, ..calibration.clone() },
+        Calibration { significance: 0.5, ..calibration.clone() },
         Calibration { safety: 0.5, ..calibration.clone() },
     ];
     for c in bad {

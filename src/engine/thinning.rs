@@ -2,20 +2,21 @@
 //!
 //! The method of EpiModelHIV-p's `simulate_dyadindep()` (EpiModel/EpiModelHIV-p
 //! PR #417). Every dyad is an edge independently with probability
-//! `p_ij = logistic(eta_ij)`, and:
-//! - `eta_ij = c + a_i + a_j + g_ij`, from the model's [`Parts`]: `c` the
+//! `p_ij = logistic(log_odds_ij)`, and:
+//! - `log_odds_ij = c + a_i + a_j + g_ij`, from the model's [`Parts`]: `c` the
 //!   constant, `a_i` the nodal values (`nodefactor`, `nodecov`), `g_ij` the
 //!   table and the remainder (`nodematch`, `nodemix`, `absdiff`), bounded above
 //!   by `B` (the table's largest cell plus the remainder terms' bounds);
 //! - an edge with probability `p` is a Poisson count of rate
-//!   `mu = -ln(1 - p) = ln(1 + exp(eta))` being at least 1, and
-//!   `mu <= exp(eta) <= exp(c + B) w_i w_j` with `w = exp(a)`;
+//!   `hazard = -ln(1 - p) = ln(1 + exp(log_odds))` being at least 1, and
+//!   `hazard <= exp(log_odds) <= exp(c + B) w_i w_j` with `w = exp(a)`;
 //! - so candidates arrive as a Poisson process of rate `exp(c + B) W^2 / 2`
 //!   over ordered pairs drawn proportionally to `w_i w_j` (`W` the sum of `w`),
 //!   which gives each dyad a `Poisson(exp(c + B) w_i w_j)` count of candidates;
-//!   each is kept with probability `mu_ij / (exp(c + B) w_i w_j)`, leaving each
-//!   dyad a `Poisson(mu_ij)` count, independently. A dyad with a kept candidate
-//!   is an edge, which happens with probability `1 - exp(-mu_ij) = p_ij`.
+//!   each is kept with probability `hazard_ij / (exp(c + B) w_i w_j)`, leaving
+//!   each dyad a `Poisson(hazard_ij)` count, independently. A dyad with a kept
+//!   candidate is an edge, which happens with probability
+//!   `1 - exp(-hazard_ij) = p_ij`.
 //!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
 //! `exp(B) / mean(exp(g))` times the edges. There is no grouping of the nodes
@@ -86,7 +87,7 @@ pub(crate) fn draw_thinned(
     let mut bound =
         if table.is_empty() { 0.0 } else { table.iter().copied().fold(f64::NEG_INFINITY, f64::max) };
     for (term, range) in parts.terms_of(model, Part::Residual) {
-        bound += term.eta_bound(attrs, &coefs.values()[range]);
+        bound += term.log_odds_bound(attrs, &coefs.values()[range]);
     }
     nw.clear();
     let n = nw.n_nodes();
@@ -122,12 +123,12 @@ pub(crate) fn draw_thinned(
             continue;
         }
         let dyad = Dyad::new(i, j);
-        let eta = parts.eta(model, &ctx, dyad, false, &mut scratch);
-        if eta == f64::NEG_INFINITY {
+        let log_odds = parts.log_odds(model, &ctx, dyad, false, &mut scratch);
+        if log_odds == f64::NEG_INFINITY {
             continue;
         }
         let log_bound = log_c + nodal[i as usize] + nodal[j as usize];
-        if rng.unif().ln() < log1p_exp(eta).ln() - log_bound && !nw.contains(dyad) {
+        if rng.unif().ln() < log1p_exp(log_odds).ln() - log_bound && !nw.contains(dyad) {
             nw.insert(dyad);
         }
     }

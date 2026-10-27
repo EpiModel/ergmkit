@@ -23,7 +23,7 @@ use super::proposal::{Proposal, Toggle};
 use crate::compile::term::{Context, Term};
 use crate::engine::alias::Alias;
 use crate::engine::dyadindep::Types;
-use crate::math::{eta_from, logistic};
+use crate::math::{log_odds_from, logistic};
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 
@@ -75,12 +75,12 @@ impl WeightedTnt {
                 }
                 let rep = types.rep_dyad(a, b);
                 changes.fill(0.0);
-                let mut eta = 0.0;
+                let mut log_odds = 0.0;
                 for (term, range) in model.terms_with_ranges().filter(|(t, _)| t.is_dyad_independent()) {
                     term.add_change(&ctx, rep, false, &mut changes[range.clone()]);
-                    eta = eta_from(eta, &changes[range.clone()], &values[range]);
+                    log_odds = log_odds_from(log_odds, &changes[range.clone()], &values[range]);
                 }
-                let p = logistic(eta);
+                let p = logistic(log_odds);
                 if p > 0.0 {
                     pairs.push((a as u32, b as u32));
                     weights.push(pair_dyads * p);

@@ -88,7 +88,7 @@ impl Term for NodeMatch {
         Some(Split::Dyadic)
     }
 
-    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+    fn log_odds_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
         largest_coef(coefs)
     }
 }
@@ -133,7 +133,7 @@ impl Term for NodeMix {
         Some(Split::Dyadic)
     }
 
-    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+    fn log_odds_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
         largest_coef(coefs)
     }
 }
@@ -175,11 +175,11 @@ impl Term for NodeFactor {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
+    fn node_log_odds(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
         coefs[attrs.code(self.attr.id, node) as usize]
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+    fn add_node_log_odds(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (o, &c) in out.iter_mut().zip(attrs.codes(self.attr.id)) {
             *o += coefs[c as usize];
         }

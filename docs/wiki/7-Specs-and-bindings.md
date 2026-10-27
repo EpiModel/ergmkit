@@ -45,8 +45,8 @@ specific. The statistics, names, parts and draws do not, and should never be re-
 
 ## Why the crate computes everything
 
-A binding could in principle compute the parts of η itself (`a <- coef[codes + 1]` per nodal term, in R). The
-crate keeps that inside, and takes no externally computed parts:
+A binding could in principle compute the parts of the log-odds itself (`a <- coef[codes + 1]` per nodal term, in
+R). The crate keeps that inside, and takes no externally computed parts:
 - the gathers over n-long columns cost nothing in Rust and allocate in R;
 - ergm's level rules (`levels =`, `diff =`, `nodemix`'s pairs), −∞ handling and the type coding then exist
   once;

@@ -40,17 +40,17 @@ impl Term for NodeCov {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
+    fn node_log_odds(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
         coefs[0] * attrs.values(self.attr.id)[node as usize]
     }
 
     /// The part is 0 or -Inf with a -Inf coefficient (the only case where
     /// it is not a nodal value: see [`Plan`](crate::compile::parts::Plan)).
-    fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
+    fn log_odds_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
         if coefs[0] == f64::NEG_INFINITY { 0.0 } else { f64::INFINITY }
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+    fn add_node_log_odds(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
             *o += coefs[0] * x;
         }
@@ -95,7 +95,7 @@ impl Term for AbsDiff {
 
     /// The largest `|x_i - x_j|^pow` is the range's; a negative coefficient (as
     /// fitted, usually) makes the bound 0.
-    fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
+    fn log_odds_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
         if !(coefs[0].is_finite() && coefs[0] > 0.0) {
             return 0.0;
         }

@@ -21,8 +21,8 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
             let d = Dyad::new(i, j);
             changes.fill(0.0);
             model.add_change(&ctx, d, false, &mut changes);
-            let eta = coefs.eta(&changes);
-            out.push((d, if eta == f64::NEG_INFINITY { 0.0 } else { 1.0 / (1.0 + (-eta).exp()) }));
+            let log_odds = coefs.log_odds(&changes);
+            out.push((d, if log_odds == f64::NEG_INFINITY { 0.0 } else { 1.0 / (1.0 + (-log_odds).exp()) }));
         }
     }
     out

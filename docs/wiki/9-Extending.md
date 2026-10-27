@@ -8,10 +8,10 @@ A term is a term of the language: it lives in the crate, with its spec. The [Cod
 walkthrough](11-Code-walkthrough.md#5-adding-a-term) follows the same steps through the code.
 
 **A dyad-independent term** (another `nodemix` variant, `nodeifactor`, `edgecov` on a fixed matrix):
-1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
-   `is_dyad_independent() → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and
-   `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the parts, both exact draws and
-   the separable step.
+1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`, `is_dyad_independent()
+   → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and `split()` with
+   `node_log_odds`/`add_node_log_odds` or `log_odds_bound`. That is enough for the parts, both exact draws and the
+   separable step.
 2. **The enum:** one `AnyTerm` variant, and its name in the `built_in!` list, so that it is dispatched
    statically (the macro writes the dispatch and the `From` impl).
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant; its JSON form (`RawTerm`'s fields, `TryFrom<RawTerm>`

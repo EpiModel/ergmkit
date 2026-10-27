@@ -33,40 +33,41 @@ pub(crate) fn normal_upper_quantile(p: f64) -> f64 {
 }
 
 /// `start` plus the linear predictor of change statistics `changes` with
-/// coefficients `theta`: -Inf if a -Inf coefficient's statistic changes.
+/// coefficients `coefs`: -Inf if a -Inf coefficient's statistic changes.
 /// Only the nonzero changes are added, in statistic order: adding the others
 /// (+0 or -0) would not change a bit of the sum.
-pub(crate) fn eta_from(start: f64, changes: &[f64], theta: &[f64]) -> f64 {
-    let mut eta = start;
-    for (&c, &t) in changes.iter().zip(theta) {
+pub(crate) fn log_odds_from(start: f64, changes: &[f64], coefs: &[f64]) -> f64 {
+    let mut log_odds = start;
+    for (&c, &t) in changes.iter().zip(coefs) {
         if c != 0.0 {
             if t == f64::NEG_INFINITY {
                 return f64::NEG_INFINITY;
             }
-            eta += t * c;
+            log_odds += t * c;
         }
     }
-    eta
+    log_odds
 }
 
-/// The probability of an edge of linear predictor `eta`, logistic(eta).
-pub(crate) fn logistic(eta: f64) -> f64 {
-    if eta >= 0.0 {
-        1.0 / (1.0 + (-eta).exp())
+/// The probability of an edge of log-odds `log_odds`: logistic(log_odds).
+pub(crate) fn logistic(log_odds: f64) -> f64 {
+    if log_odds >= 0.0 {
+        1.0 / (1.0 + (-log_odds).exp())
     } else {
-        let e = eta.exp();
+        let e = log_odds.exp();
         e / (1.0 + e)
     }
 }
 
-/// ln(1 + exp(eta)): the hazard of a dyad, whose edge probability is
-/// 1 - exp(-hazard) = logistic(eta). 0 at -Inf, `eta` itself above 35.
-pub(crate) fn log1p_exp(eta: f64) -> f64 {
-    if eta == f64::NEG_INFINITY {
+/// ln(1 + exp(log_odds)): the hazard of a dyad, whose edge probability is
+/// 1 - exp(-hazard) = logistic(log_odds). 0 at -Inf, `log_odds` itself above
+/// 35.
+pub(crate) fn log1p_exp(log_odds: f64) -> f64 {
+    if log_odds == f64::NEG_INFINITY {
         0.0
-    } else if eta > 35.0 {
-        eta
+    } else if log_odds > 35.0 {
+        log_odds
     } else {
-        eta.exp().ln_1p()
+        log_odds.exp().ln_1p()
     }
 }

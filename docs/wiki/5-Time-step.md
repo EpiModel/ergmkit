@@ -72,7 +72,7 @@ Given y₀, formation acts only on y₀'s non-edges and persistence only on its 
 independent. `Mode::Separable` draws them apart:
 - **formation**, exactly by thinning if every term allows it (the draw kept off y₀'s edges); otherwise by MCMC
   over y₀'s non-edges alone (TNT on that subspace), for as long as `stop` says;
-- **persistence** (dyad-independent), exactly: each edge of y₀ persists with probability logistic(η), one
+- **persistence** (dyad-independent), exactly: each edge of y₀ persists with probability logistic(log_odds), one
   Bernoulli per edge, from the parts.
 
 Its target is the step's distribution. `src/tests/distribution.rs` checks it exactly on a 4-node network, with
@@ -116,7 +116,8 @@ Between steps, the discord set is empty.
 1. the proposal draws a toggle;
 2. it is scored on the parts: a dyad of y₀ by the persistence model on y ∩ y₀, any other by the formation model
    on y ∪ y₀ (without persistence, the formation model on y);
-3. it is accepted if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = ±η + log proposal ratio` (−η for a removal);
+3. it is accepted if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = ±log_odds + log proposal ratio` (−log_odds for
+   a removal);
 4. the stopping rule decides whether to go on.
 
 At the end, the degree networks catch up with y.
