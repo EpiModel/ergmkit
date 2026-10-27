@@ -19,14 +19,14 @@ fn example() -> ModelSpec {
 #[cfg(feature = "serde")]
 #[test]
 fn plan_from_a_spec() {
-    use Part::{Constant, Nodal, Residual, Table};
+    use Part::{Constant, Dyadic, Nodal, Residual};
     let spec = example();
     let n = spec.n_stats().unwrap();
     let plan = spec.plan(&vec![0.5; n]).unwrap();
     // edges, nodematch(age.grp, diff), nodefactor(race), nodematch(race, levels), nodemix(role.class),
     // nodecov(age), absdiff(age), concurrent, degrange(from = 3), isolates, then blocks() as a nodemix
     let expected =
-        [Constant, Table, Nodal, Table, Table, Nodal, Residual, Residual, Residual, Residual, Table];
+        [Constant, Dyadic, Nodal, Dyadic, Dyadic, Nodal, Residual, Residual, Residual, Residual, Dyadic];
     assert_eq!(plan.parts, expected);
     let attr = |name: &str, levels| TableAttr { name: name.into(), levels };
     assert_eq!(plan.table, [attr("age.grp", 5), attr("race", 3), attr("role.class", 3)]);
