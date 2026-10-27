@@ -35,6 +35,10 @@ use crate::{Attributes, CatId, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, S
 pub(crate) const MAX_TYPES: usize = 1024;
 
 /// Where a term's contribution to the linear predictor comes from.
+///
+/// It follows from the term's [`Split`], which is the term's alone: a
+/// [`Split::Dyadic`] term goes to the [`Table`](Part::Table) if categorical,
+/// to the [`Residual`](Part::Residual) if not (`absdiff`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
     /// The same for every dyad (`c`).

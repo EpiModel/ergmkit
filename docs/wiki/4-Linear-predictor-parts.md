@@ -22,6 +22,9 @@ instead of every term's.
 
 - **A `Plan`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`), and which
   attributes make up the node types (`TableAttr`: name, levels).
+  - The part follows from the term's shape (`Split::{Constant, Nodal, Dyadic}`, the term's alone): a dyadic
+    term goes to the table if it is categorical, to the remainder if not. The words are defined in
+    [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part).
   - It depends on the model and on which coefficients are −∞, not on the population. The tests make it from a
     spec alone (`ModelSpec::plan`, test-only).
   - A table stops at `MAX_TYPES` (1,024) types; beyond, its terms go to the remainder.

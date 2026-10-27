@@ -1,8 +1,9 @@
 # Concepts
 
 What ergmkit's pieces are, without code. Each section ends with the page that explains it technically. The
-last one, [Notation](#notation-the-greek-letters), says what each Greek letter of the wiki and the code stands
-for.
+last two say what each Greek letter of the wiki and the code stands for ([Notation](#notation-the-greek-letters)),
+and what the words for the parts of the linear predictor mean
+([Terminology](#terminology-a-terms-shape-and-its-part)).
 
 ## A network and its nodes
 
@@ -93,3 +94,30 @@ The wiki and the code keep the usual statistical names. Each stands for:
 | α, alpha | `Calibration::alpha`; `alpha` in R's `calibrate_proposals()` | the calibration's significance level, for each one-sided test (0.05 by default) |
 | δ, delta | `delta`, in the calibration | the margin in a flow's own units: `margin` times the reference's mean |
 | χ², chi2 | `chi2`, in the exact-distribution tests | Pearson's chi-square statistic, which compares many steps' outcomes with their exact distribution |
+
+## Terminology: a term's shape and its part
+
+Two sets of words describe a dyad-independent term's contribution to η. They name different things, which is
+why a term can be dyadic and still not go to the table.
+- **A term's shape** (`Split` in the code) belongs to the term alone: how its contribution varies over the
+  dyads.
+- **A term's part** (`Part`) is where a compiled model stores that contribution. It follows from the shape, and
+  also from whether the term reads categorical attributes, from its coefficients and from how many node types
+  the model has.
+
+| word | in the code | what it is |
+|---|---|---|
+| constant | `Split::Constant`, `Part::Constant`, `c` | a shape and a part: the same for every dyad (`edges`), stored as one number |
+| nodal | `Split::Nodal`, `Part::Nodal`, `a` | a shape and a part: one value per node, a dyad's contribution being the sum of its two nodes' (`nodefactor`, `nodecov`), stored as one number per node |
+| dyadic | `Split::Dyadic` | a shape only: a contribution that depends on the two nodes together (`nodematch`, `nodemix`, `absdiff`). A dyadic term goes to the table or to the remainder |
+| node type | `types`, τ | a node's codes of the attributes the table's terms read, combined into one number (in mixed radix, the first attribute varying fastest) |
+| table | `Part::Table`, `T`, `TableAttr` | the part of the categorical dyadic terms: one value per pair of node types, stored as a types × types table. `TableAttr` lists the attributes that make up the types (name, number of levels), and only those: an attribute read only by `nodefactor` is not in it |
+| remainder | `Part::Residual`, `r` | the terms evaluated at each toggle from their change statistics: the dyad-dependent ones (`concurrent`, the degree terms), and those the other parts cannot hold |
+
+A term the other parts cannot hold goes to the remainder:
+- a numeric dyadic term (`absdiff`): its values do not come in levels, so they cannot index a table;
+- the categorical dyadic terms, when their attributes would make more than 1,024 node types (`MAX_TYPES`);
+- a numeric nodal term (`nodecov`) with a coefficient of −∞, since −∞ × 0 would be NaN.
+
+So "dyadic" says how a term's contribution varies, and "table" how it is stored.
+→ [The linear predictor in parts](4-Linear-predictor-parts.md)
