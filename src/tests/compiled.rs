@@ -36,7 +36,7 @@ impl Population {
     fn attributes(&self) -> Attributes {
         let mut attrs = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs.insert(name, levels, codes.clone()).unwrap();
+            attrs.insert_categorical(name, levels, codes.clone()).unwrap();
         }
         attrs.insert_numeric("age", self.age.clone()).unwrap();
         attrs
@@ -95,10 +95,10 @@ impl Population {
 /// table: evaluated per toggle).
 fn model(attrs: &Attributes, big: bool) -> StergmModel {
     let (age, race, deg, role) = (
-        attrs.get("age.grp").unwrap(),
-        attrs.get("race").unwrap(),
-        attrs.get("deg").unwrap(),
-        attrs.get("role").unwrap(),
+        attrs.get_categorical("age.grp").unwrap(),
+        attrs.get_categorical("race").unwrap(),
+        attrs.get_categorical("deg").unwrap(),
+        attrs.get_categorical("role").unwrap(),
     );
     let x = attrs.get_numeric("age").unwrap();
     let mut formation = Model::new()
@@ -114,7 +114,7 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
         .with(AbsDiff::new(x, 0.5))
         .with(NodeMatch::diff(role));
     if big {
-        formation = formation.with(NodeMatch::new(attrs.get("big").unwrap()));
+        formation = formation.with(NodeMatch::new(attrs.get_categorical("big").unwrap()));
     }
     StergmModel { formation, persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))) }
 }

@@ -2,7 +2,7 @@
 //! nodes' attributes.
 
 use super::{Context, Split, Term, largest_coef};
-use crate::{AttrId, Attributes, Categorical, Dyad};
+use crate::{Attributes, CatId, Categorical, Dyad};
 
 /// ergm's `edges`: the number of edges.
 #[derive(Clone, Copy, Debug, Default)]
@@ -80,7 +80,7 @@ impl Term for NodeMatch {
         true
     }
 
-    fn attributes(&self) -> Vec<AttrId> {
+    fn attributes(&self) -> Vec<CatId> {
         vec![self.attr.id]
     }
 
@@ -125,7 +125,7 @@ impl Term for NodeMix {
         true
     }
 
-    fn attributes(&self) -> Vec<AttrId> {
+    fn attributes(&self) -> Vec<CatId> {
         vec![self.attr.id]
     }
 
@@ -167,7 +167,7 @@ impl Term for NodeFactor {
         true
     }
 
-    fn attributes(&self) -> Vec<AttrId> {
+    fn attributes(&self) -> Vec<CatId> {
         vec![self.attr.id]
     }
 

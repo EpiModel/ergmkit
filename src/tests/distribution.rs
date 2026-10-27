@@ -120,7 +120,7 @@ fn formation_only() {
 #[test]
 fn structural_zero() {
     let mut attrs = Attributes::new(N as usize);
-    let a = attrs.insert("a", 2, vec![0, 0, 1, 1]).unwrap();
+    let a = attrs.insert_categorical("a", 2, vec![0, 0, 1, 1]).unwrap();
     let model = StergmModel {
         formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeMatch::new(a)),
         persistence: Some(Model::new().with(Edges)),
@@ -158,7 +158,7 @@ fn structural_zero() {
 #[test]
 fn weighted_tnt_formation() {
     let mut attrs = Attributes::new(N as usize);
-    let a = attrs.insert("a", 2, vec![0, 0, 0, 1]).unwrap();
+    let a = attrs.insert_categorical("a", 2, vec![0, 0, 0, 1]).unwrap();
     let model = StergmModel {
         formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeFactor::new(a)),
         persistence: None,

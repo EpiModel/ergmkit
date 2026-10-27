@@ -7,15 +7,15 @@
 
 use crate::Error;
 
-/// Position of a column in an [`Attributes`] table.
+/// Position of a categorical column in an [`Attributes`] table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct AttrId(usize);
+pub(crate) struct CatId(usize);
 
 /// A categorical attribute: its column and its number of levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Categorical {
     /// The column.
-    pub id: AttrId,
+    pub id: CatId,
     /// Number of levels: codes are `0..levels`.
     pub levels: u32,
 }
@@ -71,11 +71,16 @@ impl Attributes {
     /// # Errors
     ///
     /// If there is not one code per node, or a code is `levels` or more.
-    pub fn insert(&mut self, name: &str, levels: u32, codes: Vec<u32>) -> Result<Categorical, Error> {
+    pub fn insert_categorical(
+        &mut self,
+        name: &str,
+        levels: u32,
+        codes: Vec<u32>,
+    ) -> Result<Categorical, Error> {
         check_codes(name, levels, &codes, self.n_nodes, 0)?;
         let column = CategoricalColumn { name: name.to_owned(), levels, codes };
         let index = upsert(&mut self.categorical, column, |c| &c.name);
-        Ok(Categorical { id: AttrId(index), levels })
+        Ok(Categorical { id: CatId(index), levels })
     }
 
     /// The attribute `name`.
@@ -83,11 +88,11 @@ impl Attributes {
     /// # Errors
     ///
     /// If there is no such attribute.
-    pub fn get(&self, name: &str) -> Result<Categorical, Error> {
+    pub fn get_categorical(&self, name: &str) -> Result<Categorical, Error> {
         self.categorical
             .iter()
             .position(|c| c.name == name)
-            .map(|i| Categorical { id: AttrId(i), levels: self.categorical[i].levels })
+            .map(|i| Categorical { id: CatId(i), levels: self.categorical[i].levels })
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
 
@@ -96,7 +101,7 @@ impl Attributes {
     ///
     /// # Errors
     ///
-    /// As [`insert`](Self::insert).
+    /// As [`insert_categorical`](Self::insert_categorical).
     pub fn set_codes(&mut self, attr: Categorical, codes: Vec<u32>) -> Result<(), Error> {
         let column = &self.categorical[attr.id.0];
         check_codes(&column.name, column.levels, &codes, self.n_nodes, 0)?;
@@ -174,23 +179,23 @@ impl Attributes {
     }
 
     /// The name of a column.
-    pub fn name(&self, id: AttrId) -> &str {
+    pub fn name(&self, id: CatId) -> &str {
         &self.categorical[id.0].name
     }
 
     /// The number of levels of a column.
-    pub fn levels(&self, id: AttrId) -> u32 {
+    pub fn levels(&self, id: CatId) -> u32 {
         self.categorical[id.0].levels
     }
 
     /// The codes of a column.
-    pub fn codes(&self, id: AttrId) -> &[u32] {
+    pub fn codes(&self, id: CatId) -> &[u32] {
         &self.categorical[id.0].codes
     }
 
     /// The code of `node`.
     #[inline]
-    pub fn code(&self, id: AttrId, node: u32) -> u32 {
+    pub fn code(&self, id: CatId, node: u32) -> u32 {
         self.categorical[id.0].codes[node as usize]
     }
 
@@ -223,7 +228,7 @@ impl Attributes {
 
     /// A table with this one's columns (names, levels) for `n_nodes` nodes, the
     /// codes from `code(column, node)` and the numeric values 0.
-    pub(crate) fn with_nodes(&self, n_nodes: usize, code: impl Fn(AttrId, usize) -> u32) -> Self {
+    pub(crate) fn with_nodes(&self, n_nodes: usize, code: impl Fn(CatId, usize) -> u32) -> Self {
         let categorical = self
             .categorical
             .iter()
@@ -231,7 +236,7 @@ impl Attributes {
             .map(|(i, c)| CategoricalColumn {
                 name: c.name.clone(),
                 levels: c.levels,
-                codes: (0..n_nodes).map(|v| code(AttrId(i), v)).collect(),
+                codes: (0..n_nodes).map(|v| code(CatId(i), v)).collect(),
             })
             .collect();
         let numeric = self

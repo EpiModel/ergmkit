@@ -52,10 +52,10 @@ fn spec_model_gives_the_hand_written_chain() {
         persistence: Some(persistence.build(&attrs).unwrap()),
     };
     let (age, race, deg, role) = (
-        attrs.get("age.grp").unwrap(),
-        attrs.get("race").unwrap(),
-        attrs.get("deg.casl").unwrap(),
-        attrs.get("role.class").unwrap(),
+        attrs.get_categorical("age.grp").unwrap(),
+        attrs.get_categorical("race").unwrap(),
+        attrs.get_categorical("deg.casl").unwrap(),
+        attrs.get_categorical("role.class").unwrap(),
     );
     let reference = StergmModel {
         formation: Model::new()

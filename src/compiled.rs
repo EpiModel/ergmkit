@@ -16,7 +16,7 @@ use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
 use crate::spec::attribute_table;
 use crate::{
-    AttrColumn, AttrId, Attributes, Columns, Dyad, DynNet, Error, ModelSpec, Rng, StergmModel, StergmParts,
+    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, Rng, StergmModel, StergmParts,
     StopControl,
 };
 
@@ -219,7 +219,7 @@ impl CompiledStergm {
 
     /// Updates the parts after the attributes changed at `nodes` (every node
     /// if `None`); only the parts that read `attr`, if given.
-    fn refresh(&mut self, attr: Option<AttrId>, nodes: Option<&[u32]>) {
+    fn refresh(&mut self, attr: Option<CatId>, nodes: Option<&[u32]>) {
         for (p, m) in self.parts.each_with(&self.model) {
             if attr.is_none_or(|id| p.reads(m, id)) {
                 match nodes {
@@ -246,7 +246,7 @@ impl CompiledStergm {
     /// If the model reads no categorical attribute `name`, or the codes do not
     /// cover the nodes or are out of range (then nothing changes).
     pub fn set_codes(&mut self, name: &str, codes: Vec<u32>) -> Result<(), Error> {
-        let attr = self.attrs.get(name)?;
+        let attr = self.attrs.get_categorical(name)?;
         let old = self.attrs.codes(attr.id).to_vec();
         self.attrs.set_codes(attr, codes)?;
         let new = self.attrs.codes(attr.id);
@@ -267,7 +267,7 @@ impl CompiledStergm {
     /// differ in length, a node is outside the population or a code out of
     /// range (then nothing changes).
     pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
-        let attr = self.attrs.get(name)?;
+        let attr = self.attrs.get_categorical(name)?;
         self.attrs.set_codes_at(attr, nodes, codes)?;
         self.refresh(Some(attr.id), Some(nodes));
         Ok(())

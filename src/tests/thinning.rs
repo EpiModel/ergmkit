@@ -34,8 +34,8 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
 fn every_dyad_has_its_probability() {
     let n = 7;
     let mut attrs = Attributes::new(n as usize);
-    let a = attrs.insert("a", 3, vec![0, 1, 2, 0, 1, 2, 1]).unwrap();
-    let b = attrs.insert("b", 2, vec![0, 0, 1, 1, 0, 1, 1]).unwrap();
+    let a = attrs.insert_categorical("a", 3, vec![0, 1, 2, 0, 1, 2, 1]).unwrap();
+    let b = attrs.insert_categorical("b", 2, vec![0, 0, 1, 1, 0, 1, 1]).unwrap();
     let x = attrs.insert_numeric("x", vec![18.0, 25.5, 33.0, 41.2, 52.0, 60.7, 29.9]).unwrap();
     let model = Model::new()
         .with(Edges)
@@ -81,9 +81,9 @@ fn same_as_the_draw_by_types() {
     let n = 400;
     let mut rng = Rng::seed_from(3);
     let mut attrs = Attributes::new(n as usize);
-    let age = attrs.insert("age", 5, (0..n).map(|_| rng.below(5)).collect()).unwrap();
-    let race = attrs.insert("race", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
-    let role = attrs.insert("role", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
+    let age = attrs.insert_categorical("age", 5, (0..n).map(|_| rng.below(5)).collect()).unwrap();
+    let race = attrs.insert_categorical("race", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
+    let role = attrs.insert_categorical("role", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
     let model = Model::new()
         .with(Edges)
         .with(NodeMatch::new(age))

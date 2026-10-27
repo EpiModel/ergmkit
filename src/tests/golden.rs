@@ -25,10 +25,10 @@ mod emhiv {
     /// nodefactor(<degree attribute>) + concurrent + degrange(from = <from>) +
     /// nodematch("role.class", diff = TRUE)`.
     fn ongoing(attrs: &Attributes, degree_attr: &str, from: u32) -> Result<Model, Error> {
-        let age = attrs.get("age.grp")?;
-        let race = attrs.get("race")?;
-        let degree = attrs.get(degree_attr)?;
-        let role = attrs.get("role.class")?;
+        let age = attrs.get_categorical("age.grp")?;
+        let race = attrs.get_categorical("race")?;
+        let degree = attrs.get_categorical(degree_attr)?;
+        let role = attrs.get_categorical("role.class")?;
         Ok(Model::new()
             .with(Edges)
             .with(NodeMatch::diff(age))
@@ -70,17 +70,17 @@ mod emhiv {
     ///
     /// If an attribute the model reads is missing.
     pub fn one_off_formation(attrs: &Attributes) -> Result<Model, Error> {
-        let age = attrs.get("age.grp")?;
-        let race = attrs.get("race")?;
-        let role = attrs.get("role.class")?;
+        let age = attrs.get_categorical("age.grp")?;
+        let race = attrs.get_categorical("race")?;
+        let role = attrs.get_categorical("role.class")?;
         Ok(Model::new()
             .with(Edges)
             .with(NodeMatch::new(age))
             .with(NodeFactor::new(age))
             .with(NodeMatch::new(race))
             .with(NodeFactor::new(race))
-            .with(NodeFactor::new(attrs.get("risk.grp")?))
-            .with(NodeFactor::new(attrs.get("deg.tot")?))
+            .with(NodeFactor::new(attrs.get_categorical("risk.grp")?))
+            .with(NodeFactor::new(attrs.get_categorical("deg.tot")?))
             .with(NodeMatch::diff(role)))
     }
 
@@ -92,7 +92,7 @@ mod emhiv {
     ///
     /// If an attribute the model reads is missing.
     pub fn agemix_persistence(attrs: &Attributes) -> Result<Model, Error> {
-        let age = attrs.get("age.grp")?;
+        let age = attrs.get_categorical("age.grp")?;
         Ok(Model::new().with(Edges).with(NodeMatch::diff(age)))
     }
 
@@ -192,7 +192,7 @@ impl Population {
     fn attributes(&self) -> Attributes {
         let mut attrs = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs.insert(name, levels, codes.clone()).unwrap();
+            attrs.insert_categorical(name, levels, codes.clone()).unwrap();
         }
         attrs
     }

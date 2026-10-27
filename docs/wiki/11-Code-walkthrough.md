@@ -50,7 +50,7 @@ Everything after this point is the crate.
      the same;
    - matches the columns by name: a missing one is `Error::MissingAttribute`, an extra one
      `Error::UnknownAttribute`, a column of the wrong kind `Error::InvalidSpec`;
-   - fills an `Attributes` table (*src/compile/attrs.rs*): `insert` (categorical: name, number of levels,
+   - fills an `Attributes` table (*src/compile/attrs.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
 2. `ModelSpec::build(&attrs)` in *src/spec.rs*, for each spec
    - one `AnyTerm` per `TermSpec`: `TermSpec::NodeMatch { diff: true }` becomes `NodeMatch::diff(age)`,

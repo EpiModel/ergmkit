@@ -38,9 +38,9 @@ step.
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);
 - **numeric columns:** a name, one finite `f64` per node.
 
-**Checked once, used freely.** `insert`, `insert_numeric`, `set_codes`, `set_codes_at` and `push_nodes` check
-lengths, code ranges and finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A term
-then reads `codes(id)` or `values(id)` without checks.
+**Checked once, used freely.** `insert_categorical`, `insert_numeric`, `set_codes`, `set_codes_at` and `push_nodes`
+check lengths, code ranges and finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A
+term then reads `codes(id)` or `values(id)` without checks.
 
 **The population can change.** `subset(nodes)` keeps some nodes (departures); `push_nodes` appends new ones
 (arrivals, with their codes and values); `with_nodes` builds a synthetic table with the same columns. The parts

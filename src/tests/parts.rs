@@ -45,7 +45,7 @@ fn a_numeric_nodal_term_at_minus_inf_is_residual() {
 #[test]
 fn too_many_types_go_to_the_remainder() {
     let mut attrs = Attributes::new(4);
-    let big = attrs.insert("big", MAX_TYPES as u32 + 1, vec![0, 1, 2, 3]).unwrap();
+    let big = attrs.insert_categorical("big", MAX_TYPES as u32 + 1, vec![0, 1, 2, 3]).unwrap();
     let model = Model::new().with(Edges).with(NodeMatch::new(big));
     let plan = Plan::new(&model, &attrs, &Coefs::new(&model, &[-1.0, 0.5]).unwrap());
     assert_eq!(plan.parts, [Part::Constant, Part::Residual]);
@@ -58,15 +58,18 @@ fn population(n: u32) -> Attributes {
     let mut rng = Rng::seed_from(11);
     let mut attrs = Attributes::new(n as usize);
     for (name, levels) in [("age.grp", 5), ("race", 3), ("deg", 3)] {
-        attrs.insert(name, levels, (0..n).map(|_| rng.below(levels)).collect()).unwrap();
+        attrs.insert_categorical(name, levels, (0..n).map(|_| rng.below(levels)).collect()).unwrap();
     }
     attrs.insert_numeric("age", (0..n).map(|_| 18.0 + 40.0 * rng.unif()).collect()).unwrap();
     attrs
 }
 
 fn stergm(attrs: &Attributes) -> StergmModel {
-    let (age, race, deg) =
-        (attrs.get("age.grp").unwrap(), attrs.get("race").unwrap(), attrs.get("deg").unwrap());
+    let (age, race, deg) = (
+        attrs.get_categorical("age.grp").unwrap(),
+        attrs.get_categorical("race").unwrap(),
+        attrs.get_categorical("deg").unwrap(),
+    );
     let formation = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(age))

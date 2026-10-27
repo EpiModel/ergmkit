@@ -24,7 +24,7 @@ pub(crate) use degree::{DegRange, Isolates};
 pub(crate) use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
 pub(crate) use numeric::{AbsDiff, NodeCov};
 
-use crate::{AttrId, Attributes, Dyad};
+use crate::{Attributes, CatId, Dyad};
 use std::fmt::Debug;
 
 /// What a term can read to compute its change statistics.
@@ -68,7 +68,7 @@ pub(crate) trait Term: Debug + Send + Sync {
     fn is_dyad_independent(&self) -> bool;
 
     /// The attributes the term reads.
-    fn attributes(&self) -> Vec<AttrId> {
+    fn attributes(&self) -> Vec<CatId> {
         Vec::new()
     }
 
@@ -168,7 +168,7 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.is_dyad_independent())
     }
 
-    fn attributes(&self) -> Vec<AttrId> {
+    fn attributes(&self) -> Vec<CatId> {
         dispatch!(self, t => t.attributes())
     }
 

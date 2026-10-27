@@ -93,7 +93,7 @@ pub use network::Network;
 pub use rng::Rng;
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, TermSpec};
 
-pub(crate) use compile::attrs::{AttrId, Attributes, Categorical, Numeric};
+pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};
 pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
 pub(crate) use compile::parts::{Parts, StergmParts};
 pub(crate) use engine::DynNet;

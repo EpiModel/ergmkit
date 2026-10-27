@@ -36,7 +36,7 @@ fn network(edges: &[(u32, u32)]) -> Network {
 #[test]
 fn flows_are_the_changes_of_the_statistics() {
     let mut attrs = Attributes::new(6);
-    let a = attrs.insert("a", 2, CODES.to_vec()).unwrap();
+    let a = attrs.insert_categorical("a", 2, CODES.to_vec()).unwrap();
     let model = Model::new().with(Edges).with(NodeMatch::diff(a)).with(DegRange::concurrent()).with(Isolates);
     // formed 0-2, 4-5, 2-5; dissolved 1-2, 3-4; kept 0-1
     let y0 = network(&[(0, 1), (1, 2), (3, 4)]);

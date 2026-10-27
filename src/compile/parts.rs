@@ -28,7 +28,7 @@
 use crate::compile::term::{Context, Split, Term};
 use crate::engine::Toggle;
 use crate::math::eta_from;
-use crate::{AttrId, Attributes, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
+use crate::{Attributes, CatId, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
 
 /// The most node types of a table: beyond, the table terms go to the remainder
 /// (a table has `MAX_TYPES^2` cells).
@@ -88,7 +88,7 @@ impl Plan {
                 _ => Part::Residual,
             })
             .collect();
-        let mut ids: Vec<AttrId> = Vec::new();
+        let mut ids: Vec<CatId> = Vec::new();
         for (term, _) in model.terms.iter().zip(&parts).filter(|(_, p)| **p == Part::Table) {
             for id in term.attributes() {
                 if !ids.contains(&id) {
@@ -132,7 +132,7 @@ impl Plan {
 pub(crate) struct Parts {
     plan: Plan,
     // the plan's table attributes in the population's table
-    ids: Vec<AttrId>,
+    ids: Vec<CatId>,
     coefs: Coefs,
     constant: f64,
     nodal: Vec<f64>,
@@ -223,7 +223,7 @@ impl Parts {
         }
         let radix: Vec<u32> = self.plan.table.iter().map(|a| a.levels).collect();
         // node k and node t + k have type k
-        let decode = |id: AttrId, node: usize| -> u32 {
+        let decode = |id: CatId, node: usize| -> u32 {
             let Some(m) = self.ids.iter().position(|&x| x == id) else { return 0 };
             let mut ty = (node % t) as u32;
             for &r in &radix[..m] {
@@ -295,7 +295,7 @@ impl Parts {
     }
 
     /// Whether a nodal or table term reads the categorical column `id`.
-    pub(crate) fn reads(&self, model: &Model, id: AttrId) -> bool {
+    pub(crate) fn reads(&self, model: &Model, id: CatId) -> bool {
         self.ids.contains(&id) || self.terms_of(model, Part::Nodal).any(|(t, _)| t.attributes().contains(&id))
     }
 
@@ -383,8 +383,8 @@ impl Parts {
 }
 
 /// The ids in `attrs` of a plan's table attributes.
-fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<AttrId>, Error> {
-    plan.table.iter().map(|a| attrs.get(&a.name).map(|c| c.id)).collect()
+fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<CatId>, Error> {
+    plan.table.iter().map(|a| attrs.get_categorical(&a.name).map(|c| c.id)).collect()
 }
 
 /// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.

@@ -525,7 +525,7 @@ impl ModelSpec {
     pub(crate) fn build(&self, attrs: &Attributes) -> Result<Model, Error> {
         self.validate()?;
         let cat = |name: &str| -> Result<Categorical, Error> {
-            let c = attrs.get(name)?;
+            let c = attrs.get_categorical(name)?;
             if c.levels as usize == self.categorical(name)?.len() {
                 Ok(c)
             } else {
@@ -662,7 +662,7 @@ pub(crate) fn attribute_table(
     for a in declared {
         match given.remove(&a.name) {
             Some(AttrColumn::Codes(codes)) if !a.numeric => {
-                attrs.insert(&a.name, a.levels.len() as u32, codes)?;
+                attrs.insert_categorical(&a.name, a.levels.len() as u32, codes)?;
             }
             Some(AttrColumn::Values(values)) if a.numeric => {
                 attrs.insert_numeric(&a.name, values)?;

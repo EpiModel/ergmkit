@@ -1,7 +1,7 @@
 //! ERGM models: lists of terms, and their coefficients.
 
 use crate::compile::term::{AnyTerm, Context, Term};
-use crate::{AttrId, Dyad, Error};
+use crate::{CatId, Dyad, Error};
 use std::ops::Range;
 
 /// An ERGM's statistics: its terms, in order. A spec builds it
@@ -65,7 +65,7 @@ impl Model {
     }
 
     /// The attributes the terms read, in order of first use.
-    pub fn attributes(&self) -> Vec<AttrId> {
+    pub fn attributes(&self) -> Vec<CatId> {
         let mut ids = Vec::new();
         for id in self.terms.iter().flat_map(crate::compile::term::Term::attributes) {
             if !ids.contains(&id) {
