@@ -102,7 +102,10 @@ mod emhiv {
     ///
     /// If an attribute the model reads is missing.
     pub fn main(attrs: &Attributes) -> Result<StergmModel, Error> {
-        Ok(StergmModel { formation: main_formation(attrs)?, persistence: Some(agemix_persistence(attrs)?) })
+        Ok(StergmModel {
+            formation: main_formation(attrs)?,
+            persistence: Some(agemix_persistence(attrs)?),
+        })
     }
 
     /// The casual network's STERGM.
@@ -111,7 +114,10 @@ mod emhiv {
     ///
     /// If an attribute the model reads is missing.
     pub fn casual(attrs: &Attributes) -> Result<StergmModel, Error> {
-        Ok(StergmModel { formation: casual_formation(attrs)?, persistence: Some(agemix_persistence(attrs)?) })
+        Ok(StergmModel {
+            formation: casual_formation(attrs)?,
+            persistence: Some(agemix_persistence(attrs)?),
+        })
     }
 
     /// The one-off network: duration 1, the formation model alone.
@@ -120,7 +126,10 @@ mod emhiv {
     ///
     /// If an attribute the model reads is missing.
     pub fn one_off(attrs: &Attributes) -> Result<StergmModel, Error> {
-        Ok(StergmModel { formation: one_off_formation(attrs)?, persistence: None })
+        Ok(StergmModel {
+            formation: one_off_formation(attrs)?,
+            persistence: None,
+        })
     }
 }
 
@@ -158,7 +167,15 @@ fn draw_types(
     cache: &mut DrawCache,
     rng: &mut Rng,
 ) -> u64 {
-    dn.draw_exact(model, &Parts::new(model, attrs, coefs), attrs, Draw::Types, cache, rng).unwrap()
+    dn.draw_exact(
+        model,
+        &Parts::new(model, attrs, coefs),
+        attrs,
+        Draw::Types,
+        cache,
+        rng,
+    )
+    .unwrap()
 }
 
 const LEVELS: [(&str, u32); 7] = [
@@ -181,7 +198,10 @@ struct Population {
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
         let mut rng = Rng::seed_from(seed);
-        let codes = LEVELS.iter().map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect()).collect();
+        let codes = LEVELS
+            .iter()
+            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .collect();
         Self { codes, rng }
     }
 
@@ -192,7 +212,9 @@ impl Population {
     fn attributes(&self) -> Attributes {
         let mut attrs = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs.insert_categorical(name, levels, codes.clone()).unwrap();
+            attrs
+                .insert_categorical(name, levels, codes.clone())
+                .unwrap();
         }
         attrs
     }
@@ -247,7 +269,9 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64
 
 fn specs() -> Vec<Spec> {
     let mut rng = Rng::seed_from(7);
-    let pers: Vec<f64> = (0..6).map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() }).collect();
+    let pers: Vec<f64> = (0..6)
+        .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
+        .collect();
     let mut one_off: Vec<f64> = (0..23).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
     one_off[0] = -9.0;
     one_off[20] = f64::NEG_INFINITY;
@@ -267,7 +291,13 @@ fn specs() -> Vec<Spec> {
             pers: Some(pers),
             discordance_fraction: 0.5,
         },
-        Spec { name: "one-off", model: emhiv::one_off, form: one_off, pers: None, discordance_fraction: 0.0 },
+        Spec {
+            name: "one-off",
+            model: emhiv::one_off,
+            form: one_off,
+            pers: None,
+            discordance_fraction: 0.0,
+        },
     ]
 }
 
@@ -290,7 +320,12 @@ fn steps() {
         ("casual", 1812, 12_560_180_262_947_479_940),
         ("one-off", 177, 15_625_299_353_261_042_677),
     ];
-    let control = TergmControl { min_proposals: 1_000, max_proposals: 30_000, pval: 0.2, add: 1.0 };
+    let control = TergmControl {
+        min_proposals: 1_000,
+        max_proposals: 30_000,
+        pval: 0.2,
+        add: 1.0,
+    };
     let mut got = Vec::new();
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
@@ -310,7 +345,10 @@ fn steps() {
             let attrs = pop.attributes();
             let model = (spec.model)(&attrs).unwrap();
             let coefs = model.coefs(&form, spec.pers.as_deref()).unwrap();
-            h.word(dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng).into());
+            h.word(
+                dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng)
+                    .into(),
+            );
             h.edges(&dn);
         }
         got.push((spec.name, dn.network().n_edges(), h.0));
@@ -330,11 +368,17 @@ fn exact_draws() {
     let mut h = Digest::new();
     for seed in 0..5 {
         let mut rng = Rng::seed_from(seed);
-        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
+        h.word(draw_types(
+            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+        ));
         h.edges(&dn);
     }
     let got = (dn.network().n_edges(), h.0);
-    assert_eq!(got, (15_705, 6_863_906_942_193_091_930), "(edges, digest) = {got:?}");
+    assert_eq!(
+        got,
+        (15_705, 6_863_906_942_193_091_930),
+        "(edges, digest) = {got:?}"
+    );
 }
 
 /// Cached exact draws, through every path of the cache: the edges coefficient
@@ -364,11 +408,17 @@ fn cached_exact_draws() {
         let attrs = pop.attributes();
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
-        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
+        h.word(draw_types(
+            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+        ));
         h.edges(&dn);
     }
     let got = (dn.network().n_edges(), h.0);
-    assert_eq!(got, (19_821, 6_406_457_143_842_583_246), "(edges, digest) = {got:?}");
+    assert_eq!(
+        got,
+        (19_821, 6_406_457_143_842_583_246),
+        "(edges, digest) = {got:?}"
+    );
 }
 
 /// A cache kept by the caller across networks rebuilt at every draw (the
@@ -395,10 +445,16 @@ fn kept_cache_draws() {
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
         let mut dn = DynNet::new(pop.n(), []);
-        h.word(draw_types(&mut dn, &model, &coefs, &attrs, &mut cache, &mut rng));
+        h.word(draw_types(
+            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+        ));
         h.edges(&dn);
         n_edges = dn.network().n_edges();
     }
     let got = (n_edges, h.0);
-    assert_eq!(got, (18_838, 15_078_566_081_462_017_957), "(edges, digest) = {got:?}");
+    assert_eq!(
+        got,
+        (18_838, 15_078_566_081_462_017_957),
+        "(edges, digest) = {got:?}"
+    );
 }

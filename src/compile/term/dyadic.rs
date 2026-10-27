@@ -39,12 +39,20 @@ pub(crate) struct NodeMatch {
 impl NodeMatch {
     /// `nodematch(attr)`: one statistic.
     pub fn new(attr: Categorical) -> Self {
-        Self { attr, diff: false, keep: u64::MAX }
+        Self {
+            attr,
+            diff: false,
+            keep: u64::MAX,
+        }
     }
 
     /// `nodematch(attr, diff = TRUE)`: one statistic per level.
     pub fn diff(attr: Categorical) -> Self {
-        Self { attr, diff: true, keep: u64::MAX }
+        Self {
+            attr,
+            diff: true,
+            keep: u64::MAX,
+        }
     }
 
     /// `nodematch(attr, levels = ...)` with `diff = FALSE`: one statistic, the
@@ -58,19 +66,28 @@ impl NodeMatch {
             assert!(l < 64, "nodematch levels: 64 at most");
             m | 1 << l
         });
-        Self { attr, diff: false, keep }
+        Self {
+            attr,
+            diff: false,
+            keep,
+        }
     }
 }
 
 impl Term for NodeMatch {
     fn len(&self) -> usize {
-        if self.diff { self.attr.levels as usize } else { 1 }
+        if self.diff {
+            self.attr.levels as usize
+        } else {
+            1
+        }
     }
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         let a = codes[dyad.low() as usize];
-        if a == codes[dyad.high() as usize] && (self.keep == u64::MAX || (a < 64 && self.keep >> a & 1 == 1))
+        if a == codes[dyad.high() as usize]
+            && (self.keep == u64::MAX || (a < 64 && self.keep >> a & 1 == 1))
         {
             out[if self.diff { a as usize } else { 0 }] += 1.0;
         }
@@ -116,7 +133,10 @@ impl Term for NodeMix {
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
-        let (a, b) = (codes[dyad.low() as usize] as usize, codes[dyad.high() as usize] as usize);
+        let (a, b) = (
+            codes[dyad.low() as usize] as usize,
+            codes[dyad.high() as usize] as usize,
+        );
         let (a, b) = if a <= b { (a, b) } else { (b, a) };
         out[b * (b + 1) / 2 + a] += 1.0;
     }

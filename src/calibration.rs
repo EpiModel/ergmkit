@@ -143,22 +143,32 @@ impl Calibration {
     pub(crate) fn check(&self) -> Result<(), Error> {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         if self.ladder.is_empty() || !self.ladder.iter().all(|&c| positive(c)) {
-            return Err(Error::InvalidControl("calibration: the ladder must be finite positive numbers"));
+            return Err(Error::InvalidControl(
+                "calibration: the ladder must be finite positive numbers",
+            ));
         }
         if self.ladder.windows(2).any(|w| w[0] >= w[1]) {
-            return Err(Error::InvalidControl("calibration: the ladder must be increasing"));
+            return Err(Error::InvalidControl(
+                "calibration: the ladder must be increasing",
+            ));
         }
         if !positive(self.reference) {
-            return Err(Error::InvalidControl("calibration: the reference must be finite and positive"));
+            return Err(Error::InvalidControl(
+                "calibration: the reference must be finite and positive",
+            ));
         }
         if self.replicates < 2 {
             return Err(Error::InvalidControl("calibration: at least 2 replicates"));
         }
         if !positive(self.margin) {
-            return Err(Error::InvalidControl("calibration: the margin must be finite and positive"));
+            return Err(Error::InvalidControl(
+                "calibration: the margin must be finite and positive",
+            ));
         }
         if !(self.alpha > 0.0 && self.alpha < 0.5) {
-            return Err(Error::InvalidControl("calibration: alpha must be in (0, 0.5)"));
+            return Err(Error::InvalidControl(
+                "calibration: alpha must be in (0, 0.5)",
+            ));
         }
         if !(self.safety.is_finite() && self.safety >= 1.0) {
             return Err(Error::InvalidControl(
@@ -212,14 +222,24 @@ impl Calibration {
                     let (lo, hi) = if flow.mean == 0.0 {
                         (f64::NAN, f64::NAN)
                     } else {
-                        ((diff - z * se) / flow.mean.abs(), (diff + z * se) / flow.mean.abs())
+                        (
+                            (diff - z * se) / flow.mean.abs(),
+                            (diff + z * se) / flow.mean.abs(),
+                        )
                     };
                     lower.push(lo);
                     upper.push(hi);
                     equivalent.push(lo > -self.margin && hi < self.margin);
                 }
                 let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
-                Rung { per_node, mean: c.mean.clone(), lower, upper, equivalent, passes }
+                Rung {
+                    per_node,
+                    mean: c.mean.clone(),
+                    lower,
+                    upper,
+                    equivalent,
+                    passes,
+                }
             })
             .collect();
         let threshold = if flows.iter().any(|f| f.tested) {
@@ -227,7 +247,12 @@ impl Calibration {
         } else {
             None
         };
-        CalibrationReport { flows, rungs, threshold, per_node: threshold.map(|t| t * self.safety) }
+        CalibrationReport {
+            flows,
+            rungs,
+            threshold,
+            per_node: threshold.map(|t| t * self.safety),
+        }
     }
 }
 
@@ -242,7 +267,11 @@ pub(crate) struct Moments {
 impl Moments {
     /// No observations of `len` flows.
     pub(crate) fn new(len: usize) -> Self {
-        Self { n: 0, mean: vec![0.0; len], m2: vec![0.0; len] }
+        Self {
+            n: 0,
+            mean: vec![0.0; len],
+            m2: vec![0.0; len],
+        }
     }
 
     /// Adds an observation (Welford's update).
@@ -278,7 +307,15 @@ pub(crate) fn add_flows(
     let mut degrees = start.to_vec();
     let mut row = vec![0.0; formation.len()];
     for &d in y1.edges().iter().filter(|&&d| !y0.contains(d)) {
-        formation.add_change(&Context { degrees: &degrees, attrs }, d, false, &mut row);
+        formation.add_change(
+            &Context {
+                degrees: &degrees,
+                attrs,
+            },
+            d,
+            false,
+            &mut row,
+        );
         degrees[d.low() as usize] += 1;
         degrees[d.high() as usize] += 1;
     }
@@ -288,7 +325,15 @@ pub(crate) fn add_flows(
     degrees.copy_from_slice(start);
     let mut row = vec![0.0; dissolution.len()];
     for &d in y0.edges().iter().filter(|&&d| !y1.contains(d)) {
-        dissolution.add_change(&Context { degrees: &degrees, attrs }, d, true, &mut row);
+        dissolution.add_change(
+            &Context {
+                degrees: &degrees,
+                attrs,
+            },
+            d,
+            true,
+            &mut row,
+        );
         degrees[d.low() as usize] -= 1;
         degrees[d.high() as usize] -= 1;
     }

@@ -2,12 +2,15 @@
 //! blocks, validation and JSON.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec,
-    Rng, TermSpec,
+    AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
+    ModelSpec, Rng, TermSpec,
 };
 
 fn race_age() -> Vec<AttrSpec> {
-    vec![AttrSpec::categorical("race", &["B", "H", "W"]), AttrSpec::numeric("age")]
+    vec![
+        AttrSpec::categorical("race", &["B", "H", "W"]),
+        AttrSpec::numeric("age"),
+    ]
 }
 
 #[test]
@@ -16,18 +19,36 @@ fn names_follow_ergm() {
         race_age(),
         vec![
             TermSpec::Edges,
-            TermSpec::NodeMatch { attr: "race".into(), diff: false, levels: None },
-            TermSpec::NodeMatch { attr: "race".into(), diff: true, levels: None },
+            TermSpec::NodeMatch {
+                attr: "race".into(),
+                diff: false,
+                levels: None,
+            },
+            TermSpec::NodeMatch {
+                attr: "race".into(),
+                diff: true,
+                levels: None,
+            },
             TermSpec::NodeMatch {
                 attr: "race".into(),
                 diff: false,
                 levels: Some(vec!["B".into(), "W".into()]),
             },
-            TermSpec::NodeFactor { attr: "race".into() },
-            TermSpec::NodeMix { attr: "race".into() },
+            TermSpec::NodeFactor {
+                attr: "race".into(),
+            },
+            TermSpec::NodeMix {
+                attr: "race".into(),
+            },
             TermSpec::NodeCov { attr: "age".into() },
-            TermSpec::AbsDiff { attr: "age".into(), pow: 1.0 },
-            TermSpec::AbsDiff { attr: "age".into(), pow: 2.0 },
+            TermSpec::AbsDiff {
+                attr: "age".into(),
+                pow: 1.0,
+            },
+            TermSpec::AbsDiff {
+                attr: "age".into(),
+                pow: 2.0,
+            },
             TermSpec::Concurrent,
             TermSpec::DegRange { from: 3 },
             TermSpec::Isolates,
@@ -59,11 +80,23 @@ fn names_follow_ergm() {
     assert_eq!(spec.names().unwrap(), expected);
     let n = 30;
     let columns = vec![
-        ("race".to_owned(), AttrColumn::Codes((0..n).map(|v| v % 3).collect())),
-        ("age".to_owned(), AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())),
+        (
+            "race".to_owned(),
+            AttrColumn::Codes((0..n).map(|v| v % 3).collect()),
+        ),
+        (
+            "age".to_owned(),
+            AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect()),
+        ),
     ];
-    let stats =
-        spec.change_stats(n, columns, &[Dyad::new(0, 1)], &[Dyad::new(0, 3), Dyad::new(0, 1)]).unwrap();
+    let stats = spec
+        .change_stats(
+            n,
+            columns,
+            &[Dyad::new(0, 1)],
+            &[Dyad::new(0, 3), Dyad::new(0, 1)],
+        )
+        .unwrap();
     assert_eq!(stats.len(), 2 * expected.len());
     // edges, then nodematch(race): nodes 0 and 3 have the same race
     assert_eq!(stats[..2], [1.0, 1.0]);
@@ -75,22 +108,42 @@ fn coefficients_by_name() {
         race_age(),
         vec![
             TermSpec::Edges,
-            TermSpec::NodeFactor { attr: "race".into() },
-            TermSpec::NodeMatch { attr: "race".into(), diff: true, levels: None },
+            TermSpec::NodeFactor {
+                attr: "race".into(),
+            },
+            TermSpec::NodeMatch {
+                attr: "race".into(),
+                diff: true,
+                levels: None,
+            },
         ],
     );
     // a fit that dropped nodefactor's first level, with offsets
-    let names =
-        ["edges", "nodefactor.race.H", "nodefactor.race.W", "offset(nodematch.race.B)", "nodematch.race.W"];
+    let names = [
+        "edges",
+        "nodefactor.race.H",
+        "nodefactor.race.W",
+        "offset(nodematch.race.B)",
+        "nodematch.race.W",
+    ];
     let values = [-5.0, 0.2, 0.3, f64::NEG_INFINITY, 0.7];
     let coefs = spec.coefs_by_name(&names, &values).unwrap();
     assert_eq!(coefs, [-5.0, 0.0, 0.2, 0.3, f64::NEG_INFINITY, 0.0, 0.7]);
     assert_eq!(spec.coef_index(&names).unwrap(), [0, 2, 3, 4, 6]);
-    assert!(matches!(spec.coef_index(&["nodefactor.race.X"]), Err(Error::InvalidSpec(_))));
-    assert!(matches!(spec.coef_index(&["edges", "offset(edges)"]), Err(Error::InvalidSpec(_))));
+    assert!(matches!(
+        spec.coef_index(&["nodefactor.race.X"]),
+        Err(Error::InvalidSpec(_))
+    ));
+    assert!(matches!(
+        spec.coef_index(&["edges", "offset(edges)"]),
+        Err(Error::InvalidSpec(_))
+    ));
     // the same name twice in the spec cannot be matched
     let twice = ModelSpec::new(race_age(), vec![TermSpec::Edges, TermSpec::Edges]);
-    assert!(matches!(twice.coef_index(&["edges"]), Err(Error::InvalidSpec(_))));
+    assert!(matches!(
+        twice.coef_index(&["edges"]),
+        Err(Error::InvalidSpec(_))
+    ));
 }
 
 #[test]
@@ -109,13 +162,19 @@ fn blocks_are_structural_zeros() {
     let mut rng = Rng::seed_from(1);
     for draw in [Draw::Types, Draw::Thinning] {
         let columns: Columns = vec![("sex".to_owned(), AttrColumn::Codes(codes.clone()))];
-        let control = Control { mode: Mode::Exact(draw), ..Control::default() };
+        let control = Control {
+            mode: Mode::Exact(draw),
+            ..Control::default()
+        };
         let mut model =
             CompiledStergm::new((&spec, &[-4.0, 0.0, 0.0]), None, n, columns, [], control).unwrap();
         assert_eq!(model.step(&mut rng), 0);
         let e = model.network().edges();
         assert!(e.len() > 100);
-        assert!(e.iter().all(|d| codes[d.low() as usize] != codes[d.high() as usize]));
+        assert!(
+            e.iter()
+                .all(|d| codes[d.low() as usize] != codes[d.high() as usize])
+        );
     }
 }
 
@@ -127,12 +186,28 @@ fn invalid_specs_are_refused() {
     };
     bad(vec![TermSpec::NodeFactor { attr: "sex".into() }]);
     bad(vec![TermSpec::NodeFactor { attr: "age".into() }]);
-    bad(vec![TermSpec::NodeCov { attr: "race".into() }]);
-    bad(vec![TermSpec::NodeMatch { attr: "race".into(), diff: true, levels: Some(vec!["B".into()]) }]);
-    bad(vec![TermSpec::NodeMatch { attr: "race".into(), diff: false, levels: Some(vec!["Q".into()]) }]);
-    bad(vec![TermSpec::AbsDiff { attr: "age".into(), pow: f64::NAN }]);
+    bad(vec![TermSpec::NodeCov {
+        attr: "race".into(),
+    }]);
+    bad(vec![TermSpec::NodeMatch {
+        attr: "race".into(),
+        diff: true,
+        levels: Some(vec!["B".into()]),
+    }]);
+    bad(vec![TermSpec::NodeMatch {
+        attr: "race".into(),
+        diff: false,
+        levels: Some(vec!["Q".into()]),
+    }]);
+    bad(vec![TermSpec::AbsDiff {
+        attr: "age".into(),
+        pow: f64::NAN,
+    }]);
     bad(vec![TermSpec::DegRange { from: 0 }]);
-    let twice = ModelSpec::new(vec![AttrSpec::categorical("race", &["B", "B"])], vec![TermSpec::Edges]);
+    let twice = ModelSpec::new(
+        vec![AttrSpec::categorical("race", &["B", "B"])],
+        vec![TermSpec::Edges],
+    );
     assert!(twice.validate().is_err());
     let mut old = ModelSpec::new(race_age(), vec![TermSpec::Edges]);
     old.version = 2;
@@ -148,10 +223,21 @@ fn invalid_specs_are_refused() {
         stats(vec![(name("race"), values()), (name("age"), values())]),
         Err(Error::InvalidSpec(_))
     ));
-    assert!(matches!(stats(vec![(name("race"), codes())]), Err(Error::MissingAttribute(_))));
-    let extra = vec![(name("race"), codes()), (name("age"), values()), (name("sex"), codes())];
+    assert!(matches!(
+        stats(vec![(name("race"), codes())]),
+        Err(Error::MissingAttribute(_))
+    ));
+    let extra = vec![
+        (name("race"), codes()),
+        (name("age"), values()),
+        (name("sex"), codes()),
+    ];
     assert!(matches!(stats(extra), Err(Error::UnknownAttribute(_))));
-    let twice = vec![(name("race"), codes()), (name("age"), values()), (name("race"), codes())];
+    let twice = vec![
+        (name("race"), codes()),
+        (name("age"), values()),
+        (name("race"), codes()),
+    ];
     assert!(matches!(stats(twice), Err(Error::InvalidSpec(_))));
 }
 
@@ -168,14 +254,22 @@ fn json_round_trip() {
         "blocks": [{"attr": "race", "pairs": [["B", "W"]]}]}"#;
     let spec: ModelSpec = serde_json::from_str(text).unwrap();
     spec.validate().unwrap();
-    assert_eq!(spec.terms[4], TermSpec::AbsDiff { attr: "age".into(), pow: 1.0 });
+    assert_eq!(
+        spec.terms[4],
+        TermSpec::AbsDiff {
+            attr: "age".into(),
+            pow: 1.0
+        }
+    );
     assert_eq!(spec.n_stats().unwrap(), 1 + 3 + 1 + 3 + 1 + 1 + 1 + 1);
     let back: ModelSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
     assert_eq!(back, spec);
     // unknown fields and terms are errors
     assert!(
-        serde_json::from_str::<ModelSpec>(r#"{"ergmkit": 1, "attributes": [], "terms": [], "x": 1}"#)
-            .is_err()
+        serde_json::from_str::<ModelSpec>(
+            r#"{"ergmkit": 1, "attributes": [], "terms": [], "x": 1}"#
+        )
+        .is_err()
     );
     let unknown = r#"{"ergmkit": 1, "attributes": [], "terms": [{"term": "gwesp", "decay": 0.5}]}"#;
     assert!(serde_json::from_str::<ModelSpec>(unknown).is_err());
@@ -201,12 +295,34 @@ fn example_spec_file() {
     expected.extend((1..=5).map(|l| format!("nodematch.age.grp.{l}")));
     expected.extend(["B", "H", "W"].map(|l| format!("nodefactor.race.{l}")));
     expected.push("nodematch.race".to_owned());
-    for (a, b) in [("I", "I"), ("I", "R"), ("R", "R"), ("I", "V"), ("R", "V"), ("V", "V")] {
+    for (a, b) in [
+        ("I", "I"),
+        ("I", "R"),
+        ("R", "R"),
+        ("I", "V"),
+        ("R", "V"),
+        ("V", "V"),
+    ] {
         expected.push(format!("mix.role.class.{a}.{b}"));
     }
-    expected.extend(["nodecov.age", "absdiff0.5.age", "concurrent", "deg3+", "isolates"].map(str::to_owned));
+    expected.extend(
+        [
+            "nodecov.age",
+            "absdiff0.5.age",
+            "concurrent",
+            "deg3+",
+            "isolates",
+        ]
+        .map(str::to_owned),
+    );
     assert_eq!(spec.names().unwrap(), expected);
-    assert_eq!(spec.blocks[0].pairs, [["I".to_owned(), "I".to_owned()], ["R".to_owned(), "R".to_owned()]]);
+    assert_eq!(
+        spec.blocks[0].pairs,
+        [
+            ["I".to_owned(), "I".to_owned()],
+            ["R".to_owned(), "R".to_owned()]
+        ]
+    );
     // it builds: 21 statistics (the blocks are not among them)
     let n = 20;
     let columns = spec
@@ -221,7 +337,12 @@ fn example_spec_file() {
             (a.name.clone(), column)
         })
         .collect();
-    assert_eq!(spec.change_stats(n, columns, &[], &[Dyad::new(0, 1)]).unwrap().len(), 21);
+    assert_eq!(
+        spec.change_stats(n, columns, &[], &[Dyad::new(0, 1)])
+            .unwrap()
+            .len(),
+        21
+    );
     let back: ModelSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
     assert_eq!(back, spec);
 }

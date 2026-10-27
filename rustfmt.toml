@@ -1,2 +1,2 @@
-max_width = 110
-use_small_heuristics = "Max"
+# rustfmt's defaults. The file stays so that, where the crate is a subtree of
+# another repository, rustfmt does not take that repository's settings.

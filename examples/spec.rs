@@ -6,18 +6,28 @@
 use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 
 fn main() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/spec-example.json"))
-        .expect("the example spec");
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/spec-example.json"
+    ))
+    .expect("the example spec");
     let formation: ModelSpec = serde_json::from_str(&text).expect("a model spec");
     let names = formation.names().expect("a valid spec");
     println!("{} statistics: {}", names.len(), names.join(" "));
 
     // a fit's coefficients, by ergm's names; the statistics it does not name get 0
-    let fit = [("edges", -9.0), ("nodematch.race", 0.5), ("absdiff0.5.age", -0.4), ("concurrent", -1.0)];
+    let fit = [
+        ("edges", -9.0),
+        ("nodematch.race", 0.5),
+        ("absdiff0.5.age", -0.4),
+        ("concurrent", -1.0),
+    ];
     let mut fit: Vec<(&str, f64)> = fit.to_vec();
     fit.push(("deg3+", f64::NEG_INFINITY)); // a degree cap of 2
     let (fit_names, fit_values): (Vec<&str>, Vec<f64>) = fit.into_iter().unzip();
-    let form_coefs = formation.coefs_by_name(&fit_names, &fit_values).expect("coefficients");
+    let form_coefs = formation
+        .coefs_by_name(&fit_names, &fit_values)
+        .expect("coefficients");
 
     // persistence ~ edges, on the same attributes
     let persistence = ModelSpec::new(formation.attributes.clone(), vec![TermSpec::Edges]);

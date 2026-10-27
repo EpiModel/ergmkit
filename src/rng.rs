@@ -27,7 +27,9 @@ impl Rng {
     /// A generator seeded with `seed` (splitmix64 fills the state).
     pub fn seed_from(seed: u64) -> Self {
         let mut x = seed;
-        Self { state: std::array::from_fn(|_| splitmix64(&mut x)) }
+        Self {
+            state: std::array::from_fn(|_| splitmix64(&mut x)),
+        }
     }
 
     /// The next 64 random bits.
@@ -80,7 +82,12 @@ mod tests {
     #[test]
     fn default_is_seed_zero() {
         // splitmix64's expansion of seed 0
-        let c = [0xe220_a839_7b1d_cdaf, 0x6e78_9e6a_a1b9_65f4, 0x06c4_5d18_8009_454f, 0xf88b_b8a8_724c_81ec];
+        let c = [
+            0xe220_a839_7b1d_cdaf,
+            0x6e78_9e6a_a1b9_65f4,
+            0x06c4_5d18_8009_454f,
+            0xf88b_b8a8_724c_81ec,
+        ];
         assert_eq!(Rng::default().state, c);
     }
 

@@ -85,11 +85,26 @@ impl fmt::Display for Error {
                 let (i, j) = d.nodes();
                 write!(f, "edge ({i}, {j}) given twice")
             }
-            Self::AttributeLength { name, expected, found } => {
-                write!(f, "attribute `{name}` has {found} codes for {expected} nodes")
+            Self::AttributeLength {
+                name,
+                expected,
+                found,
+            } => {
+                write!(
+                    f,
+                    "attribute `{name}` has {found} codes for {expected} nodes"
+                )
             }
-            Self::CodeOutOfRange { name, node, code, levels } => {
-                write!(f, "attribute `{name}`: node {node} has code {code}, above its {levels} levels")
+            Self::CodeOutOfRange {
+                name,
+                node,
+                code,
+                levels,
+            } => {
+                write!(
+                    f,
+                    "attribute `{name}`: node {node} has code {code}, above its {levels} levels"
+                )
             }
             Self::CoefLength { expected, found } => {
                 write!(f, "{found} coefficients for {expected} statistics")
@@ -99,7 +114,10 @@ impl fmt::Display for Error {
                 "coefficient {index} is {value}: coefficients are finite or -Inf (structural zeros)"
             ),
             Self::PersistenceMismatch => {
-                write!(f, "persistence coefficients must be given exactly when the model has persistence")
+                write!(
+                    f,
+                    "persistence coefficients must be given exactly when the model has persistence"
+                )
             }
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),

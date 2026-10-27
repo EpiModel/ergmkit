@@ -57,7 +57,11 @@ pub(crate) struct Attributes {
 impl Attributes {
     /// A table for `n_nodes` nodes, without columns.
     pub fn new(n_nodes: usize) -> Self {
-        Self { n_nodes, categorical: Vec::new(), numeric: Vec::new() }
+        Self {
+            n_nodes,
+            categorical: Vec::new(),
+            numeric: Vec::new(),
+        }
     }
 
     /// Number of nodes.
@@ -78,9 +82,16 @@ impl Attributes {
         codes: Vec<u32>,
     ) -> Result<Categorical, Error> {
         check_codes(name, levels, &codes, self.n_nodes, 0)?;
-        let column = CategoricalColumn { name: name.to_owned(), levels, codes };
+        let column = CategoricalColumn {
+            name: name.to_owned(),
+            levels,
+            codes,
+        };
         let index = upsert(&mut self.categorical, column, |c| &c.name);
-        Ok(Categorical { id: CatId(index), levels })
+        Ok(Categorical {
+            id: CatId(index),
+            levels,
+        })
     }
 
     /// The attribute `name`.
@@ -92,7 +103,10 @@ impl Attributes {
         self.categorical
             .iter()
             .position(|c| c.name == name)
-            .map(|i| Categorical { id: CatId(i), levels: self.categorical[i].levels })
+            .map(|i| Categorical {
+                id: CatId(i),
+                levels: self.categorical[i].levels,
+            })
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
 
@@ -117,7 +131,14 @@ impl Attributes {
     /// If there is not one value per node, or a value is not finite.
     pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
         check_values(name, &values, self.n_nodes, 0)?;
-        let index = upsert(&mut self.numeric, NumericColumn { name: name.to_owned(), values }, |c| &c.name);
+        let index = upsert(
+            &mut self.numeric,
+            NumericColumn {
+                name: name.to_owned(),
+                values,
+            },
+            |c| &c.name,
+        );
         Ok(Numeric { id: NumId(index) })
     }
 
@@ -155,7 +176,12 @@ impl Attributes {
     ///
     /// If `nodes` and `codes` differ in length, a node is outside the table or
     /// a code is out of range (then nothing changes).
-    pub fn set_codes_at(&mut self, attr: Categorical, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
+    pub fn set_codes_at(
+        &mut self,
+        attr: Categorical,
+        nodes: &[u32],
+        codes: &[u32],
+    ) -> Result<(), Error> {
         let column = &self.categorical[attr.id.0];
         if nodes.len() != codes.len() {
             return Err(Error::AttributeLength {
@@ -169,7 +195,12 @@ impl Attributes {
         }
         if let Some((k, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= column.levels) {
             let (name, levels) = (column.name.clone(), column.levels);
-            return Err(Error::CodeOutOfRange { name, node: nodes[k] as usize, code, levels });
+            return Err(Error::CodeOutOfRange {
+                name,
+                node: nodes[k] as usize,
+                code,
+                levels,
+            });
         }
         let column = &mut self.categorical[attr.id.0];
         for (&v, &c) in nodes.iter().zip(codes) {
@@ -206,9 +237,16 @@ impl Attributes {
     ///
     /// If the columns differ in number from the table's, or a column's length
     /// from `n_new`, or a code or value is out of range (then nothing changes).
-    pub fn push_nodes(&mut self, n_new: usize, codes: &[Vec<u32>], values: &[Vec<f64>]) -> Result<(), Error> {
+    pub fn push_nodes(
+        &mut self,
+        n_new: usize,
+        codes: &[Vec<u32>],
+        values: &[Vec<f64>],
+    ) -> Result<(), Error> {
         if codes.len() != self.categorical.len() || values.len() != self.numeric.len() {
-            return Err(Error::InvalidInput("new nodes: one column per attribute of the table"));
+            return Err(Error::InvalidInput(
+                "new nodes: one column per attribute of the table",
+            ));
         }
         for (column, new) in self.categorical.iter().zip(codes) {
             check_codes(&column.name, column.levels, new, n_new, self.n_nodes)?;
@@ -242,9 +280,16 @@ impl Attributes {
         let numeric = self
             .numeric
             .iter()
-            .map(|c| NumericColumn { name: c.name.clone(), values: vec![0.0; n_nodes] })
+            .map(|c| NumericColumn {
+                name: c.name.clone(),
+                values: vec![0.0; n_nodes],
+            })
             .collect();
-        Self { n_nodes, categorical, numeric }
+        Self {
+            n_nodes,
+            categorical,
+            numeric,
+        }
     }
 
     /// A table with the same columns, for the nodes `nodes` of this one
@@ -268,7 +313,11 @@ impl Attributes {
                 values: nodes.iter().map(|&v| c.values[v as usize]).collect(),
             })
             .collect();
-        Self { n_nodes: nodes.len(), categorical, numeric }
+        Self {
+            n_nodes: nodes.len(),
+            categorical,
+            numeric,
+        }
     }
 }
 
@@ -283,22 +332,43 @@ fn check_codes(
     first_node: usize,
 ) -> Result<(), Error> {
     if codes.len() != expected {
-        return Err(Error::AttributeLength { name: name.to_owned(), expected, found: codes.len() });
+        return Err(Error::AttributeLength {
+            name: name.to_owned(),
+            expected,
+            found: codes.len(),
+        });
     }
     if let Some((k, &code)) = codes.iter().enumerate().find(|&(_, &c)| c >= levels) {
-        return Err(Error::CodeOutOfRange { name: name.to_owned(), node: first_node + k, code, levels });
+        return Err(Error::CodeOutOfRange {
+            name: name.to_owned(),
+            node: first_node + k,
+            code,
+            levels,
+        });
     }
     Ok(())
 }
 
 /// The values of numeric attribute `name`, checked: `expected` of them, all
 /// finite; errors number the nodes from `first_node`.
-fn check_values(name: &str, values: &[f64], expected: usize, first_node: usize) -> Result<(), Error> {
+fn check_values(
+    name: &str,
+    values: &[f64],
+    expected: usize,
+    first_node: usize,
+) -> Result<(), Error> {
     if values.len() != expected {
-        return Err(Error::AttributeLength { name: name.to_owned(), expected, found: values.len() });
+        return Err(Error::AttributeLength {
+            name: name.to_owned(),
+            expected,
+            found: values.len(),
+        });
     }
     if let Some(k) = values.iter().position(|v| !v.is_finite()) {
-        return Err(Error::NonFiniteValue { name: name.to_owned(), node: first_node + k });
+        return Err(Error::NonFiniteValue {
+            name: name.to_owned(),
+            node: first_node + k,
+        });
     }
     Ok(())
 }

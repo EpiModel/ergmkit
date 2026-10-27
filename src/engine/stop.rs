@@ -40,7 +40,10 @@ pub(crate) enum Stop {
     Tergm(TergmStop),
     /// A number of proposals fixed at the start of each step: per node, or
     /// per step.
-    Count { per_node: Option<f64>, proposals: u32 },
+    Count {
+        per_node: Option<f64>,
+        proposals: u32,
+    },
 }
 
 impl Stop {
@@ -55,15 +58,25 @@ impl Stop {
             StopControl::Tergm(c) => Self::Tergm(TergmStop::new(c)?),
             StopControl::PerNode(k) => {
                 if !(k.is_finite() && k > 0.0) {
-                    return Err(Error::InvalidControl("proposals per node must be finite and positive"));
+                    return Err(Error::InvalidControl(
+                        "proposals per node must be finite and positive",
+                    ));
                 }
-                Self::Count { per_node: Some(k), proposals: 1 }
+                Self::Count {
+                    per_node: Some(k),
+                    proposals: 1,
+                }
             }
             StopControl::Fixed(proposals) => {
                 if proposals == 0 {
-                    return Err(Error::InvalidControl("a fixed number of proposals must be at least 1"));
+                    return Err(Error::InvalidControl(
+                        "a fixed number of proposals must be at least 1",
+                    ));
                 }
-                Self::Count { per_node: None, proposals }
+                Self::Count {
+                    per_node: None,
+                    proposals,
+                }
             }
         })
     }
@@ -73,7 +86,10 @@ impl Stop {
     pub(crate) fn start(&mut self, n_nodes: u32) {
         match self {
             Self::Tergm(s) => s.start(),
-            Self::Count { per_node: Some(k), proposals } => {
+            Self::Count {
+                per_node: Some(k),
+                proposals,
+            } => {
                 *proposals = ((*k * f64::from(n_nodes)).round() as u32).max(1);
             }
             Self::Count { per_node: None, .. } => {}
@@ -110,7 +126,12 @@ pub struct TergmControl {
 impl Default for TergmControl {
     /// tergm's defaults (`control.simulate.formula.tergm()`).
     fn default() -> Self {
-        Self { min_proposals: 1000, max_proposals: 100_000, pval: 0.5, add: 1.0 }
+        Self {
+            min_proposals: 1000,
+            max_proposals: 100_000,
+            pval: 0.5,
+            add: 1.0,
+        }
     }
 }
 
@@ -140,7 +161,9 @@ impl TergmStop {
     /// is at least 0.
     pub(crate) fn new(control: TergmControl) -> Result<Self, Error> {
         if control.min_proposals < 1 || control.max_proposals < control.min_proposals {
-            return Err(Error::InvalidControl("need 1 <= min_proposals <= max_proposals"));
+            return Err(Error::InvalidControl(
+                "need 1 <= min_proposals <= max_proposals",
+            ));
         }
         if control.pval.is_nan() || control.pval <= 0.0 || control.pval >= 1.0 {
             return Err(Error::InvalidControl("pval must be in (0, 1)"));
@@ -196,7 +219,8 @@ impl TergmStop {
                 normal_upper_tail(z) > self.control.pval
             };
             if pass {
-                self.extra_proposals = (f64::from(proposal) * self.control.add + rng.unif().round()) as u32;
+                self.extra_proposals =
+                    (f64::from(proposal) * self.control.add + rng.unif().round()) as u32;
                 self.finished += 1;
             }
         }

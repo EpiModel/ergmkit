@@ -64,7 +64,12 @@ impl DynNet {
         y.track_degrees();
         let form = Degrees::of(&y);
         let pers = Degrees::of(&y);
-        Self { discord: Network::new(y.n_nodes()), y, form, pers }
+        Self {
+            discord: Network::new(y.n_nodes()),
+            y,
+            form,
+            pers,
+        }
     }
 
     /// The degrees of y | y0, where formation statistics are evaluated.
@@ -174,7 +179,12 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
     ) -> u32 {
-        let n_proposals = self.chain(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng);
+        let n_proposals = self.chain(
+            &mut PartsScorer::new(model, parts, attrs),
+            proposal,
+            stop,
+            rng,
+        );
         self.end_step();
         n_proposals
     }
@@ -214,15 +224,28 @@ impl DynNet {
                 .expect("a model of split terms");
             for &dyad in draw.edges() {
                 if !self.y.contains(dyad) {
-                    self.toggle(&Toggle { dyad, in_network: false, in_discord: false, logratio: 0.0 });
+                    self.toggle(&Toggle {
+                        dyad,
+                        in_network: false,
+                        in_discord: false,
+                        logratio: 0.0,
+                    });
                 }
             }
             0
         } else {
-            self.chain(&mut PartsScorer::new(model, parts, attrs), &FormationTnt, stop, rng)
+            self.chain(
+                &mut PartsScorer::new(model, parts, attrs),
+                &FormationTnt,
+                stop,
+                rng,
+            )
         };
         // the edges of y0 are those of y not formed in this step
-        let ctx = Context { degrees: self.pers.degrees(), attrs };
+        let ctx = Context {
+            degrees: self.pers.degrees(),
+            attrs,
+        };
         let mut scratch = vec![0.0; pm.len()];
         let kept: Vec<(Dyad, f64)> = self
             .y
@@ -233,7 +256,12 @@ impl DynNet {
             .collect();
         for (dyad, p) in kept {
             if rng.unif() >= p {
-                self.toggle(&Toggle { dyad, in_network: true, in_discord: false, logratio: 0.0 });
+                self.toggle(&Toggle {
+                    dyad,
+                    in_network: true,
+                    in_discord: false,
+                    logratio: 0.0,
+                });
             }
         }
         self.end_step();
@@ -268,7 +296,11 @@ impl DynNet {
     }
 
     fn toggle(&mut self, toggle: &Toggle) {
-        let side = if toggle.in_y0() { &mut self.pers } else { &mut self.form };
+        let side = if toggle.in_y0() {
+            &mut self.pers
+        } else {
+            &mut self.form
+        };
         side.toggle(toggle.dyad, toggle.in_network);
         self.y.toggle(toggle.dyad, toggle.in_network);
         self.discord.toggle(toggle.dyad, toggle.in_discord);
@@ -308,10 +340,12 @@ pub(crate) fn can_draw(model: &Model, draw: Draw) -> Result<(), Error> {
 /// [`Error::Unsupported`] saying why.
 pub(crate) fn can_step_separably(model: &StergmModel) -> Result<(), Error> {
     match &model.persistence {
-        None => Err(Error::Unsupported("a separable step needs a persistence model")),
-        Some(p) if !p.is_dyad_independent() => {
-            Err(Error::Unsupported("a separable step needs a dyad-independent persistence model"))
-        }
+        None => Err(Error::Unsupported(
+            "a separable step needs a persistence model",
+        )),
+        Some(p) if !p.is_dyad_independent() => Err(Error::Unsupported(
+            "a separable step needs a dyad-independent persistence model",
+        )),
         Some(_) => Ok(()),
     }
 }

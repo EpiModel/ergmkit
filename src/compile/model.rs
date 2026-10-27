@@ -48,7 +48,10 @@ impl Model {
 
     /// The terms with the positions of their statistics.
     pub(crate) fn terms_with_ranges(&self) -> impl Iterator<Item = (&AnyTerm, Range<usize>)> {
-        self.terms.iter().zip(&self.ranges).map(|(t, r)| (t, r.clone()))
+        self.terms
+            .iter()
+            .zip(&self.ranges)
+            .map(|(t, r)| (t, r.clone()))
     }
 
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
@@ -61,13 +64,19 @@ impl Model {
 
     /// Whether every term is dyad-independent.
     pub fn is_dyad_independent(&self) -> bool {
-        self.terms.iter().all(crate::compile::term::Term::is_dyad_independent)
+        self.terms
+            .iter()
+            .all(crate::compile::term::Term::is_dyad_independent)
     }
 
     /// The attributes the terms read, in order of first use.
     pub fn attributes(&self) -> Vec<CatId> {
         let mut ids = Vec::new();
-        for id in self.terms.iter().flat_map(crate::compile::term::Term::attributes) {
+        for id in self
+            .terms
+            .iter()
+            .flat_map(crate::compile::term::Term::attributes)
+        {
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -93,14 +102,21 @@ impl Coefs {
     /// If there is not one coefficient per statistic, or one is NaN or +Inf.
     pub fn new(model: &Model, values: &[f64]) -> Result<Self, Error> {
         if values.len() != model.len() {
-            return Err(Error::CoefLength { expected: model.len(), found: values.len() });
+            return Err(Error::CoefLength {
+                expected: model.len(),
+                found: values.len(),
+            });
         }
-        if let Some((index, &value)) =
-            values.iter().enumerate().find(|&(_, v)| v.is_nan() || *v == f64::INFINITY)
+        if let Some((index, &value)) = values
+            .iter()
+            .enumerate()
+            .find(|&(_, v)| v.is_nan() || *v == f64::INFINITY)
         {
             return Err(Error::InvalidCoef { index, value });
         }
-        Ok(Self { values: values.to_vec() })
+        Ok(Self {
+            values: values.to_vec(),
+        })
     }
 
     /// The coefficients.
@@ -141,13 +157,20 @@ impl StergmModel {
     ///
     /// If persistence coefficients are given without a persistence model or
     /// the reverse, or as [`Coefs::new`].
-    pub fn coefs(&self, formation: &[f64], persistence: Option<&[f64]>) -> Result<StergmCoefs, Error> {
+    pub fn coefs(
+        &self,
+        formation: &[f64],
+        persistence: Option<&[f64]>,
+    ) -> Result<StergmCoefs, Error> {
         let persistence = match (&self.persistence, persistence) {
             (Some(model), Some(values)) => Some(Coefs::new(model, values)?),
             (None, None) => None,
             _ => return Err(Error::PersistenceMismatch),
         };
-        Ok(StergmCoefs { formation: Coefs::new(&self.formation, formation)?, persistence })
+        Ok(StergmCoefs {
+            formation: Coefs::new(&self.formation, formation)?,
+            persistence,
+        })
     }
 
     /// The formation model, then the persistence model if any.

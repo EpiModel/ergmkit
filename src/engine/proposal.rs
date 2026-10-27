@@ -43,7 +43,11 @@ fn tnt_probs(in_network: bool, n_edges: usize, n_dyads: f64) -> (f64, f64) {
         0.5 / n_dyads
     };
     let backward = if in_network {
-        if n_edges == 1 { 1.0 / n_dyads } else { 0.5 / n_dyads }
+        if n_edges == 1 {
+            1.0 / n_dyads
+        } else {
+            0.5 / n_dyads
+        }
     } else {
         0.5 / (edges + 1.0) + 0.5 / n_dyads
     };
@@ -67,9 +71,13 @@ impl DiscordTnt {
     /// If `discordance_fraction` is outside [0, 1).
     pub fn new(discordance_fraction: f64) -> Result<Self, Error> {
         if !(0.0..1.0).contains(&discordance_fraction) {
-            return Err(Error::InvalidControl("discordance_fraction must be in [0, 1)"));
+            return Err(Error::InvalidControl(
+                "discordance_fraction must be in [0, 1)",
+            ));
         }
-        Ok(Self { discordance_fraction })
+        Ok(Self {
+            discordance_fraction,
+        })
     }
 }
 
@@ -96,7 +104,11 @@ impl Proposal for DiscordTnt {
         };
 
         let forward_discord = if in_discord { 1.0 / nddyads } else { 0.0 };
-        let backward_discord = if in_discord { 0.0 } else { 1.0 / (1.0 + nddyads) };
+        let backward_discord = if in_discord {
+            0.0
+        } else {
+            1.0 / (1.0 + nddyads)
+        };
         let (forward_network, backward_network) = tnt_probs(in_network, nw.n_edges(), ndyads);
         let forward = if discord.n_edges() == 0 {
             forward_network
@@ -108,7 +120,12 @@ impl Proposal for DiscordTnt {
         } else {
             df * backward_discord + (1.0 - df) * backward_network
         };
-        Toggle { dyad, in_network, in_discord, logratio: (backward / forward).ln() }
+        Toggle {
+            dyad,
+            in_network,
+            in_discord,
+            logratio: (backward / forward).ln(),
+        }
     }
 }
 
@@ -145,6 +162,11 @@ impl Proposal for FormationTnt {
             (formed.random_edge(rng), true)
         };
         let (forward, backward) = tnt_probs(in_network, formed.n_edges(), ndyads);
-        Toggle { dyad, in_network, in_discord: in_network, logratio: (backward / forward).ln() }
+        Toggle {
+            dyad,
+            in_network,
+            in_discord: in_network,
+            logratio: (backward / forward).ln(),
+        }
     }
 }

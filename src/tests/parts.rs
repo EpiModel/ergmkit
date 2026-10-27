@@ -6,7 +6,9 @@ use super::tergm;
 use crate::compile::parts::{MAX_TYPES, Part, Plan};
 use crate::compile::term::{DegRange, Edges, NodeCov, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
-use crate::{Attributes, Coefs, Dyad, DynNet, Model, Parts, Rng, StergmModel, StergmParts, TergmControl};
+use crate::{
+    Attributes, Coefs, Dyad, DynNet, Model, Parts, Rng, StergmModel, StergmParts, TergmControl,
+};
 #[cfg(feature = "serde")]
 use crate::{ModelSpec, compile::parts::TableAttr};
 
@@ -25,11 +27,18 @@ fn plan_from_a_spec() {
     let plan = spec.plan(&vec![0.5; n]).unwrap();
     // edges, nodematch(age.grp, diff), nodefactor(race), nodematch(race, levels), nodemix(role.class),
     // nodecov(age), absdiff(age), concurrent, degrange(from = 3), isolates, then blocks() as a nodemix
-    let expected =
-        [Constant, Table, Nodal, Table, Table, Nodal, Residual, Residual, Residual, Residual, Table];
+    let expected = [
+        Constant, Table, Nodal, Table, Table, Nodal, Residual, Residual, Residual, Residual, Table,
+    ];
     assert_eq!(plan.parts, expected);
-    let attr = |name: &str, levels| TableAttr { name: name.into(), levels };
-    assert_eq!(plan.table, [attr("age.grp", 5), attr("race", 3), attr("role.class", 3)]);
+    let attr = |name: &str, levels| TableAttr {
+        name: name.into(),
+        levels,
+    };
+    assert_eq!(
+        plan.table,
+        [attr("age.grp", 5), attr("race", 3), attr("role.class", 3)]
+    );
     assert_eq!(plan.n_types(), 45);
 }
 
@@ -38,14 +47,21 @@ fn plan_from_a_spec() {
 fn a_numeric_nodal_term_at_minus_inf_is_residual() {
     let spec = example();
     let mut values = vec![0.5; spec.n_stats().unwrap()];
-    values[spec.names().unwrap().iter().position(|s| s == "nodecov.age").unwrap()] = f64::NEG_INFINITY;
+    values[spec
+        .names()
+        .unwrap()
+        .iter()
+        .position(|s| s == "nodecov.age")
+        .unwrap()] = f64::NEG_INFINITY;
     assert_eq!(spec.plan(&values).unwrap().parts[5], Part::Residual);
 }
 
 #[test]
 fn too_many_types_go_to_the_remainder() {
     let mut attrs = Attributes::new(4);
-    let big = attrs.insert_categorical("big", MAX_TYPES as u32 + 1, vec![0, 1, 2, 3]).unwrap();
+    let big = attrs
+        .insert_categorical("big", MAX_TYPES as u32 + 1, vec![0, 1, 2, 3])
+        .unwrap();
     let model = Model::new().with(Edges).with(NodeMatch::new(big));
     let plan = Plan::new(&model, &attrs, &Coefs::new(&model, &[-1.0, 0.5]).unwrap());
     assert_eq!(plan.parts, [Part::Constant, Part::Residual]);
@@ -58,9 +74,13 @@ fn population(n: u32) -> Attributes {
     let mut rng = Rng::seed_from(11);
     let mut attrs = Attributes::new(n as usize);
     for (name, levels) in [("age.grp", 5), ("race", 3), ("deg", 3)] {
-        attrs.insert_categorical(name, levels, (0..n).map(|_| rng.below(levels)).collect()).unwrap();
+        attrs
+            .insert_categorical(name, levels, (0..n).map(|_| rng.below(levels)).collect())
+            .unwrap();
     }
-    attrs.insert_numeric("age", (0..n).map(|_| 18.0 + 40.0 * rng.unif()).collect()).unwrap();
+    attrs
+        .insert_numeric("age", (0..n).map(|_| 18.0 + 40.0 * rng.unif()).collect())
+        .unwrap();
     attrs
 }
 
@@ -77,18 +97,36 @@ fn stergm(attrs: &Attributes) -> StergmModel {
         .with(NodeFactor::new(deg))
         .with(NodeCov::new(attrs.get_numeric("age").unwrap()))
         .with(DegRange::concurrent());
-    StergmModel { formation, persistence: Some(Model::new().with(Edges).with(NodeMatch::new(race))) }
+    StergmModel {
+        formation,
+        persistence: Some(Model::new().with(Edges).with(NodeMatch::new(race))),
+    }
 }
 
 // edges, nodematch(age.grp, diff) (5), nodefactor(race) (3), nodefactor(deg) (3), nodecov(age), concurrent
-const FORM: [f64; 14] = [-6.0, 0.8, 0.5, 0.3, 0.1, -0.2, 0.0, 0.4, -0.3, 0.0, 0.2, 0.1, 0.01, -1.0];
+const FORM: [f64; 14] = [
+    -6.0, 0.8, 0.5, 0.3, 0.1, -0.2, 0.0, 0.4, -0.3, 0.0, 0.2, 0.1, 0.01, -1.0,
+];
 const PERS: [f64; 2] = [3.0, 0.5];
 
 /// The MH proposals and edges of `steps` steps, from the same start and seed.
-fn chain(parts: &StergmParts, model: &StergmModel, attrs: &Attributes, steps: u32) -> Vec<(u32, usize)> {
-    let control = TergmControl { min_proposals: 2_000, max_proposals: 50_000, pval: 0.5, add: 1.0 };
+fn chain(
+    parts: &StergmParts,
+    model: &StergmModel,
+    attrs: &Attributes,
+    steps: u32,
+) -> Vec<(u32, usize)> {
+    let control = TergmControl {
+        min_proposals: 2_000,
+        max_proposals: 50_000,
+        pval: 0.5,
+        add: 1.0,
+    };
     let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), tergm(control));
-    let mut dn = DynNet::new(attrs.n_nodes() as u32, (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)));
+    let mut dn = DynNet::new(
+        attrs.n_nodes() as u32,
+        (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)),
+    );
     let mut rng = Rng::seed_from(3);
     (0..steps)
         .map(|_| {
@@ -106,7 +144,10 @@ fn the_parts_give_the_per_term_chain() {
     let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
     let reference = StergmParts::from_parts(
         per_term(&model.formation, coefs.formation()),
-        Some(per_term(model.persistence.as_ref().unwrap(), coefs.persistence().unwrap())),
+        Some(per_term(
+            model.persistence.as_ref().unwrap(),
+            coefs.persistence().unwrap(),
+        )),
     );
     assert_eq!(
         chain(&StergmParts::new(&model, &coefs, &attrs), &model, &attrs, 6),

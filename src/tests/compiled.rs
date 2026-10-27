@@ -9,11 +9,17 @@ use crate::compile::parts::Plan;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode, Model,
-    ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
+    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
+    Model, ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
 };
 
-const LEVELS: [(&str, u32); 5] = [("age.grp", 5), ("race", 3), ("deg", 4), ("role", 3), ("big", 1500)];
+const LEVELS: [(&str, u32); 5] = [
+    ("age.grp", 5),
+    ("race", 3),
+    ("deg", 4),
+    ("role", 3),
+    ("big", 1500),
+];
 
 struct Population {
     codes: Vec<Vec<u32>>,
@@ -24,7 +30,10 @@ struct Population {
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
         let mut rng = Rng::seed_from(seed);
-        let codes = LEVELS.iter().map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect()).collect();
+        let codes = LEVELS
+            .iter()
+            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .collect();
         let age = (0..n).map(|_| 15.0 + 50.0 * rng.unif()).collect();
         Self { codes, age, rng }
     }
@@ -36,7 +45,9 @@ impl Population {
     fn attributes(&self) -> Attributes {
         let mut attrs = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs.insert_categorical(name, levels, codes.clone()).unwrap();
+            attrs
+                .insert_categorical(name, levels, codes.clone())
+                .unwrap();
         }
         attrs.insert_numeric("age", self.age.clone()).unwrap();
         attrs
@@ -68,12 +79,23 @@ impl Population {
         let keep = |v: usize| !ids.contains(&(v as u32));
         let mut new = Vec::new();
         for (codes, &(_, levels)) in self.codes.iter_mut().zip(&LEVELS) {
-            *codes = codes.iter().enumerate().filter(|&(v, _)| keep(v)).map(|(_, &c)| c).collect();
+            *codes = codes
+                .iter()
+                .enumerate()
+                .filter(|&(v, _)| keep(v))
+                .map(|(_, &c)| c)
+                .collect();
             let added: Vec<u32> = (0..n_add).map(|_| self.rng.below(levels)).collect();
             codes.extend(&added);
             new.push(AttrColumn::Codes(added));
         }
-        self.age = self.age.iter().enumerate().filter(|&(v, _)| keep(v)).map(|(_, &a)| a).collect();
+        self.age = self
+            .age
+            .iter()
+            .enumerate()
+            .filter(|&(v, _)| keep(v))
+            .map(|(_, &a)| a)
+            .collect();
         let added: Vec<f64> = (0..n_add).map(|_| 15.0 + 50.0 * self.rng.unif()).collect();
         self.age.extend(&added);
         new.push(AttrColumn::Values(added));
@@ -116,7 +138,10 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
     if big {
         formation = formation.with(NodeMatch::new(attrs.get_categorical("big").unwrap()));
     }
-    StergmModel { formation, persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))) }
+    StergmModel {
+        formation,
+        persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))),
+    }
 }
 
 /// The specs of [`model`].
@@ -125,30 +150,66 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
     let mut attributes: Vec<AttrSpec> = LEVELS
         .iter()
         .filter(|(name, _)| big || *name != "big")
-        .map(|&(name, k)| AttrSpec { name: name.to_owned(), levels: levels(k), numeric: false })
+        .map(|&(name, k)| AttrSpec {
+            name: name.to_owned(),
+            levels: levels(k),
+            numeric: false,
+        })
         .collect();
     attributes.push(AttrSpec::numeric("age"));
     let attr = |name: &str| name.to_owned();
     let mut terms = vec![
         TermSpec::Edges,
-        TermSpec::NodeMatch { attr: attr("age.grp"), diff: true, levels: None },
-        TermSpec::NodeFactor { attr: attr("age.grp") },
-        TermSpec::NodeMatch { attr: attr("race"), diff: false, levels: None },
+        TermSpec::NodeMatch {
+            attr: attr("age.grp"),
+            diff: true,
+            levels: None,
+        },
+        TermSpec::NodeFactor {
+            attr: attr("age.grp"),
+        },
+        TermSpec::NodeMatch {
+            attr: attr("race"),
+            diff: false,
+            levels: None,
+        },
         TermSpec::NodeMix { attr: attr("race") },
         TermSpec::NodeFactor { attr: attr("deg") },
         TermSpec::Concurrent,
         TermSpec::DegRange { from: 3 },
         TermSpec::NodeCov { attr: attr("age") },
-        TermSpec::AbsDiff { attr: attr("age"), pow: 0.5 },
-        TermSpec::NodeMatch { attr: attr("role"), diff: true, levels: None },
+        TermSpec::AbsDiff {
+            attr: attr("age"),
+            pow: 0.5,
+        },
+        TermSpec::NodeMatch {
+            attr: attr("role"),
+            diff: true,
+            levels: None,
+        },
     ];
     if big {
-        terms.push(TermSpec::NodeMatch { attr: attr("big"), diff: false, levels: None });
+        terms.push(TermSpec::NodeMatch {
+            attr: attr("big"),
+            diff: false,
+            levels: None,
+        });
     }
-    let age = AttrSpec { name: attr("age.grp"), levels: levels(5), numeric: false };
+    let age = AttrSpec {
+        name: attr("age.grp"),
+        levels: levels(5),
+        numeric: false,
+    };
     let persistence = ModelSpec::new(
         vec![age],
-        vec![TermSpec::Edges, TermSpec::NodeMatch { attr: attr("age.grp"), diff: true, levels: None }],
+        vec![
+            TermSpec::Edges,
+            TermSpec::NodeMatch {
+                attr: attr("age.grp"),
+                diff: true,
+                levels: None,
+            },
+        ],
     );
     (ModelSpec::new(attributes, terms), persistence)
 }
@@ -193,8 +254,14 @@ fn run(big: bool, persistence: bool) {
     run_with(big, persistence, false);
 }
 
+#[allow(clippy::too_many_lines)] // one scenario of changes between steps, read top to bottom
 fn run_with(big: bool, persistence: bool, separable: bool) {
-    let control = TergmControl { min_proposals: 1_000, max_proposals: 20_000, pval: 0.2, add: 1.0 };
+    let control = TergmControl {
+        min_proposals: 1_000,
+        max_proposals: 20_000,
+        pval: 0.2,
+        add: 1.0,
+    };
     let mut pop = Population::new(1_500, 4);
     let mut coef_rng = Rng::seed_from(5);
     let mut form = form_coefs(&mut coef_rng, big);
@@ -203,13 +270,28 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     let df = if persistence { 0.5 } else { 0.0 };
     let build = |attrs: &Attributes| {
         let m = model(attrs, big);
-        if persistence { m } else { StergmModel { persistence: None, ..m } }
+        if persistence {
+            m
+        } else {
+            StergmModel {
+                persistence: None,
+                ..m
+            }
+        }
     };
 
     let mut reference = DynNet::new(pop.n(), []);
     let (form_spec, pers_spec) = specs(big);
-    let mode = if separable { Mode::Separable } else { Mode::Chain };
-    let ctl = Control { stop: StopControl::Tergm(control), discordance_fraction: df, mode };
+    let mode = if separable {
+        Mode::Separable
+    } else {
+        Mode::Chain
+    };
+    let ctl = Control {
+        stop: StopControl::Tergm(control),
+        discordance_fraction: df,
+        mode,
+    };
     let mut compiled = CompiledStergm::new(
         (&form_spec, &form),
         pers.map(|p| (&pers_spec, p)),
@@ -244,8 +326,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
                 compiled.set_codes("deg", pop.codes[2].clone()).unwrap();
             } else {
                 // only the changed nodes
-                let nodes: Vec<u32> =
-                    (0..old.len() as u32).filter(|&v| old[v as usize] != pop.codes[2][v as usize]).collect();
+                let nodes: Vec<u32> = (0..old.len() as u32)
+                    .filter(|&v| old[v as usize] != pop.codes[2][v as usize])
+                    .collect();
                 let codes: Vec<u32> = nodes.iter().map(|&v| pop.codes[2][v as usize]).collect();
                 compiled.update_codes("deg", &nodes, &codes).unwrap();
             }
@@ -263,7 +346,10 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
         let parts = StergmParts::from_parts(
             per_term(&m.formation, coefs.formation()),
-            m.persistence.as_ref().zip(coefs.persistence()).map(|(pm, pc)| per_term(pm, pc)),
+            m.persistence
+                .as_ref()
+                .zip(coefs.persistence())
+                .map(|(pm, pc)| per_term(pm, pc)),
         );
         let n_ref = if separable {
             reference.step_separable(&m, &parts, &attrs, &mut stop, &mut rng_ref)
@@ -271,10 +357,21 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             reference.step_chain(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref)
         };
         let n_comp = compiled.step(&mut rng_comp);
-        assert_eq!(n_comp, n_ref, "MH proposals at step {t} (big {big}, persistence {persistence})");
-        assert_eq!(edges_of(compiled.network()), edges_of(reference.network()), "edges after step {t}");
+        assert_eq!(
+            n_comp, n_ref,
+            "MH proposals at step {t} (big {big}, persistence {persistence})"
+        );
+        assert_eq!(
+            edges_of(compiled.network()),
+            edges_of(reference.network()),
+            "edges after step {t}"
+        );
     }
-    assert!(compiled.network().n_edges() > 50, "{} edges", compiled.network().n_edges());
+    assert!(
+        compiled.network().n_edges() > 50,
+        "{} edges",
+        compiled.network().n_edges()
+    );
     let (types_f, _) = compiled.n_types();
     assert_eq!(types_f, if big { 0 } else { 5 * 3 * 3 });
 }
@@ -328,11 +425,15 @@ fn structural_zeros_are_fixed() {
 #[test]
 fn arrivals_without_attributes() {
     let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
-    let control = Control { discordance_fraction: 0.0, ..Control::default() };
+    let control = Control {
+        discordance_fraction: 0.0,
+        ..Control::default()
+    };
     let mut c = CompiledStergm::new((&spec, &[-1.0]), None, 10, Vec::new(), [], control).unwrap();
     c.add_nodes(3, Vec::new()).unwrap();
     assert_eq!(c.network().n_nodes(), 13);
-    c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)]).unwrap();
+    c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
+        .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
     c.step(&mut Rng::seed_from(1));
 }

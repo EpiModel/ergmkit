@@ -4,7 +4,9 @@
 
 #![allow(clippy::many_single_char_names)] // the attributes a, b, x of a toy model
 
-use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term};
+use crate::compile::term::{
+    AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term,
+};
 use crate::engine::dyadindep::draw_dyadindep;
 use crate::engine::thinning::draw_dyadindep_thinned;
 use crate::network::Network;
@@ -13,7 +15,10 @@ use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::Context { degrees: &zero, attrs };
+    let ctx = crate::compile::term::Context {
+        degrees: &zero,
+        attrs,
+    };
     let mut out = Vec::new();
     let mut changes = vec![0.0; model.len()];
     for i in 0..n {
@@ -22,7 +27,14 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
             changes.fill(0.0);
             model.add_change(&ctx, d, false, &mut changes);
             let eta = coefs.eta(&changes);
-            out.push((d, if eta == f64::NEG_INFINITY { 0.0 } else { 1.0 / (1.0 + (-eta).exp()) }));
+            out.push((
+                d,
+                if eta == f64::NEG_INFINITY {
+                    0.0
+                } else {
+                    1.0 / (1.0 + (-eta).exp())
+                },
+            ));
         }
     }
     out
@@ -34,9 +46,15 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
 fn every_dyad_has_its_probability() {
     let n = 7;
     let mut attrs = Attributes::new(n as usize);
-    let a = attrs.insert_categorical("a", 3, vec![0, 1, 2, 0, 1, 2, 1]).unwrap();
-    let b = attrs.insert_categorical("b", 2, vec![0, 0, 1, 1, 0, 1, 1]).unwrap();
-    let x = attrs.insert_numeric("x", vec![18.0, 25.5, 33.0, 41.2, 52.0, 60.7, 29.9]).unwrap();
+    let a = attrs
+        .insert_categorical("a", 3, vec![0, 1, 2, 0, 1, 2, 1])
+        .unwrap();
+    let b = attrs
+        .insert_categorical("b", 2, vec![0, 0, 1, 1, 0, 1, 1])
+        .unwrap();
+    let x = attrs
+        .insert_numeric("x", vec![18.0, 25.5, 33.0, 41.2, 52.0, 60.7, 29.9])
+        .unwrap();
     let model = Model::new()
         .with(Edges)
         .with(NodeFactor::new(a))
@@ -47,11 +65,29 @@ fn every_dyad_has_its_probability() {
         .with(NodeMatch::among(a, &[1]));
     // edges; nodefactor a (3); nodecov x; nodematch b diff (2); nodemix a (6);
     // absdiff x; nodematch a among level 1
-    let values =
-        [-0.5, 0.0, 0.4, -0.3, -0.01, 0.8, -0.6, 0.0, 0.3, f64::NEG_INFINITY, -0.2, 0.5, 0.1, 0.015, 0.9];
+    let values = [
+        -0.5,
+        0.0,
+        0.4,
+        -0.3,
+        -0.01,
+        0.8,
+        -0.6,
+        0.0,
+        0.3,
+        f64::NEG_INFINITY,
+        -0.2,
+        0.5,
+        0.1,
+        0.015,
+        0.9,
+    ];
     let coefs = Coefs::new(&model, &values).unwrap();
     let p = probabilities(&model, &coefs, &attrs, n);
-    assert!(p.iter().any(|&(_, q)| q == 0.0), "the model should have structural zeros");
+    assert!(
+        p.iter().any(|&(_, q)| q == 0.0),
+        "the model should have structural zeros"
+    );
 
     let draws = 40_000;
     let mut rng = Rng::seed_from(11);
@@ -70,7 +106,10 @@ fn every_dyad_has_its_probability() {
             continue;
         }
         let z = (f - q) / (q * (1.0 - q) / f64::from(draws)).sqrt();
-        assert!(z.abs() < 4.5, "dyad {d:?}: frequency {f:.4} against probability {q:.4} (z = {z:.1})");
+        assert!(
+            z.abs() < 4.5,
+            "dyad {d:?}: frequency {f:.4} against probability {q:.4} (z = {z:.1})"
+        );
     }
 }
 
@@ -81,9 +120,15 @@ fn same_as_the_draw_by_types() {
     let n = 400;
     let mut rng = Rng::seed_from(3);
     let mut attrs = Attributes::new(n as usize);
-    let age = attrs.insert_categorical("age", 5, (0..n).map(|_| rng.below(5)).collect()).unwrap();
-    let race = attrs.insert_categorical("race", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
-    let role = attrs.insert_categorical("role", 3, (0..n).map(|_| rng.below(3)).collect()).unwrap();
+    let age = attrs
+        .insert_categorical("age", 5, (0..n).map(|_| rng.below(5)).collect())
+        .unwrap();
+    let race = attrs
+        .insert_categorical("race", 3, (0..n).map(|_| rng.below(3)).collect())
+        .unwrap();
+    let role = attrs
+        .insert_categorical("role", 3, (0..n).map(|_| rng.below(3)).collect())
+        .unwrap();
     let model = Model::new()
         .with(Edges)
         .with(NodeMatch::new(age))
@@ -96,7 +141,10 @@ fn same_as_the_draw_by_types() {
     values.extend([f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0]); // nodematch role diff
     let coefs = Coefs::new(&model, &values).unwrap();
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::Context { degrees: &zero, attrs: &attrs };
+    let ctx = crate::compile::term::Context {
+        degrees: &zero,
+        attrs: &attrs,
+    };
     let stats = |nw: &Network| {
         let mut s = vec![0.0; model.len()];
         for &d in nw.edges() {
@@ -126,7 +174,10 @@ fn same_as_the_draw_by_types() {
             continue;
         }
         let z = (ma - mb) / ((va + vb) / f64::from(draws)).sqrt();
-        assert!(z.abs() < 4.5, "statistic {s}: types {ma:.2}, thinning {mb:.2} (z = {z:.1})");
+        assert!(
+            z.abs() < 4.5,
+            "statistic {s}: types {ma:.2}, thinning {mb:.2} (z = {z:.1})"
+        );
     }
 }
 
@@ -138,7 +189,10 @@ fn the_draw_by_types_refuses_numeric_terms() {
     let coefs = Coefs::new(&model, &[-1.0, -0.2]).unwrap();
     let mut nw = Network::new(4);
     let mut rng = Rng::seed_from(1);
-    assert_eq!(draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng), Err(Error::NumericAttributes));
+    assert_eq!(
+        draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng),
+        Err(Error::NumericAttributes)
+    );
     assert!(draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).is_ok());
 }
 
@@ -166,7 +220,12 @@ fn numeric_structural_zero() {
     let mut attrs = Attributes::new(n as usize);
     // nodes 0-19 have value 0: only their 190 dyads can be edges
     let x = attrs
-        .insert_numeric("x", (0..n).map(|v| if v < 20 { 0.0 } else { 1.0 + f64::from(v % 3) }).collect())
+        .insert_numeric(
+            "x",
+            (0..n)
+                .map(|v| if v < 20 { 0.0 } else { 1.0 + f64::from(v % 3) })
+                .collect(),
+        )
         .unwrap();
     let model = Model::new().with(Edges).with(NodeCov::new(x));
     let coefs = Coefs::new(&model, &[-1.0, f64::NEG_INFINITY]).unwrap();
@@ -175,11 +234,17 @@ fn numeric_structural_zero() {
     let (draws, mut edges) = (400, 0usize);
     for _ in 0..draws {
         draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
-        assert!(nw.edges().iter().all(|d| d.high() < 20), "an edge with a nonzero value");
+        assert!(
+            nw.edges().iter().all(|d| d.high() < 20),
+            "an edge with a nonzero value"
+        );
         edges += nw.n_edges();
     }
     let p = 1.0 / (1.0 + 1f64.exp());
     let expected = 190.0 * p * f64::from(draws);
     let sd = (190.0 * p * (1.0 - p) * f64::from(draws)).sqrt();
-    assert!((edges as f64 - expected).abs() < 4.0 * sd, "{edges} edges, {expected:.0} expected");
+    assert!(
+        (edges as f64 - expected).abs() < 4.0 * sd,
+        "{edges} edges, {expected:.0} expected"
+    );
 }

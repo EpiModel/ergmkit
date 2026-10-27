@@ -84,7 +84,8 @@ impl Plan {
                 Some(Split::Constant) => Part::Constant,
                 // a numeric nodal term at -Inf would give -Inf * 0 at a node of value 0
                 Some(Split::Nodal)
-                    if term.is_categorical() || values[range.clone()].iter().all(|v| v.is_finite()) =>
+                    if term.is_categorical()
+                        || values[range.clone()].iter().all(|v| v.is_finite()) =>
                 {
                     Part::Nodal
                 }
@@ -93,7 +94,12 @@ impl Plan {
             })
             .collect();
         let mut ids: Vec<CatId> = Vec::new();
-        for (term, _) in model.terms.iter().zip(&parts).filter(|(_, p)| **p == Part::Table) {
+        for (term, _) in model
+            .terms
+            .iter()
+            .zip(&parts)
+            .filter(|(_, p)| **p == Part::Table)
+        {
             for id in term.attributes() {
                 if !ids.contains(&id) {
                     ids.push(id);
@@ -114,7 +120,10 @@ impl Plan {
         }
         let table = ids
             .iter()
-            .map(|&id| TableAttr { name: attrs.name(id).to_owned(), levels: attrs.levels(id) })
+            .map(|&id| TableAttr {
+                name: attrs.name(id).to_owned(),
+                levels: attrs.levels(id),
+            })
             .collect();
         Self { parts, table }
     }
@@ -122,12 +131,19 @@ impl Plan {
     /// Every term evaluated at each toggle: the per-term linear predictor.
     #[cfg(test)]
     pub fn residual(model: &Model) -> Self {
-        Self { parts: vec![Part::Residual; model.terms.len()], table: Vec::new() }
+        Self {
+            parts: vec![Part::Residual; model.terms.len()],
+            table: Vec::new(),
+        }
     }
 
     /// The number of node types, 0 without a table.
     pub fn n_types(&self) -> usize {
-        if self.table.is_empty() { 0 } else { self.table.iter().map(|a| a.levels as usize).product() }
+        if self.table.is_empty() {
+            0
+        } else {
+            self.table.iter().map(|a| a.levels as usize).product()
+        }
     }
 }
 
@@ -158,7 +174,11 @@ impl Parts {
     /// If `plan` does not have one part per term of `model`, or names an
     /// attribute `attrs` lacks.
     pub fn with_plan(plan: Plan, model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
-        assert_eq!(plan.parts.len(), model.terms.len(), "the plan has one part per term");
+        assert_eq!(
+            plan.parts.len(),
+            model.terms.len(),
+            "the plan has one part per term"
+        );
         let ids = table_ids(&plan, attrs).expect("the table's attributes");
         let mut parts = Self {
             plan,
@@ -203,12 +223,19 @@ impl Parts {
         model: &'m Model,
         part: Part,
     ) -> impl Iterator<Item = (&'m crate::compile::term::AnyTerm, std::ops::Range<usize>)> {
-        model.terms_with_ranges().zip(&self.plan.parts).filter(move |(_, p)| **p == part).map(|(tr, _)| tr)
+        model
+            .terms_with_ranges()
+            .zip(&self.plan.parts)
+            .filter(move |(_, p)| **p == part)
+            .map(|(tr, _)| tr)
     }
 
     fn compute_constant(&self, model: &Model, attrs: &Attributes) -> f64 {
         let synthetic = attrs.with_nodes(2, |_, _| 0);
-        let ctx = Context { degrees: &[0, 0], attrs: &synthetic };
+        let ctx = Context {
+            degrees: &[0, 0],
+            attrs: &synthetic,
+        };
         let mut changes = vec![0.0; model.len()];
         let mut constant = 0.0;
         for (term, range) in self.terms_of(model, Part::Constant) {
@@ -228,7 +255,9 @@ impl Parts {
         let radix: Vec<u32> = self.plan.table.iter().map(|a| a.levels).collect();
         // node k and node t + k have type k
         let decode = |id: CatId, node: usize| -> u32 {
-            let Some(m) = self.ids.iter().position(|&x| x == id) else { return 0 };
+            let Some(m) = self.ids.iter().position(|&x| x == id) else {
+                return 0;
+            };
             let mut ty = (node % t) as u32;
             for &r in &radix[..m] {
                 ty /= r;
@@ -237,7 +266,10 @@ impl Parts {
         };
         let synthetic = attrs.with_nodes(2 * t, decode);
         let zero = vec![0; 2 * t];
-        let ctx = Context { degrees: &zero, attrs: &synthetic };
+        let ctx = Context {
+            degrees: &zero,
+            attrs: &synthetic,
+        };
         let mut table = vec![0.0; t * t];
         let mut changes = vec![0.0; model.len()];
         for k in 0..t {
@@ -300,7 +332,10 @@ impl Parts {
 
     /// Whether a nodal or table term reads the categorical column `id`.
     pub(crate) fn reads(&self, model: &Model, id: CatId) -> bool {
-        self.ids.contains(&id) || self.terms_of(model, Part::Nodal).any(|(t, _)| t.attributes().contains(&id))
+        self.ids.contains(&id)
+            || self
+                .terms_of(model, Part::Nodal)
+                .any(|(t, _)| t.attributes().contains(&id))
     }
 
     /// The coefficients.
@@ -388,7 +423,10 @@ impl Parts {
 
 /// The ids in `attrs` of a plan's table attributes.
 fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<CatId>, Error> {
-    plan.table.iter().map(|a| attrs.get_categorical(&a.name).map(|c| c.id)).collect()
+    plan.table
+        .iter()
+        .map(|a| attrs.get_categorical(&a.name).map(|c| c.id))
+        .collect()
 }
 
 /// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.
@@ -405,14 +443,20 @@ impl StergmParts {
             (Some(m), Some(c)) => Some(Parts::new(m, attrs, c)),
             _ => None,
         };
-        Self { formation: Parts::new(&model.formation, attrs, coefs.formation()), persistence }
+        Self {
+            formation: Parts::new(&model.formation, attrs, coefs.formation()),
+            persistence,
+        }
     }
 
     /// Parts made otherwise ([`Parts::with_plan`]), for the formation model
     /// and the persistence model.
     #[cfg(test)]
     pub fn from_parts(formation: Parts, persistence: Option<Parts>) -> Self {
-        Self { formation, persistence }
+        Self {
+            formation,
+            persistence,
+        }
     }
 
     /// The formation model's parts.
@@ -430,7 +474,9 @@ impl StergmParts {
         &'a mut self,
         model: &'a StergmModel,
     ) -> impl Iterator<Item = (&'a mut Parts, &'a Model)> {
-        std::iter::once(&mut self.formation).chain(self.persistence.as_mut()).zip(model.models())
+        std::iter::once(&mut self.formation)
+            .chain(self.persistence.as_mut())
+            .zip(model.models())
     }
 }
 
@@ -448,9 +494,21 @@ pub(crate) struct PartsScorer<'a> {
 }
 
 impl<'a> PartsScorer<'a> {
-    pub(crate) fn new(model: &'a StergmModel, parts: &'a StergmParts, attrs: &'a Attributes) -> Self {
-        let len = model.formation.len().max(model.persistence.as_ref().map_or(0, Model::len));
-        Self { model, parts, attrs, scratch: vec![0.0; len] }
+    pub(crate) fn new(
+        model: &'a StergmModel,
+        parts: &'a StergmParts,
+        attrs: &'a Attributes,
+    ) -> Self {
+        let len = model
+            .formation
+            .len()
+            .max(model.persistence.as_ref().map_or(0, Model::len));
+        Self {
+            model,
+            parts,
+            attrs,
+            scratch: vec![0.0; len],
+        }
     }
 }
 
@@ -460,15 +518,28 @@ impl PartsScorer<'_> {
     pub(crate) fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
         let (model, parts, degrees) = match (&self.model.persistence, &self.parts.persistence) {
             (Some(m), Some(p)) if toggle.in_y0() => (m, p, dn.persistence_degrees()),
-            (Some(_), Some(_)) => (&self.model.formation, &self.parts.formation, dn.formation_degrees()),
+            (Some(_), Some(_)) => (
+                &self.model.formation,
+                &self.parts.formation,
+                dn.formation_degrees(),
+            ),
             _ => (
                 &self.model.formation,
                 &self.parts.formation,
                 dn.network().degrees().expect("degrees tracked"),
             ),
         };
-        let ctx = Context { degrees, attrs: self.attrs };
-        let ip = parts.eta(model, &ctx, toggle.dyad, toggle.in_network, &mut self.scratch[..model.len()]);
+        let ctx = Context {
+            degrees,
+            attrs: self.attrs,
+        };
+        let ip = parts.eta(
+            model,
+            &ctx,
+            toggle.dyad,
+            toggle.in_network,
+            &mut self.scratch[..model.len()],
+        );
         if toggle.in_network { -ip } else { ip }
     }
 }

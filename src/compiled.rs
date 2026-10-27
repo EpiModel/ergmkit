@@ -16,8 +16,8 @@ use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
 use crate::spec::attribute_table;
 use crate::{
-    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, Rng, StergmModel, StergmParts,
-    StopControl,
+    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, Rng, StergmModel,
+    StergmParts, StopControl,
 };
 
 /// How a compiled STERGM steps.
@@ -37,7 +37,11 @@ pub struct Control {
 impl Default for Control {
     /// tergm's chain with tergm's defaults.
     fn default() -> Self {
-        Self { stop: StopControl::default(), discordance_fraction: 0.5, mode: Mode::Chain }
+        Self {
+            stop: StopControl::default(),
+            discordance_fraction: 0.5,
+            mode: Mode::Chain,
+        }
     }
 }
 
@@ -122,13 +126,19 @@ impl CompiledStergm {
         control: Control,
     ) -> Result<Self, Error> {
         let (form_spec, form_values) = formation;
-        let specs: Vec<&ModelSpec> = std::iter::once(form_spec).chain(persistence.map(|p| p.0)).collect();
+        let specs: Vec<&ModelSpec> = std::iter::once(form_spec)
+            .chain(persistence.map(|p| p.0))
+            .collect();
         let attrs = attribute_table(&specs, n_nodes as usize, columns)?;
         let model = StergmModel {
             formation: form_spec.build(&attrs)?,
-            persistence: persistence.map(|(spec, _)| spec.build(&attrs)).transpose()?,
+            persistence: persistence
+                .map(|(spec, _)| spec.build(&attrs))
+                .transpose()?,
         };
-        let pers_values = persistence.map(|(spec, values)| spec.model_coefs(values)).transpose()?;
+        let pers_values = persistence
+            .map(|(spec, values)| spec.model_coefs(values))
+            .transpose()?;
         let coefs = model.coefs(&form_spec.model_coefs(form_values)?, pers_values.as_deref())?;
         let dn = DynNet::of(Network::checked(n_nodes, edges)?);
         let parts = StergmParts::new(&model, &coefs, &attrs);
@@ -197,16 +207,30 @@ impl CompiledStergm {
     ///
     /// If their numbers differ from the specs', one is NaN or +Inf, or which
     /// ones are -Inf changed (then nothing changes).
-    pub fn set_coefs(&mut self, formation: &[f64], persistence: Option<&[f64]>) -> Result<(), Error> {
+    pub fn set_coefs(
+        &mut self,
+        formation: &[f64],
+        persistence: Option<&[f64]>,
+    ) -> Result<(), Error> {
         let pers = match (&self.persistence, persistence) {
             (Some(spec), Some(values)) => Some(spec.model_coefs(values)?),
             (None, None) => None,
             _ => return Err(Error::PersistenceMismatch),
         };
-        let coefs = self.model.coefs(&self.formation.model_coefs(formation)?, pers.as_deref())?;
-        let zeros = |c: &crate::Coefs| c.values().iter().map(|&x| x == f64::NEG_INFINITY).collect::<Vec<_>>();
+        let coefs = self
+            .model
+            .coefs(&self.formation.model_coefs(formation)?, pers.as_deref())?;
+        let zeros = |c: &crate::Coefs| {
+            c.values()
+                .iter()
+                .map(|&x| x == f64::NEG_INFINITY)
+                .collect::<Vec<_>>()
+        };
         let parts = std::iter::once(self.parts.formation()).chain(self.parts.persistence());
-        if parts.zip(coefs.each()).any(|(p, c)| zeros(p.coefs()) != zeros(c)) {
+        if parts
+            .zip(coefs.each())
+            .any(|(p, c)| zeros(p.coefs()) != zeros(c))
+        {
             return Err(Error::Unsupported(
                 "compiled model: the structural zeros (-Inf coefficients) are fixed",
             ));
@@ -250,7 +274,10 @@ impl CompiledStergm {
         let old = self.attrs.codes(attr.id).to_vec();
         self.attrs.set_codes(attr, codes)?;
         let new = self.attrs.codes(attr.id);
-        let changed: Vec<u32> = (0..old.len()).filter(|&v| old[v] != new[v]).map(|v| v as u32).collect();
+        let changed: Vec<u32> = (0..old.len())
+            .filter(|&v| old[v] != new[v])
+            .map(|v| v as u32)
+            .collect();
         if !changed.is_empty() {
             self.refresh(Some(attr.id), Some(&changed));
         }
@@ -354,8 +381,13 @@ impl CompiledStergm {
     /// ones (codes), then the numeric ones (values). Without arrivals, the
     /// columns may be left out.
     #[allow(clippy::type_complexity)]
-    fn arrivals(&self, columns: Columns, n_new: u32) -> Result<(Vec<Vec<u32>>, Vec<Vec<f64>>), Error> {
-        let mut given: std::collections::HashMap<String, AttrColumn> = std::collections::HashMap::new();
+    fn arrivals(
+        &self,
+        columns: Columns,
+        n_new: u32,
+    ) -> Result<(Vec<Vec<u32>>, Vec<Vec<f64>>), Error> {
+        let mut given: std::collections::HashMap<String, AttrColumn> =
+            std::collections::HashMap::new();
         for (name, column) in columns {
             let known = self.attrs.categorical_names().contains(&name.as_str())
                 || self.attrs.numeric_names().contains(&name.as_str());
@@ -363,7 +395,9 @@ impl CompiledStergm {
                 return Err(Error::UnknownAttribute(name));
             }
             if given.insert(name.clone(), column).is_some() {
-                return Err(Error::InvalidSpec(format!("attribute `{name}` given twice")));
+                return Err(Error::InvalidSpec(format!(
+                    "attribute `{name}` given twice"
+                )));
             }
         }
         let mut take = |name: &str, empty: AttrColumn| match given.remove(name) {
@@ -371,8 +405,9 @@ impl CompiledStergm {
             None if n_new == 0 => Ok(empty),
             None => Err(Error::MissingAttribute(name.to_owned())),
         };
-        let wrong_kind =
-            |name: &str, kind: &str| Error::InvalidSpec(format!("attribute `{name}`: expected {kind}"));
+        let wrong_kind = |name: &str, kind: &str| {
+            Error::InvalidSpec(format!("attribute `{name}`: expected {kind}"))
+        };
         let mut codes = Vec::new();
         for name in self.attrs.categorical_names() {
             match take(name, AttrColumn::Codes(Vec::new()))? {
@@ -399,11 +434,17 @@ impl CompiledStergm {
     /// stepped this way.
     pub fn step(&mut self, rng: &mut Rng) -> u32 {
         match self.control.mode {
-            Mode::Chain => {
-                self.dn.step_chain(&self.model, &self.parts, &self.attrs, &self.proposal, &mut self.stop, rng)
-            }
+            Mode::Chain => self.dn.step_chain(
+                &self.model,
+                &self.parts,
+                &self.attrs,
+                &self.proposal,
+                &mut self.stop,
+                rng,
+            ),
             Mode::Separable => {
-                self.dn.step_separable(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
+                self.dn
+                    .step_separable(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
             }
             Mode::Exact(draw) => {
                 self.dn
@@ -433,13 +474,19 @@ impl CompiledStergm {
     ///
     /// If a setting is out of range, or the steps make no proposals (an exact
     /// draw, or a separable step whose formation model is drawn exactly).
-    pub fn calibrate(&self, calibration: &Calibration, rng: &mut Rng) -> Result<CalibrationReport, Error> {
+    pub fn calibrate(
+        &self,
+        calibration: &Calibration,
+        rng: &mut Rng,
+    ) -> Result<CalibrationReport, Error> {
         calibration.check()?;
         match self.control.mode {
             Mode::Chain => {}
             Mode::Separable if !thinning::can_draw(&self.model.formation) => {}
             Mode::Separable | Mode::Exact(_) => {
-                return Err(Error::Unsupported("calibration: the steps of this model make no proposals"));
+                return Err(Error::Unsupported(
+                    "calibration: the steps of this model make no proposals",
+                ));
             }
         }
         let dissolution = self.persistence.as_ref().unwrap_or(&self.formation);
@@ -451,7 +498,11 @@ impl CompiledStergm {
             .map(|s| format!("formation: {s}"))
             .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
             .collect();
-        let diss_model = self.model.persistence.as_ref().unwrap_or(&self.model.formation);
+        let diss_model = self
+            .model
+            .persistence
+            .as_ref()
+            .unwrap_or(&self.model.formation);
         let run = |per_node: f64, rng: &mut Rng| -> Result<Moments, Error> {
             let mut stop = Stop::new(StopControl::PerNode(per_node))?;
             let mut moments = Moments::new(n_form + n_diss);
@@ -459,7 +510,14 @@ impl CompiledStergm {
             for _ in 0..calibration.replicates {
                 let mut dn = self.dn.clone();
                 if self.control.mode == Mode::Chain {
-                    dn.step_chain(&self.model, &self.parts, &self.attrs, &self.proposal, &mut stop, rng);
+                    dn.step_chain(
+                        &self.model,
+                        &self.parts,
+                        &self.attrs,
+                        &self.proposal,
+                        &mut stop,
+                        rng,
+                    );
                 } else {
                     dn.step_separable(&self.model, &self.parts, &self.attrs, &mut stop, rng);
                 }
@@ -477,7 +535,11 @@ impl CompiledStergm {
             Ok(moments)
         };
         let reference = run(calibration.reference, rng)?;
-        let candidates = calibration.ladder.iter().map(|&c| run(c, rng)).collect::<Result<Vec<_>, _>>()?;
+        let candidates = calibration
+            .ladder
+            .iter()
+            .map(|&c| run(c, rng))
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(calibration.report(names, &reference, &candidates))
     }
 
@@ -504,6 +566,9 @@ impl CompiledStergm {
     /// The number of node types of the formation and persistence tables (0 for
     /// none).
     pub fn n_types(&self) -> (usize, usize) {
-        (self.parts.formation().plan().n_types(), self.parts.persistence().map_or(0, |p| p.plan().n_types()))
+        (
+            self.parts.formation().plan().n_types(),
+            self.parts.persistence().map_or(0, |p| p.plan().n_types()),
+        )
     }
 }

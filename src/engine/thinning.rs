@@ -83,8 +83,11 @@ pub(crate) fn draw_thinned(
     let coefs = parts.coefs();
     // the bound of g: the table's largest cell, and the remainder's bounds
     let table = parts.table();
-    let mut bound =
-        if table.is_empty() { 0.0 } else { table.iter().copied().fold(f64::NEG_INFINITY, f64::max) };
+    let mut bound = if table.is_empty() {
+        0.0
+    } else {
+        table.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+    };
     for (term, range) in parts.terms_of(model, Part::Residual) {
         bound += term.eta_bound(attrs, &coefs.values()[range]);
     }
@@ -104,11 +107,16 @@ pub(crate) fn draw_thinned(
     let log_c = constant + bound;
     let rate = log_c.exp() * total * total / 2.0;
     if !rate.is_finite() {
-        return Err(Error::Unsupported("thinning: the candidate rate overflows (coefficients too large)"));
+        return Err(Error::Unsupported(
+            "thinning: the candidate rate overflows (coefficients too large)",
+        ));
     }
     let alias = Alias::new(&w);
     let zero_degrees = vec![0; n as usize];
-    let ctx = Context { degrees: &zero_degrees, attrs };
+    let ctx = Context {
+        degrees: &zero_degrees,
+        attrs,
+    };
     let mut scratch = vec![0.0; model.len()];
 
     // the candidates are the arrivals of a Poisson process on [0, rate]

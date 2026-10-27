@@ -51,7 +51,12 @@ impl WeightedTnt {
     /// # Errors
     ///
     /// If `uniform` is not in (0, 1], or no pair of types has a positive weight.
-    pub fn new(model: &Model, coefs: &Coefs, attrs: &Attributes, uniform: f64) -> Result<Self, Error> {
+    pub fn new(
+        model: &Model,
+        coefs: &Coefs,
+        attrs: &Attributes,
+        uniform: f64,
+    ) -> Result<Self, Error> {
         if !(uniform > 0.0 && uniform <= 1.0) {
             return Err(Error::InvalidControl("uniform must be in (0, 1]"));
         }
@@ -59,7 +64,10 @@ impl WeightedTnt {
         let n_types = types.len();
         let rep_attrs = types.representatives(attrs);
         let zero_degrees = vec![0; 2 * n_types];
-        let ctx = Context { degrees: &zero_degrees, attrs: &rep_attrs };
+        let ctx = Context {
+            degrees: &zero_degrees,
+            attrs: &rep_attrs,
+        };
         let mut changes = vec![0.0; model.len()];
         let values = coefs.values();
         let n = attrs.n_nodes() as f64;
@@ -76,7 +84,10 @@ impl WeightedTnt {
                 let rep = types.rep_dyad(a, b);
                 changes.fill(0.0);
                 let mut eta = 0.0;
-                for (term, range) in model.terms_with_ranges().filter(|(t, _)| t.is_dyad_independent()) {
+                for (term, range) in model
+                    .terms_with_ranges()
+                    .filter(|(t, _)| t.is_dyad_independent())
+                {
                     term.add_change(&ctx, rep, false, &mut changes[range.clone()]);
                     eta = eta_from(eta, &changes[range.clone()], &values[range]);
                 }
@@ -89,7 +100,9 @@ impl WeightedTnt {
         }
         let expected_edges: f64 = weights.iter().sum();
         if pairs.is_empty() || expected_edges <= 0.0 {
-            return Err(Error::Unsupported("no pair of node types has a positive weight"));
+            return Err(Error::Unsupported(
+                "no pair of node types has a positive weight",
+            ));
         }
         let mut q_dyad = vec![0.0; n_types * n_types];
         for (&(a, b), &w) in pairs.iter().zip(&weights) {
@@ -113,7 +126,8 @@ impl WeightedTnt {
     /// The probability of proposing `dyad` in the non-edge branch.
     fn q(&self, dyad: Dyad) -> f64 {
         let (i, j) = dyad.nodes();
-        let pair = self.type_of[i as usize] as usize * self.n_types + self.type_of[j as usize] as usize;
+        let pair =
+            self.type_of[i as usize] as usize * self.n_types + self.type_of[j as usize] as usize;
         self.uniform / self.n_dyads + self.q_dyad[pair]
     }
 
@@ -153,9 +167,15 @@ impl Proposal for WeightedTnt {
         };
         let q = self.q(dyad);
         let (forward, backward) = if in_network {
-            (0.5 / edges + 0.5 * q, if nw.n_edges() == 1 { q } else { 0.5 * q })
+            (
+                0.5 / edges + 0.5 * q,
+                if nw.n_edges() == 1 { q } else { 0.5 * q },
+            )
         } else {
-            (if nw.n_edges() == 0 { q } else { 0.5 * q }, 0.5 / (edges + 1.0) + 0.5 * q)
+            (
+                if nw.n_edges() == 0 { q } else { 0.5 * q },
+                0.5 / (edges + 1.0) + 0.5 * q,
+            )
         };
         Toggle {
             dyad,

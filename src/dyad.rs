@@ -11,7 +11,11 @@ impl Dyad {
     /// The dyad of nodes `i` and `j` (distinct), in either order.
     pub fn new(i: u32, j: u32) -> Self {
         debug_assert!(i != j, "no loops: Dyad::new({i}, {j})");
-        if i < j { Self { low: i, high: j } } else { Self { low: j, high: i } }
+        if i < j {
+            Self { low: i, high: j }
+        } else {
+            Self { low: j, high: i }
+        }
     }
 
     /// The smaller node id.

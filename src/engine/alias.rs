@@ -22,7 +22,11 @@ impl Alias {
         for (k, &w) in weights.iter().enumerate() {
             let p = w * scale;
             slots.push((p, k as u32));
-            if p < 1.0 { small.push(k as u32) } else { large.push(k as u32) }
+            if p < 1.0 {
+                small.push(k as u32);
+            } else {
+                large.push(k as u32);
+            }
         }
         while let (Some(&s), Some(&l)) = (small.last(), large.last()) {
             small.pop();
@@ -65,7 +69,10 @@ mod tests {
         assert_eq!(counts[1], 0);
         for (k, &w) in weights.iter().enumerate() {
             let expected = 100_000.0 * w / 10.0;
-            assert!((f64::from(counts[k]) - expected).abs() < 5.0 * expected.sqrt().max(1.0), "{counts:?}");
+            assert!(
+                (f64::from(counts[k]) - expected).abs() < 5.0 * expected.sqrt().max(1.0),
+                "{counts:?}"
+            );
         }
     }
 }

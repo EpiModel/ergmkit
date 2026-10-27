@@ -4,8 +4,8 @@
 //! model refuses.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec, Rng,
-    StopControl, TergmControl, TermSpec,
+    AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec,
+    Rng, StopControl, TergmControl, TermSpec,
 };
 
 const LEVELS: [(&str, u32); 7] = [
@@ -20,15 +20,25 @@ const LEVELS: [(&str, u32); 7] = [
 
 fn categorical(name: &str) -> AttrSpec {
     let k = LEVELS.iter().find(|(n, _)| *n == name).unwrap().1;
-    AttrSpec { name: name.to_owned(), levels: (0..k).map(|l| l.to_string()).collect(), numeric: false }
+    AttrSpec {
+        name: name.to_owned(),
+        levels: (0..k).map(|l| l.to_string()).collect(),
+        numeric: false,
+    }
 }
 
 fn nodematch(attr: &str, diff: bool) -> TermSpec {
-    TermSpec::NodeMatch { attr: attr.to_owned(), diff, levels: None }
+    TermSpec::NodeMatch {
+        attr: attr.to_owned(),
+        diff,
+        levels: None,
+    }
 }
 
 fn nodefactor(attr: &str) -> TermSpec {
-    TermSpec::NodeFactor { attr: attr.to_owned() }
+    TermSpec::NodeFactor {
+        attr: attr.to_owned(),
+    }
 }
 
 /// Main and casual: `~ edges + nodematch("age.grp", diff = TRUE) +
@@ -37,7 +47,9 @@ fn nodefactor(attr: &str) -> TermSpec {
 /// nodematch("role.class", diff = TRUE)`.
 fn ongoing(degree: &str, from: u32) -> ModelSpec {
     ModelSpec::new(
-        ["age.grp", "race", degree, "role.class"].map(categorical).to_vec(),
+        ["age.grp", "race", degree, "role.class"]
+            .map(categorical)
+            .to_vec(),
         vec![
             TermSpec::Edges,
             nodematch("age.grp", true),
@@ -57,7 +69,9 @@ fn ongoing(degree: &str, from: u32) -> ModelSpec {
 /// nodefactor("deg.tot") + nodematch("role.class", diff = TRUE)`.
 fn one_off() -> ModelSpec {
     ModelSpec::new(
-        ["age.grp", "race", "risk.grp", "deg.tot", "role.class"].map(categorical).to_vec(),
+        ["age.grp", "race", "risk.grp", "deg.tot", "role.class"]
+            .map(categorical)
+            .to_vec(),
         vec![
             TermSpec::Edges,
             nodematch("age.grp", false),
@@ -74,7 +88,10 @@ fn one_off() -> ModelSpec {
 /// The dissolution model of main and casual: `~ offset(edges) +
 /// offset(nodematch("age.grp", diff = TRUE))`.
 fn agemix() -> ModelSpec {
-    ModelSpec::new(vec![categorical("age.grp")], vec![TermSpec::Edges, nodematch("age.grp", true)])
+    ModelSpec::new(
+        vec![categorical("age.grp")],
+        vec![TermSpec::Edges, nodematch("age.grp", true)],
+    )
 }
 
 /// FNV-1a over 64-bit words.
@@ -107,7 +124,10 @@ struct Population {
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
         let mut rng = Rng::seed_from(seed);
-        let codes = LEVELS.iter().map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect()).collect();
+        let codes = LEVELS
+            .iter()
+            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .collect();
         Self { codes, rng }
     }
 
@@ -117,7 +137,11 @@ impl Population {
 
     /// The columns of the attributes `specs` read, from node `from` on.
     fn columns(&self, specs: &[&ModelSpec], from: usize) -> Columns {
-        let read = |name: &str| specs.iter().any(|s| s.attributes.iter().any(|a| a.name == name));
+        let read = |name: &str| {
+            specs
+                .iter()
+                .any(|s| s.attributes.iter().any(|a| a.name == name))
+        };
         LEVELS
             .iter()
             .zip(&self.codes)
@@ -169,7 +193,9 @@ fn specs_give_the_reference_chains() {
         ("one-off", 177, 15_625_299_353_261_042_677),
     ];
     let mut rng = Rng::seed_from(7);
-    let pers: Vec<f64> = (0..6).map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() }).collect();
+    let pers: Vec<f64> = (0..6)
+        .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
+        .collect();
     let mut one_off_coefs: Vec<f64> = (0..23).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
     one_off_coefs[0] = -9.0;
     one_off_coefs[20] = f64::NEG_INFINITY;
@@ -178,21 +204,43 @@ fn specs_give_the_reference_chains() {
     let casual = ongoing_coefs(23, 3, &mut rng);
     let agemix = agemix();
     let networks = [
-        ("main", ongoing("deg.casl", 3), main, Some(pers.clone()), 0.5),
+        (
+            "main",
+            ongoing("deg.casl", 3),
+            main,
+            Some(pers.clone()),
+            0.5,
+        ),
         ("casual", ongoing("deg.main", 4), casual, Some(pers), 0.5),
         ("one-off", one_off(), one_off_coefs, None, 0.0),
     ];
-    let stop =
-        StopControl::Tergm(TergmControl { min_proposals: 1_000, max_proposals: 30_000, pval: 0.2, add: 1.0 });
+    let stop = StopControl::Tergm(TergmControl {
+        min_proposals: 1_000,
+        max_proposals: 30_000,
+        pval: 0.2,
+        add: 1.0,
+    });
     let mut got = Vec::new();
     for (k, (name, spec, mut form, pers, df)) in networks.into_iter().enumerate() {
-        let specs: Vec<&ModelSpec> = std::iter::once(&spec).chain(pers.as_ref().map(|_| &agemix)).collect();
+        let specs: Vec<&ModelSpec> = std::iter::once(&spec)
+            .chain(pers.as_ref().map(|_| &agemix))
+            .collect();
         let mut pop = Population::new(2_000, 100 + k as u64);
-        let control = Control { stop, discordance_fraction: df, mode: Mode::Chain };
+        let control = Control {
+            stop,
+            discordance_fraction: df,
+            mode: Mode::Chain,
+        };
         let persistence = pers.as_deref().map(|p| (&agemix, p));
-        let mut model =
-            CompiledStergm::new((&spec, &form), persistence, pop.n(), pop.columns(&specs, 0), [], control)
-                .unwrap();
+        let mut model = CompiledStergm::new(
+            (&spec, &form),
+            persistence,
+            pop.n(),
+            pop.columns(&specs, 0),
+            [],
+            control,
+        )
+        .unwrap();
         let mut rng = Rng::seed_from(1_000 + k as u64);
         let mut h = Digest(0xcbf2_9ce4_8422_2325);
         for t in 0..24 {
@@ -216,12 +264,28 @@ fn specs_give_the_reference_chains() {
 /// absdiff("age")`.
 fn small() -> (ModelSpec, Columns) {
     let spec = ModelSpec::new(
-        vec![AttrSpec::categorical("race", &["B", "H", "W"]), AttrSpec::numeric("age")],
-        vec![TermSpec::Edges, nodefactor("race"), TermSpec::AbsDiff { attr: "age".to_owned(), pow: 1.0 }],
+        vec![
+            AttrSpec::categorical("race", &["B", "H", "W"]),
+            AttrSpec::numeric("age"),
+        ],
+        vec![
+            TermSpec::Edges,
+            nodefactor("race"),
+            TermSpec::AbsDiff {
+                attr: "age".to_owned(),
+                pow: 1.0,
+            },
+        ],
     );
     let columns = vec![
-        ("race".to_owned(), AttrColumn::Codes((0..50).map(|v| v % 3).collect())),
-        ("age".to_owned(), AttrColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect())),
+        (
+            "race".to_owned(),
+            AttrColumn::Codes((0..50).map(|v| v % 3).collect()),
+        ),
+        (
+            "age".to_owned(),
+            AttrColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect()),
+        ),
     ];
     (spec, columns)
 }
@@ -236,26 +300,57 @@ fn controls_must_fit_the_model() {
         let p = persistence.then_some((&pers, &[2.0][..]));
         CompiledStergm::new((&spec, &SMALL), p, 50, columns.clone(), [], control)
     };
-    let mode = |mode: Mode| Control { mode, ..Control::default() };
+    let mode = |mode: Mode| Control {
+        mode,
+        ..Control::default()
+    };
     assert!(new(true, mode(Mode::Separable)).is_ok());
-    assert!(matches!(new(false, mode(Mode::Separable)), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        new(false, mode(Mode::Separable)),
+        Err(Error::Unsupported(_))
+    ));
     assert!(new(false, mode(Mode::Exact(Draw::Thinning))).is_ok());
-    assert!(matches!(new(true, mode(Mode::Exact(Draw::Thinning))), Err(Error::Unsupported(_))));
+    assert!(matches!(
+        new(true, mode(Mode::Exact(Draw::Thinning))),
+        Err(Error::Unsupported(_))
+    ));
     // absdiff reads a numeric attribute: no draw by types
-    assert!(matches!(new(false, mode(Mode::Exact(Draw::Types))), Err(Error::NumericAttributes)));
+    assert!(matches!(
+        new(false, mode(Mode::Exact(Draw::Types))),
+        Err(Error::NumericAttributes)
+    ));
     let bad = [
-        Control { discordance_fraction: 1.0, ..Control::default() },
-        Control { stop: StopControl::PerNode(0.0), ..Control::default() },
-        Control { stop: StopControl::Fixed(0), ..Control::default() },
+        Control {
+            discordance_fraction: 1.0,
+            ..Control::default()
+        },
+        Control {
+            stop: StopControl::PerNode(0.0),
+            ..Control::default()
+        },
+        Control {
+            stop: StopControl::Fixed(0),
+            ..Control::default()
+        },
     ];
     for control in bad {
-        assert!(matches!(new(true, control), Err(Error::InvalidControl(_))), "{control:?}");
+        assert!(
+            matches!(new(true, control), Err(Error::InvalidControl(_))),
+            "{control:?}"
+        );
     }
     // a control that does not fit leaves the model as it was
     let mut model = new(true, Control::default()).unwrap();
-    assert!(model.set_control(mode(Mode::Exact(Draw::Thinning))).is_err());
+    assert!(
+        model
+            .set_control(mode(Mode::Exact(Draw::Thinning)))
+            .is_err()
+    );
     assert_eq!(model.control(), Control::default());
-    let per_node = Control { stop: StopControl::PerNode(2.0), ..Control::default() };
+    let per_node = Control {
+        stop: StopControl::PerNode(2.0),
+        ..Control::default()
+    };
     model.set_control(per_node).unwrap();
     assert_eq!(model.step(&mut Rng::seed_from(1)), 100);
 }
@@ -264,20 +359,49 @@ fn controls_must_fit_the_model() {
 fn inputs_are_checked() {
     let (spec, columns) = small();
     let new = |columns: Columns, edges: Vec<Dyad>| {
-        CompiledStergm::new((&spec, &SMALL), None, 50, columns, edges, Control::default())
+        CompiledStergm::new(
+            (&spec, &SMALL),
+            None,
+            50,
+            columns,
+            edges,
+            Control::default(),
+        )
     };
     assert!(matches!(
         new(columns.clone(), vec![Dyad::new(0, 1), Dyad::new(1, 0)]),
         Err(Error::DuplicateEdge(_))
     ));
-    assert!(matches!(new(columns.clone(), vec![Dyad::new(0, 50)]), Err(Error::InvalidNode(50))));
-    assert!(matches!(new(columns[..1].to_vec(), Vec::new()), Err(Error::MissingAttribute(_))));
+    assert!(matches!(
+        new(columns.clone(), vec![Dyad::new(0, 50)]),
+        Err(Error::InvalidNode(50))
+    ));
+    assert!(matches!(
+        new(columns[..1].to_vec(), Vec::new()),
+        Err(Error::MissingAttribute(_))
+    ));
     let mut extra = columns.clone();
     extra.push(("sex".to_owned(), AttrColumn::Codes(vec![0; 50])));
-    assert!(matches!(new(extra, Vec::new()), Err(Error::UnknownAttribute(_))));
-    let short = vec![columns[0].clone(), ("age".to_owned(), AttrColumn::Values(vec![1.0; 49]))];
-    assert!(matches!(new(short, Vec::new()), Err(Error::AttributeLength { .. })));
-    let wrong = CompiledStergm::new((&spec, &SMALL[..4]), None, 50, columns.clone(), [], Control::default());
+    assert!(matches!(
+        new(extra, Vec::new()),
+        Err(Error::UnknownAttribute(_))
+    ));
+    let short = vec![
+        columns[0].clone(),
+        ("age".to_owned(), AttrColumn::Values(vec![1.0; 49])),
+    ];
+    assert!(matches!(
+        new(short, Vec::new()),
+        Err(Error::AttributeLength { .. })
+    ));
+    let wrong = CompiledStergm::new(
+        (&spec, &SMALL[..4]),
+        None,
+        50,
+        columns.clone(),
+        [],
+        Control::default(),
+    );
     assert!(matches!(wrong, Err(Error::CoefLength { .. })));
 
     let mut model = new(columns, vec![Dyad::new(0, 1)]).unwrap();
@@ -289,10 +413,18 @@ fn inputs_are_checked() {
     ];
     model.add_nodes(2, arrivals.clone()).unwrap();
     assert_eq!(model.n_nodes(), 52);
-    assert!(matches!(model.add_nodes(2, arrivals[..1].to_vec()), Err(Error::MissingAttribute(_))));
-    assert!(matches!(model.rebuild(&[0], 0, Vec::new(), [Dyad::new(0, 51)]), Err(Error::InvalidNode(51))));
+    assert!(matches!(
+        model.add_nodes(2, arrivals[..1].to_vec()),
+        Err(Error::MissingAttribute(_))
+    ));
+    assert!(matches!(
+        model.rebuild(&[0], 0, Vec::new(), [Dyad::new(0, 51)]),
+        Err(Error::InvalidNode(51))
+    ));
     assert_eq!(model.n_nodes(), 52);
-    model.rebuild(&[0], 0, Vec::new(), [Dyad::new(0, 50)]).unwrap();
+    model
+        .rebuild(&[0], 0, Vec::new(), [Dyad::new(0, 50)])
+        .unwrap();
     assert_eq!((model.n_nodes(), model.network().n_edges()), (51, 1));
 }
 
@@ -300,9 +432,15 @@ fn inputs_are_checked() {
 /// changes, with either method.
 #[test]
 fn exact_draws_follow_the_population() {
-    let spec = ModelSpec::new(vec![categorical("race")], vec![TermSpec::Edges, nodematch("race", false)]);
+    let spec = ModelSpec::new(
+        vec![categorical("race")],
+        vec![TermSpec::Edges, nodematch("race", false)],
+    );
     for draw in [Draw::Thinning, Draw::Types] {
-        let control = Control { mode: Mode::Exact(draw), ..Control::default() };
+        let control = Control {
+            mode: Mode::Exact(draw),
+            ..Control::default()
+        };
         let codes = AttrColumn::Codes((0..400).map(|v| v % 3).collect());
         let mut model = CompiledStergm::new(
             (&spec, &[-5.0, 1.0]),
@@ -318,7 +456,12 @@ fn exact_draws_follow_the_population() {
         for t in 0..6 {
             if t == 3 {
                 model.delete_nodes(&[0, 1, 2]).unwrap();
-                model.add_nodes(10, vec![("race".to_owned(), AttrColumn::Codes(vec![1; 10]))]).unwrap();
+                model
+                    .add_nodes(
+                        10,
+                        vec![("race".to_owned(), AttrColumn::Codes(vec![1; 10]))],
+                    )
+                    .unwrap();
             }
             assert_eq!(model.step(&mut rng), 0);
             let edges = model.network().edges().to_vec();

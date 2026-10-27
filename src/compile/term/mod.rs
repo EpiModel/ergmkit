@@ -108,7 +108,11 @@ pub(crate) trait Term: Debug + Send + Sync {
 /// The largest finite coefficient, or 0 if larger: the bound of a term that
 /// adds one coefficient (or none) to each dyad's eta.
 pub(crate) fn largest_coef(coefs: &[f64]) -> f64 {
-    coefs.iter().copied().filter(|c| c.is_finite()).fold(0.0, f64::max)
+    coefs
+        .iter()
+        .copied()
+        .filter(|c| c.is_finite())
+        .fold(0.0, f64::max)
 }
 
 /// A term of a [`Model`](crate::Model), dispatched statically. The terms
@@ -152,7 +156,9 @@ macro_rules! built_in {
     };
 }
 
-built_in!(Edges, NodeMatch, NodeFactor, DegRange, Isolates, NodeMix, NodeCov, AbsDiff);
+built_in!(
+    Edges, NodeMatch, NodeFactor, DegRange, Isolates, NodeMix, NodeCov, AbsDiff
+);
 
 impl Term for AnyTerm {
     fn len(&self) -> usize {

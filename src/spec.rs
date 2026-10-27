@@ -45,7 +45,11 @@ pub const SPEC_VERSION: u32 = 1;
 
 /// A model: its terms, the attributes they read, and its structural zeros.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(deny_unknown_fields))]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct ModelSpec {
     /// The format version, [`SPEC_VERSION`] (`"ergmkit"` in JSON).
     #[cfg_attr(feature = "serde", serde(rename = "ergmkit"))]
@@ -56,42 +60,67 @@ pub struct ModelSpec {
     /// The terms, in the order of the statistics.
     pub terms: Vec<TermSpec>,
     /// Structural zeros between levels of an attribute.
-    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
     pub blocks: Vec<BlockSpec>,
 }
 
 /// An attribute: categorical, with the labels of its levels in code order, or
 /// numeric.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(deny_unknown_fields))]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct AttrSpec {
     /// The attribute's name, as the terms name it.
     pub name: String,
     /// The labels of the levels: a node with code k has level `levels[k]`.
     /// Empty for a numeric attribute.
-    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "Vec::is_empty"))]
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
     pub levels: Vec<String>,
     /// A numeric attribute (`nodecov`, `absdiff`), given as values, not codes.
-    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "std::ops::Not::not"))]
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "std::ops::Not::not")
+    )]
     pub numeric: bool,
 }
 
 impl AttrSpec {
     /// A categorical attribute with these levels, in code order.
     pub fn categorical(name: &str, levels: &[&str]) -> Self {
-        Self { name: name.to_owned(), levels: levels.iter().map(|&l| l.to_owned()).collect(), numeric: false }
+        Self {
+            name: name.to_owned(),
+            levels: levels.iter().map(|&l| l.to_owned()).collect(),
+            numeric: false,
+        }
     }
 
     /// A numeric attribute.
     pub fn numeric(name: &str) -> Self {
-        Self { name: name.to_owned(), levels: Vec::new(), numeric: true }
+        Self {
+            name: name.to_owned(),
+            levels: Vec::new(),
+            numeric: true,
+        }
     }
 }
 
 /// A term, every level kept. Its statistics are those of the ergm term in the
 /// comment, in ergm's order.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(try_from = "RawTerm", into = "RawTerm"))]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(try_from = "RawTerm", into = "RawTerm")
+)]
 pub enum TermSpec {
     /// `edges`.
     Edges,
@@ -164,9 +193,22 @@ impl TryFrom<RawTerm> for TermSpec {
     type Error = String;
 
     fn try_from(raw: RawTerm) -> Result<Self, String> {
-        let RawTerm { term, attr, diff, levels, pow, from } = raw;
-        let given = [("attr", attr.is_some()), ("diff", diff.is_some()), ("levels", levels.is_some())];
-        let mut given = given.into_iter().chain([("pow", pow.is_some()), ("from", from.is_some())]);
+        let RawTerm {
+            term,
+            attr,
+            diff,
+            levels,
+            pow,
+            from,
+        } = raw;
+        let given = [
+            ("attr", attr.is_some()),
+            ("diff", diff.is_some()),
+            ("levels", levels.is_some()),
+        ];
+        let mut given = given
+            .into_iter()
+            .chain([("pow", pow.is_some()), ("from", from.is_some())]);
         let allowed: &[&str] = match term.as_str() {
             "edges" | "concurrent" | "isolates" => &[],
             "nodematch" => &["attr", "diff", "levels"],
@@ -178,17 +220,29 @@ impl TryFrom<RawTerm> for TermSpec {
         if let Some((field, _)) = given.find(|&(f, set)| set && !allowed.contains(&f)) {
             return Err(format!("term `{term}` takes no `{field}`"));
         }
-        let attr = || attr.clone().ok_or_else(|| format!("term `{term}` needs `attr`"));
+        let attr = || {
+            attr.clone()
+                .ok_or_else(|| format!("term `{term}` needs `attr`"))
+        };
         Ok(match term.as_str() {
             "edges" => Self::Edges,
             "concurrent" => Self::Concurrent,
             "isolates" => Self::Isolates,
-            "nodematch" => Self::NodeMatch { attr: attr()?, diff: diff.unwrap_or(false), levels },
+            "nodematch" => Self::NodeMatch {
+                attr: attr()?,
+                diff: diff.unwrap_or(false),
+                levels,
+            },
             "nodefactor" => Self::NodeFactor { attr: attr()? },
             "nodemix" => Self::NodeMix { attr: attr()? },
             "nodecov" => Self::NodeCov { attr: attr()? },
-            "absdiff" => Self::AbsDiff { attr: attr()?, pow: pow.unwrap_or(1.0) },
-            _ => Self::DegRange { from: from.ok_or("term `degrange` needs `from`")? },
+            "absdiff" => Self::AbsDiff {
+                attr: attr()?,
+                pow: pow.unwrap_or(1.0),
+            },
+            _ => Self::DegRange {
+                from: from.ok_or("term `degrange` needs `from`")?,
+            },
         })
     }
 }
@@ -209,16 +263,33 @@ impl From<TermSpec> for RawTerm {
             TermSpec::Edges => raw("edges"),
             TermSpec::Concurrent => raw("concurrent"),
             TermSpec::Isolates => raw("isolates"),
-            TermSpec::NodeMatch { attr, diff, levels } => {
-                Self { attr: Some(attr), diff: diff.then_some(true), levels, ..raw("nodematch") }
-            }
-            TermSpec::NodeFactor { attr } => Self { attr: Some(attr), ..raw("nodefactor") },
-            TermSpec::NodeMix { attr } => Self { attr: Some(attr), ..raw("nodemix") },
-            TermSpec::NodeCov { attr } => Self { attr: Some(attr), ..raw("nodecov") },
-            TermSpec::AbsDiff { attr, pow } => {
-                Self { attr: Some(attr), pow: (pow != 1.0).then_some(pow), ..raw("absdiff") }
-            }
-            TermSpec::DegRange { from } => Self { from: Some(from), ..raw("degrange") },
+            TermSpec::NodeMatch { attr, diff, levels } => Self {
+                attr: Some(attr),
+                diff: diff.then_some(true),
+                levels,
+                ..raw("nodematch")
+            },
+            TermSpec::NodeFactor { attr } => Self {
+                attr: Some(attr),
+                ..raw("nodefactor")
+            },
+            TermSpec::NodeMix { attr } => Self {
+                attr: Some(attr),
+                ..raw("nodemix")
+            },
+            TermSpec::NodeCov { attr } => Self {
+                attr: Some(attr),
+                ..raw("nodecov")
+            },
+            TermSpec::AbsDiff { attr, pow } => Self {
+                attr: Some(attr),
+                pow: (pow != 1.0).then_some(pow),
+                ..raw("absdiff")
+            },
+            TermSpec::DegRange { from } => Self {
+                from: Some(from),
+                ..raw("degrange")
+            },
         }
     }
 }
@@ -226,7 +297,11 @@ impl From<TermSpec> for RawTerm {
 /// Structural zeros: no edge between a node of level `a` and one of level `b`,
 /// for each pair `[a, b]` (unordered).
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize), serde(deny_unknown_fields))]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(deny_unknown_fields)
+)]
 pub struct BlockSpec {
     /// The categorical attribute.
     pub attr: String,
@@ -254,7 +329,12 @@ fn invalid(message: String) -> Error {
 impl ModelSpec {
     /// A spec of the current version, without blocks.
     pub fn new(attributes: Vec<AttrSpec>, terms: Vec<TermSpec>) -> Self {
-        Self { version: SPEC_VERSION, attributes, terms, blocks: Vec::new() }
+        Self {
+            version: SPEC_VERSION,
+            attributes,
+            terms,
+            blocks: Vec::new(),
+        }
     }
 
     /// Checks the spec: the version; unique attribute names and levels; every
@@ -267,24 +347,39 @@ impl ModelSpec {
     /// [`Error::InvalidSpec`] naming the problem.
     pub fn validate(&self) -> Result<(), Error> {
         if self.version != SPEC_VERSION {
-            return Err(invalid(format!("spec version {}, expected {SPEC_VERSION}", self.version)));
+            return Err(invalid(format!(
+                "spec version {}, expected {SPEC_VERSION}",
+                self.version
+            )));
         }
         for (i, a) in self.attributes.iter().enumerate() {
             if self.attributes[..i].iter().any(|b| b.name == a.name) {
                 return Err(invalid(format!("attribute `{}` given twice", a.name)));
             }
             if a.numeric && !a.levels.is_empty() {
-                return Err(invalid(format!("numeric attribute `{}` has levels", a.name)));
+                return Err(invalid(format!(
+                    "numeric attribute `{}` has levels",
+                    a.name
+                )));
             }
             if !a.numeric && a.levels.is_empty() {
-                return Err(invalid(format!("categorical attribute `{}` has no levels", a.name)));
+                return Err(invalid(format!(
+                    "categorical attribute `{}` has no levels",
+                    a.name
+                )));
             }
             if u32::try_from(a.levels.len()).is_err() {
-                return Err(invalid(format!("attribute `{}` has too many levels", a.name)));
+                return Err(invalid(format!(
+                    "attribute `{}` has too many levels",
+                    a.name
+                )));
             }
             for (k, l) in a.levels.iter().enumerate() {
                 if a.levels[..k].contains(l) {
-                    return Err(invalid(format!("attribute `{}`: level `{l}` given twice", a.name)));
+                    return Err(invalid(format!(
+                        "attribute `{}`: level `{l}` given twice",
+                        a.name
+                    )));
                 }
             }
         }
@@ -301,7 +396,9 @@ impl ModelSpec {
                         }
                         let codes = self.codes(attr, levels)?;
                         if codes.iter().any(|&c| c >= 64) {
-                            return Err(invalid(format!("nodematch(`{attr}`): levels: 64 at most")));
+                            return Err(invalid(format!(
+                                "nodematch(`{attr}`): levels: 64 at most"
+                            )));
                         }
                     }
                 }
@@ -335,13 +432,19 @@ impl ModelSpec {
         self.attributes
             .iter()
             .find(|a| a.name == name)
-            .ok_or_else(|| invalid(format!("attribute `{name}` is not in the spec's attributes")))
+            .ok_or_else(|| {
+                invalid(format!(
+                    "attribute `{name}` is not in the spec's attributes"
+                ))
+            })
     }
 
     fn categorical(&self, name: &str) -> Result<&[String], Error> {
         let a = self.attr(name)?;
         if a.numeric {
-            return Err(invalid(format!("attribute `{name}` is numeric; the term needs a categorical one")));
+            return Err(invalid(format!(
+                "attribute `{name}` is numeric; the term needs a categorical one"
+            )));
         }
         Ok(&a.levels)
     }
@@ -350,7 +453,9 @@ impl ModelSpec {
         if self.attr(name)?.numeric {
             Ok(())
         } else {
-            Err(invalid(format!("attribute `{name}` is categorical; the term needs a numeric one")))
+            Err(invalid(format!(
+                "attribute `{name}` is categorical; the term needs a numeric one"
+            )))
         }
     }
 
@@ -384,22 +489,42 @@ impl ModelSpec {
         for t in &self.terms {
             match t {
                 TermSpec::Edges => names.push("edges".to_owned()),
-                TermSpec::NodeMatch { attr, diff: true, .. } => {
-                    names.extend(self.categorical(attr)?.iter().map(|l| format!("nodematch.{attr}.{l}")));
+                TermSpec::NodeMatch {
+                    attr, diff: true, ..
+                } => {
+                    names.extend(
+                        self.categorical(attr)?
+                            .iter()
+                            .map(|l| format!("nodematch.{attr}.{l}")),
+                    );
                 }
-                TermSpec::NodeMatch { attr, diff: false, .. } => names.push(format!("nodematch.{attr}")),
+                TermSpec::NodeMatch {
+                    attr, diff: false, ..
+                } => names.push(format!("nodematch.{attr}")),
                 TermSpec::NodeFactor { attr } => {
-                    names.extend(self.categorical(attr)?.iter().map(|l| format!("nodefactor.{attr}.{l}")));
+                    names.extend(
+                        self.categorical(attr)?
+                            .iter()
+                            .map(|l| format!("nodefactor.{attr}.{l}")),
+                    );
                 }
                 TermSpec::NodeMix { attr } => {
                     let levels = self.categorical(attr)?;
                     for (b, lb) in levels.iter().enumerate() {
-                        names.extend(levels[..=b].iter().map(|la| format!("mix.{attr}.{la}.{lb}")));
+                        names.extend(
+                            levels[..=b]
+                                .iter()
+                                .map(|la| format!("mix.{attr}.{la}.{lb}")),
+                        );
                     }
                 }
                 TermSpec::NodeCov { attr } => names.push(format!("nodecov.{attr}")),
                 TermSpec::AbsDiff { attr, pow } => {
-                    let p = if *pow == 1.0 { String::new() } else { r_number(*pow) };
+                    let p = if *pow == 1.0 {
+                        String::new()
+                    } else {
+                        r_number(*pow)
+                    };
                     names.push(format!("absdiff{p}.{attr}"));
                 }
                 TermSpec::Concurrent => names.push("concurrent".to_owned()),
@@ -432,15 +557,23 @@ impl ModelSpec {
         let names = self.names()?;
         let mut position: HashMap<&str, Option<usize>> = HashMap::new();
         for (i, name) in names.iter().enumerate() {
-            position.entry(name.as_str()).and_modify(|p| *p = None).or_insert(Some(i));
+            position
+                .entry(name.as_str())
+                .and_modify(|p| *p = None)
+                .or_insert(Some(i));
         }
         let mut index: Vec<usize> = Vec::with_capacity(coef_names.len());
         for &given in coef_names {
-            let name = given.strip_prefix("offset(").and_then(|s| s.strip_suffix(')')).unwrap_or(given);
+            let name = given
+                .strip_prefix("offset(")
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or(given);
             let i = match position.get(name) {
                 Some(Some(i)) => *i,
                 Some(None) => {
-                    return Err(invalid(format!("coefficient `{given}` matches several statistics")));
+                    return Err(invalid(format!(
+                        "coefficient `{given}` matches several statistics"
+                    )));
                 }
                 None => {
                     return Err(invalid(format!(
@@ -500,11 +633,17 @@ impl ModelSpec {
         let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
         let model = self.build(&attrs)?;
         let mut nw = Network::checked(n_nodes, edges.iter().copied())?;
-        if let Some(d) = dyads.iter().find(|d| d.high() >= n_nodes || d.low() == d.high()) {
+        if let Some(d) = dyads
+            .iter()
+            .find(|d| d.high() >= n_nodes || d.low() == d.high())
+        {
             return Err(Error::InvalidNode(d.high()));
         }
         nw.track_degrees();
-        let ctx = Context { degrees: nw.degrees().unwrap_or(&[]), attrs: &attrs };
+        let ctx = Context {
+            degrees: nw.degrees().unwrap_or(&[]),
+            attrs: &attrs,
+        };
         let mut out = Vec::with_capacity(dyads.len() * n_stats);
         let mut row = vec![0.0; model.len()];
         for &d in dyads {
@@ -529,24 +668,35 @@ impl ModelSpec {
             if c.levels as usize == self.categorical(name)?.len() {
                 Ok(c)
             } else {
-                Err(invalid(format!("attribute `{name}` has {} levels, the spec another number", c.levels)))
+                Err(invalid(format!(
+                    "attribute `{name}` has {} levels, the spec another number",
+                    c.levels
+                )))
             }
         };
         let mut model = Model::new();
         for t in &self.terms {
             model = match t {
                 TermSpec::Edges => model.with(Edges),
-                TermSpec::NodeMatch { attr, diff: true, .. } => model.with(NodeMatch::diff(cat(attr)?)),
-                TermSpec::NodeMatch { attr, diff: false, levels: None } => {
-                    model.with(NodeMatch::new(cat(attr)?))
-                }
-                TermSpec::NodeMatch { attr, diff: false, levels: Some(levels) } => {
-                    model.with(NodeMatch::among(cat(attr)?, &self.codes(attr, levels)?))
-                }
+                TermSpec::NodeMatch {
+                    attr, diff: true, ..
+                } => model.with(NodeMatch::diff(cat(attr)?)),
+                TermSpec::NodeMatch {
+                    attr,
+                    diff: false,
+                    levels: None,
+                } => model.with(NodeMatch::new(cat(attr)?)),
+                TermSpec::NodeMatch {
+                    attr,
+                    diff: false,
+                    levels: Some(levels),
+                } => model.with(NodeMatch::among(cat(attr)?, &self.codes(attr, levels)?)),
                 TermSpec::NodeFactor { attr } => model.with(NodeFactor::new(cat(attr)?)),
                 TermSpec::NodeMix { attr } => model.with(NodeMix::new(cat(attr)?)),
                 TermSpec::NodeCov { attr } => model.with(NodeCov::new(attrs.get_numeric(attr)?)),
-                TermSpec::AbsDiff { attr, pow } => model.with(AbsDiff::new(attrs.get_numeric(attr)?, *pow)),
+                TermSpec::AbsDiff { attr, pow } => {
+                    model.with(AbsDiff::new(attrs.get_numeric(attr)?, *pow))
+                }
                 TermSpec::Concurrent => model.with(DegRange::concurrent()),
                 TermSpec::DegRange { from } => model.with(DegRange::from(*from)),
                 TermSpec::Isolates => model.with(Isolates),
@@ -571,8 +721,11 @@ impl ModelSpec {
             .attributes
             .iter()
             .map(|a| {
-                let column =
-                    if a.numeric { AttrColumn::Values(Vec::new()) } else { AttrColumn::Codes(Vec::new()) };
+                let column = if a.numeric {
+                    AttrColumn::Values(Vec::new())
+                } else {
+                    AttrColumn::Codes(Vec::new())
+                };
                 (a.name.clone(), column)
             })
             .collect();
@@ -603,7 +756,10 @@ impl ModelSpec {
     pub(crate) fn model_coefs(&self, values: &[f64]) -> Result<Vec<f64>, Error> {
         let n = self.n_stats()?;
         if values.len() != n {
-            return Err(Error::CoefLength { expected: n, found: values.len() });
+            return Err(Error::CoefLength {
+                expected: n,
+                found: values.len(),
+            });
         }
         let mut all = values.to_vec();
         for b in &self.blocks {
@@ -642,7 +798,10 @@ pub(crate) fn attribute_table(
         for a in &spec.attributes {
             match declared.iter().find(|b| b.name == a.name) {
                 Some(b) if *b != a => {
-                    return Err(invalid(format!("attribute `{}` differs between the specs", a.name)));
+                    return Err(invalid(format!(
+                        "attribute `{}` differs between the specs",
+                        a.name
+                    )));
                 }
                 Some(_) => {}
                 None => declared.push(a),
@@ -693,7 +852,11 @@ pub(crate) fn r_number(x: f64) -> String {
         let fixed = format!("{x:.digits$}");
         fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
     } else {
-        format!("{mantissa}e{}{:02}", if exp < 0 { "-" } else { "+" }, exp.abs())
+        format!(
+            "{mantissa}e{}{:02}",
+            if exp < 0 { "-" } else { "+" },
+            exp.abs()
+        )
     }
 }
 
@@ -703,9 +866,13 @@ mod tests {
 
     #[test]
     fn numbers_as_r_writes_them() {
-        for (x, r) in
-            [(2.0, "2"), (0.5, "0.5"), (1.5, "1.5"), (0.25, "0.25"), (1.0 / 3.0, "0.333333333333333")]
-        {
+        for (x, r) in [
+            (2.0, "2"),
+            (0.5, "0.5"),
+            (1.5, "1.5"),
+            (0.25, "0.25"),
+            (1.0 / 3.0, "0.333333333333333"),
+        ] {
             assert_eq!(r_number(x), r);
         }
         assert_eq!(r_number(1e-20), "1e-20");

@@ -13,7 +13,8 @@ mod thinning;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynNet, Error, Rng, StergmCoefs, StergmModel, StergmParts, StopControl, TergmControl,
+    Attributes, DynNet, Error, Rng, StergmCoefs, StergmModel, StergmParts, StopControl,
+    TergmControl,
 };
 
 /// The engine's steps on parts built for the call, from a model and its

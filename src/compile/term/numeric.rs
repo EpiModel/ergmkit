@@ -47,7 +47,11 @@ impl Term for NodeCov {
     /// The part is 0 or -Inf with a -Inf coefficient (the only case where
     /// it is not a nodal value: see [`Plan`](crate::compile::parts::Plan)).
     fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
-        if coefs[0] == f64::NEG_INFINITY { 0.0 } else { f64::INFINITY }
+        if coefs[0] == f64::NEG_INFINITY {
+            0.0
+        } else {
+            f64::INFINITY
+        }
     }
 
     fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
@@ -78,7 +82,9 @@ impl Term for AbsDiff {
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let x = ctx.attrs.values(self.attr.id);
-        out[0] += (x[dyad.low() as usize] - x[dyad.high() as usize]).abs().powf(self.pow);
+        out[0] += (x[dyad.low() as usize] - x[dyad.high() as usize])
+            .abs()
+            .powf(self.pow);
     }
 
     fn is_dyad_independent(&self) -> bool {
@@ -100,8 +106,11 @@ impl Term for AbsDiff {
             return 0.0;
         }
         let x = attrs.values(self.attr.id);
-        let (lo, hi) =
-            x.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+        let (lo, hi) = x
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+                (lo.min(v), hi.max(v))
+            });
         coefs[0] * (hi - lo).max(0.0).powf(self.pow)
     }
 }

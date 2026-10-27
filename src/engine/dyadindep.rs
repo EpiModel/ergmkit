@@ -38,8 +38,10 @@ pub(crate) struct Types {
 impl Types {
     pub(crate) fn of(attrs: &Attributes, model: &Model) -> Self {
         let ids = model.attributes();
-        let radix: Vec<u64> =
-            ids.iter().map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1).collect();
+        let radix: Vec<u64> = ids
+            .iter()
+            .map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1)
+            .collect();
         let n_codes = radix.iter().product::<u64>();
         let mut node_codes = vec![0u64; attrs.n_nodes()];
         for (&id, &r) in ids.iter().zip(&radix) {
@@ -59,10 +61,16 @@ impl Types {
         };
         let type_of: Vec<usize> = if n_codes <= 1 << 20 {
             let mut table = vec![usize::MAX; n_codes as usize];
-            node_codes.iter().map(|&c| new_type(&mut table[c as usize], c)).collect()
+            node_codes
+                .iter()
+                .map(|&c| new_type(&mut table[c as usize], c))
+                .collect()
         } else {
             let mut map = HashMap::new();
-            node_codes.iter().map(|&c| new_type(map.entry(c).or_insert(usize::MAX), c)).collect()
+            node_codes
+                .iter()
+                .map(|&c| new_type(map.entry(c).or_insert(usize::MAX), c))
+                .collect()
         };
         // counting sort of the nodes by type
         let n_types = codes.len();
@@ -80,7 +88,14 @@ impl Types {
             next[t] += 1;
         }
         let type_of = type_of.into_iter().map(|t| t as u32).collect();
-        Self { offsets, members, type_of, codes, radix, n_codes }
+        Self {
+            offsets,
+            members,
+            type_of,
+            codes,
+            radix,
+            n_codes,
+        }
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -108,14 +123,25 @@ impl Types {
 
     /// The dyad of representatives of types `a <= b`.
     pub(crate) fn rep_dyad(&self, a: usize, b: usize) -> Dyad {
-        Dyad::new(a as u32, if a == b { (self.len() + a) as u32 } else { b as u32 })
+        Dyad::new(
+            a as u32,
+            if a == b {
+                (self.len() + a) as u32
+            } else {
+                b as u32
+            },
+        )
     }
 
     /// The number of dyads between types `a` and `b` (within the type if equal).
     #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
     pub(crate) fn pair_dyads(&self, a: usize, b: usize) -> u64 {
         let (size_a, size_b) = (self.members(a).len() as u64, self.members(b).len() as u64);
-        if a == b { size_a * size_a.saturating_sub(1) / 2 } else { size_a * size_b }
+        if a == b {
+            size_a * size_a.saturating_sub(1) / 2
+        } else {
+            size_a * size_b
+        }
     }
 }
 
@@ -227,9 +253,12 @@ impl DrawCache {
     /// keeping, shifting or resetting the cache; `None` if the code space is
     /// too large.
     fn prepare(&mut self, coefs: &[f64], radix: &[u64], n_codes: u64) -> Option<&mut HazardTable> {
-        let same_bits = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+        let same_bits =
+            |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
         let keep = match &mut self.state {
-            Some(st) if st.table.is_some() && st.coefs.len() == coefs.len() && st.radix == radix => {
+            Some(st)
+                if st.table.is_some() && st.coefs.len() == coefs.len() && st.radix == radix =>
+            {
                 let table = st.table.as_mut().expect("checked");
                 if same_bits(&st.coefs, coefs) {
                     true
@@ -339,7 +368,10 @@ fn draw(
     // node n_types + t (the other end of a dyad within type t)
     let rep_attrs = types.representatives(attrs);
     let zero_degrees = vec![0; 2 * n_types];
-    let ctx = Context { degrees: &zero_degrees, attrs: &rep_attrs };
+    let ctx = Context {
+        degrees: &zero_degrees,
+        attrs: &rep_attrs,
+    };
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let ab = (types.codes[a] * types.n_codes + types.codes[b]) as usize;
@@ -374,7 +406,11 @@ fn draw(
         for b in a..n_types {
             let mem_b = types.members(b);
             let size_b = mem_b.len() as u64;
-            let n_dyads = if a == b { size_a * (size_a - 1) / 2 } else { size_a * size_b };
+            let n_dyads = if a == b {
+                size_a * (size_a - 1) / 2
+            } else {
+                size_a * size_b
+            };
             if n_dyads == 0 {
                 continue;
             }

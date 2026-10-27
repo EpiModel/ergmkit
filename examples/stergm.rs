@@ -12,8 +12,14 @@ fn main() {
         vec![age],
         vec![
             TermSpec::Edges,
-            TermSpec::NodeMatch { attr: "age.grp".into(), diff: false, levels: None },
-            TermSpec::NodeFactor { attr: "age.grp".into() },
+            TermSpec::NodeMatch {
+                attr: "age.grp".into(),
+                diff: false,
+                levels: None,
+            },
+            TermSpec::NodeFactor {
+                attr: "age.grp".into(),
+            },
             TermSpec::Concurrent,
         ],
     );

@@ -30,7 +30,10 @@ impl EdgeIndex {
     /// An index sized for `capacity` edges without growing.
     pub(crate) fn with_capacity(capacity: usize) -> Self {
         let n = (2 * capacity).next_power_of_two().max(16);
-        Self { slots: vec![Slot::default(); n], mask: n - 1 }
+        Self {
+            slots: vec![Slot::default(); n],
+            mask: n - 1,
+        }
     }
 
     fn find(&self, key: u64) -> Option<usize> {
@@ -84,7 +87,11 @@ impl EdgeIndex {
         let mut j = (i + 1) & self.mask;
         while self.slots[j].key != 0 {
             let h = home(self.slots[j].key, self.mask);
-            let stays = if i <= j { i < h && h <= j } else { i < h || h <= j };
+            let stays = if i <= j {
+                i < h && h <= j
+            } else {
+                i < h || h <= j
+            };
             if !stays {
                 self.slots[i] = self.slots[j];
                 i = j;

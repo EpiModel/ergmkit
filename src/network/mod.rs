@@ -55,7 +55,10 @@ impl Network {
     ///
     /// [`Error::InvalidNode`] for a node outside the network (or a self-loop),
     /// [`Error::DuplicateEdge`] for an edge given twice.
-    pub(crate) fn checked(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Result<Self, Error> {
+    pub(crate) fn checked(
+        n_nodes: u32,
+        edges: impl IntoIterator<Item = Dyad>,
+    ) -> Result<Self, Error> {
         let edges = edges.into_iter();
         let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
         for dyad in edges {
@@ -108,9 +111,13 @@ impl Network {
     /// Adds `dyad`, which must not be an edge.
     pub(crate) fn insert(&mut self, dyad: Dyad) {
         debug_assert!(!self.contains(dyad), "{dyad:?} is already an edge");
-        debug_assert!(dyad.high() < self.n_nodes, "{dyad:?} is outside the network");
+        debug_assert!(
+            dyad.high() < self.n_nodes,
+            "{dyad:?} is outside the network"
+        );
         self.edges.push(dyad);
-        self.index.insert(dyad.key(), (self.edges.len() - 1) as u32, self.edges.len());
+        self.index
+            .insert(dyad.key(), (self.edges.len() - 1) as u32, self.edges.len());
         if let Some(degrees) = &mut self.degrees {
             degrees[dyad.low() as usize] += 1;
             degrees[dyad.high() as usize] += 1;
@@ -198,7 +205,9 @@ impl Degrees {
     ///
     /// If `nw` does not track its degrees.
     pub(crate) fn of(nw: &Network) -> Self {
-        Self { degrees: nw.degrees().expect("degrees tracked").to_vec() }
+        Self {
+            degrees: nw.degrees().expect("degrees tracked").to_vec(),
+        }
     }
 
     /// Takes the degrees of `nw`.
@@ -207,7 +216,8 @@ impl Degrees {
     ///
     /// If `nw` does not track its degrees, or has another number of nodes.
     pub(crate) fn copy_from(&mut self, nw: &Network) {
-        self.degrees.copy_from_slice(nw.degrees().expect("degrees tracked"));
+        self.degrees
+            .copy_from_slice(nw.degrees().expect("degrees tracked"));
     }
 
     /// The degrees.

@@ -18,11 +18,16 @@ const DYADS: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
 const Y0: u32 = 0b00_1011; // dyads 0-1, 0-2, 1-2
 
 fn edges_of(state: u32) -> impl Iterator<Item = Dyad> {
-    (0..6).filter(move |k| state >> k & 1 == 1).map(|k| Dyad::from(DYADS[k]))
+    (0..6)
+        .filter(move |k| state >> k & 1 == 1)
+        .map(|k| Dyad::from(DYADS[k]))
 }
 
 fn state_of(nw: &Network) -> u32 {
-    (0..6).filter(|&k| nw.contains(Dyad::from(DYADS[k]))).map(|k| 1 << k).sum()
+    (0..6)
+        .filter(|&k| nw.contains(Dyad::from(DYADS[k])))
+        .map(|k| 1 << k)
+        .sum()
 }
 
 /// edges and concurrent (nodes of degree 2+)
@@ -122,7 +127,10 @@ fn structural_zero() {
     let mut attrs = Attributes::new(N as usize);
     let a = attrs.insert_categorical("a", 2, vec![0, 0, 1, 1]).unwrap();
     let model = StergmModel {
-        formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeMatch::new(a)),
+        formation: Model::new()
+            .with(Edges)
+            .with(DegRange::concurrent())
+            .with(NodeMatch::new(a)),
         persistence: Some(Model::new().with(Edges)),
     };
     let (form, pers) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
@@ -160,7 +168,10 @@ fn weighted_tnt_formation() {
     let mut attrs = Attributes::new(N as usize);
     let a = attrs.insert_categorical("a", 2, vec![0, 0, 0, 1]).unwrap();
     let model = StergmModel {
-        formation: Model::new().with(Edges).with(DegRange::concurrent()).with(NodeFactor::new(a)),
+        formation: Model::new()
+            .with(Edges)
+            .with(DegRange::concurrent())
+            .with(NodeFactor::new(a)),
         persistence: None,
     };
     let form = [-0.6, -0.7, 0.0, 1.3];
@@ -169,8 +180,9 @@ fn weighted_tnt_formation() {
     let p: Vec<f64> = (0..64)
         .map(|s| {
             let (e, c) = stats_of(s);
-            let ends_1: f64 =
-                edges_of(s).map(|d| f64::from(codes[d.low() as usize] + codes[d.high() as usize])).sum();
+            let ends_1: f64 = edges_of(s)
+                .map(|d| f64::from(codes[d.low() as usize] + codes[d.high() as usize]))
+                .sum();
             (form[0] * e + form[1] * c + form[3] * ends_1).exp()
         })
         .collect();
@@ -185,7 +197,10 @@ fn weighted_tnt_formation() {
             counts[state_of(dn.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
-        assert!(stat < chi2_crit(df), "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)");
+        assert!(
+            stat < chi2_crit(df),
+            "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)"
+        );
     }
 }
 
@@ -200,8 +215,15 @@ fn separable_step() {
         if concurrent {
             formation = formation.with(DegRange::concurrent());
         }
-        let model = StergmModel { formation, persistence: Some(Model::new().with(Edges)) };
-        let form = if concurrent { vec![-0.4, -0.8] } else { vec![-0.4] };
+        let model = StergmModel {
+            formation,
+            persistence: Some(Model::new().with(Edges)),
+        };
+        let form = if concurrent {
+            vec![-0.4, -0.8]
+        } else {
+            vec![-0.4]
+        };
         let pers = [1.1];
         let coefs = model.coefs(&form, Some(&pers)).unwrap();
         let p: Vec<f64> = (0..64)
@@ -221,7 +243,10 @@ fn separable_step() {
             counts[state_of(dn.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
-        assert!(stat < chi2_crit(df), "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)");
+        assert!(
+            stat < chi2_crit(df),
+            "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)"
+        );
     }
 }
 
@@ -229,13 +254,18 @@ fn separable_step() {
 #[test]
 fn proposals_per_node() {
     let attrs = Attributes::new(40);
-    let model =
-        StergmModel { formation: Model::new().with(Edges), persistence: Some(Model::new().with(Edges)) };
+    let model = StergmModel {
+        formation: Model::new().with(Edges),
+        persistence: Some(Model::new().with(Edges)),
+    };
     let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
     let mut dn = DynNet::new(40, []);
     let mut rng = Rng::seed_from(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
-    assert_eq!(dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng), 100);
+    assert_eq!(
+        dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
+        100
+    );
     assert!(per_node(0.0).is_err() && per_node(f64::NAN).is_err());
 }
