@@ -20,7 +20,7 @@ instead of every term's.
 
 ## `Plan` and `Parts`
 
-- **A `Plan`** says which part each term goes to (`Part::{Constant, Nodal, Dyadic, Residual}`), and which
+- **A `Plan`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`), and which
   attributes make up the node types (`TableAttr`: name, levels).
   - It depends on the model and on which coefficients are −∞, not on the population. The tests make it from a
     spec alone (`ModelSpec::plan`, test-only).

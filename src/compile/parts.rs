@@ -41,9 +41,8 @@ pub(crate) enum Part {
     Constant,
     /// A value per node, summed over the dyad's two nodes (`a`).
     Nodal,
-    /// A value per pair of node types (`T`): the categorical dyadic terms (a
-    /// numeric one, `absdiff`, goes to the remainder).
-    Dyadic,
+    /// A value per pair of node types (`T`).
+    Table,
     /// Evaluated at each toggle (`r`).
     Residual,
 }
@@ -85,12 +84,12 @@ impl Plan {
                 {
                     Part::Nodal
                 }
-                Some(Split::Dyadic) if term.is_categorical() => Part::Dyadic,
+                Some(Split::Dyadic) if term.is_categorical() => Part::Table,
                 _ => Part::Residual,
             })
             .collect();
         let mut ids: Vec<CatId> = Vec::new();
-        for (term, _) in model.terms.iter().zip(&parts).filter(|(_, p)| **p == Part::Dyadic) {
+        for (term, _) in model.terms.iter().zip(&parts).filter(|(_, p)| **p == Part::Table) {
             for id in term.attributes() {
                 if !ids.contains(&id) {
                     ids.push(id);
@@ -103,7 +102,7 @@ impl Plan {
             .unwrap_or(usize::MAX);
         if n_types > MAX_TYPES {
             for p in &mut parts {
-                if *p == Part::Dyadic {
+                if *p == Part::Table {
                     *p = Part::Residual;
                 }
             }
@@ -241,7 +240,7 @@ impl Parts {
             for l in 0..t {
                 let dyad = Dyad::new(k as u32, (t + l) as u32);
                 let mut eta = 0.0;
-                for (term, range) in self.terms_of(model, Part::Dyadic) {
+                for (term, range) in self.terms_of(model, Part::Table) {
                     let out = &mut changes[range.clone()];
                     out.fill(0.0);
                     term.add_change(&ctx, dyad, false, out);
@@ -318,7 +317,7 @@ impl Parts {
         if changed[Part::Constant as usize] {
             self.constant = self.compute_constant(model, attrs);
         }
-        if changed[Part::Dyadic as usize] {
+        if changed[Part::Table as usize] {
             self.table = self.compute_table(model, attrs);
         }
         if changed[Part::Nodal as usize] {
