@@ -194,7 +194,7 @@ fn run(big: bool, persistence: bool) {
 }
 
 fn run_with(big: bool, persistence: bool, separable: bool) {
-    let control = TergmControl { min_steps: 1_000, max_steps: 20_000, pval: 0.2, add: 1.0 };
+    let control = TergmControl { min_proposals: 1_000, max_proposals: 20_000, pval: 0.2, add: 1.0 };
     let mut pop = Population::new(1_500, 4);
     let mut coef_rng = Rng::seed_from(5);
     let mut form = form_coefs(&mut coef_rng, big);

@@ -35,10 +35,11 @@ A compiled model's `Control` has a `stop: StopControl`. In R, it is in `stergm_c
 
 **What it does.** After each proposal, it records how the discord set changed: the dyads toggled an odd number
 of times since the start of the step (+1, −1 or 0). It keeps an exponentially weighted mean of these
-increments, with decay 1 − 1/`min_steps`. From `min_steps` on, it tests whether the mean is still positive:
-whether the discord set is still growing. Once it is not (Pr(Z > z) > `pval`), the chain runs `add` times as
-many proposals again, then stops. `max_steps` caps it. The defaults are tergm's
-(`control.simulate.formula.tergm()`): `min_steps` 1,000, `max_steps` 100,000, `pval` 0.5, `add` 1.
+increments, with decay 1 − 1/`min_proposals`. From `min_proposals` proposals on, it tests whether the mean is
+still positive: whether the discord set is still growing. Once it is not (Pr(Z > z) > `pval`), the chain runs
+`add` times as many proposals again, then stops. `max_proposals` caps it. The defaults are tergm's
+(`control.simulate.formula.tergm()`, where they are `MCMC.burnin.min` and `MCMC.burnin.max`): `min_proposals`
+1,000, `max_proposals` 100,000, `pval` 0.5, `add` 1.
 
 **When to use it:** for parity with tergm. It is tergm's rule, so it gives tergm's kind of chain.
 
@@ -53,14 +54,14 @@ use ergmkit::{Control, StopControl, TergmControl};
 
 let tergm = Control::default(); // tergm's chain and rule
 let longer = Control {
-    stop: StopControl::Tergm(TergmControl { min_steps: 5_000, ..TergmControl::default() }),
+    stop: StopControl::Tergm(TergmControl { min_proposals: 5_000, ..TergmControl::default() }),
     ..Control::default()
 };
 ```
 
 ```r
 stergm_control()                    # tergm's rule
-stergm_control(min_steps = 5000)
+stergm_control(min_proposals = 5000)
 as_stergm_control(tergm::control.simulate.formula.tergm())  # from a tergm control list
 ```
 

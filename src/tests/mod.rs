@@ -69,8 +69,8 @@ impl StepFresh for DynNet {
 }
 
 /// A fixed number of proposals per step.
-pub(crate) fn fixed(steps: u32) -> Stop {
-    Stop::new(StopControl::Fixed(steps)).unwrap()
+pub(crate) fn fixed(proposals: u32) -> Stop {
+    Stop::new(StopControl::Fixed(proposals)).unwrap()
 }
 
 /// Proposals per node.

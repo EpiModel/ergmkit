@@ -122,11 +122,11 @@ network sorted and 1-based, with the proposal counts. `CompiledStergm::step` dis
          needed;
       4. `DynNet::toggle`: y, the discord set, and one of the two `Degrees` (y ∩ y₀ for a dyad of y₀, y ∪ y₀
          otherwise);
-      5. `Stop::after(step, increment, rng)`, with the change in the discord set's size. `TergmStop::after`
-         keeps exponentially weighted sums of the increments (decay 1 − 1/`min_steps`); from `min_steps` on it
-         tests their mean against 0 (`z() < z_crit`); once that passes at step s, it runs s × `add` +
-         `round(unif())` more proposals, as tergm does, and stops then or at `max_steps`. A count stops at the
-         count.
+      5. `Stop::after(proposal, increment, rng)`, with the change in the discord set's size.
+         `TergmStop::after` keeps exponentially weighted sums of the increments (decay 1 − 1/`min_proposals`);
+         from `min_proposals` on it tests their mean against 0 (`z() < z_crit`); once that passes at proposal s,
+         it runs s × `add` + `round(unif())` more proposals, as tergm does, and stops then or at
+         `max_proposals`. A count stops at the count.
   - `end_step`: the discord set empties; a dyad formed in the step joins y ∩ y₀, a dyad dissolved leaves
     y ∪ y₀. The three degree vectors are equal again.
 
@@ -182,7 +182,7 @@ changed.
 | `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `Parts::refresh_all` |
 | `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynNet::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `Parts::renumber` |
 | `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynNet::add_nodes`; `Parts::renumber` computes the new nodes |
-| `rebuild(deleted, n_added, added, edges)` | the two above in one go, then `Network::checked` and a new `DynNet` on it (`DynNet::of`) |
+| `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynNet` on it (`DynNet::of`) |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 From R, `compiled_sync(model, ids, attrs, el)` → `rs_compiled_sync` in *src/rust/src/lib.rs* finds the

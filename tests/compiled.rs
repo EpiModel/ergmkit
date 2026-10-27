@@ -182,7 +182,8 @@ fn specs_give_the_reference_chains() {
         ("casual", ongoing("deg.main", 4), casual, Some(pers), 0.5),
         ("one-off", one_off(), one_off_coefs, None, 0.0),
     ];
-    let stop = StopControl::Tergm(TergmControl { min_steps: 1_000, max_steps: 30_000, pval: 0.2, add: 1.0 });
+    let stop =
+        StopControl::Tergm(TergmControl { min_proposals: 1_000, max_proposals: 30_000, pval: 0.2, add: 1.0 });
     let mut got = Vec::new();
     for (k, (name, spec, mut form, pers, df)) in networks.into_iter().enumerate() {
         let specs: Vec<&ModelSpec> = std::iter::once(&spec).chain(pers.as_ref().map(|_| &agemix)).collect();

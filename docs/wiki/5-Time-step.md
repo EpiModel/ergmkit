@@ -47,11 +47,11 @@ Which mode and rule fit which model, and why: [Choosing a sampler](13-Choosing-a
 
 | control | what |
 |---|---|
-| `Tergm(TergmControl)` | tergm's adaptive rule: an exponentially weighted mean of the discord set's growth, tested against 0 (`pval`); once it passes, `add` times as many proposals again, between `min_steps` and `max_steps` |
+| `Tergm(TergmControl)` | tergm's adaptive rule: an exponentially weighted mean of the discord set's growth, tested against 0 (`pval`); once it passes, `add` times as many proposals again, between `min_proposals` and `max_proposals` |
 | `PerNode(c)` | c proposals per node of the population at the start of the step, rounded (at least one) |
 | `Fixed(k)` | k proposals per step |
 
-`TergmControl::default()` is tergm's `control.simulate.formula.tergm()`: `min_steps` 1,000, `max_steps`
+`TergmControl::default()` is tergm's `control.simulate.formula.tergm()`: `min_proposals` 1,000, `max_proposals`
 100,000, `pval` 0.5, `add` 1.
 
 **Why `PerNode`.** tergm's rule takes fewer proposals per node as the population grows. On an EpiModel HIV

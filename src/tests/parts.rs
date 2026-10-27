@@ -86,7 +86,7 @@ const PERS: [f64; 2] = [3.0, 0.5];
 
 /// The MH proposals and edges of `steps` steps, from the same start and seed.
 fn chain(parts: &StergmParts, model: &StergmModel, attrs: &Attributes, steps: u32) -> Vec<(u32, usize)> {
-    let control = TergmControl { min_steps: 2_000, max_steps: 50_000, pval: 0.5, add: 1.0 };
+    let control = TergmControl { min_proposals: 2_000, max_proposals: 50_000, pval: 0.5, add: 1.0 };
     let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), tergm(control));
     let mut dn = DynNet::new(attrs.n_nodes() as u32, (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)));
     let mut rng = Rng::seed_from(3);

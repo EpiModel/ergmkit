@@ -323,7 +323,7 @@ impl CompiledStergm {
     }
 
     /// Departures (`deleted`, as [`delete_nodes`](Self::delete_nodes)), then
-    /// `n_added` arrivals (`added`, as [`add_nodes`](Self::add_nodes)), then the
+    /// `n_new` arrivals (`columns`, as [`add_nodes`](Self::add_nodes)), then the
     /// network of `edges` (distinct dyads, on the new population): one rebuild
     /// of the network, where the three calls make two.
     ///
@@ -335,14 +335,14 @@ impl CompiledStergm {
     pub fn rebuild(
         &mut self,
         deleted: &[u32],
-        n_added: u32,
-        added: Columns,
+        n_new: u32,
+        columns: Columns,
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<(), Error> {
         let kept = kept_nodes(self.attrs.n_nodes(), deleted)?;
-        let (codes, values) = self.arrivals(added, n_added)?;
+        let (codes, values) = self.arrivals(columns, n_new)?;
         let mut attrs = self.attrs.subset(&kept);
-        attrs.push_nodes(n_added as usize, &codes, &values)?;
+        attrs.push_nodes(n_new as usize, &codes, &values)?;
         let network = Network::checked(attrs.n_nodes() as u32, edges)?;
         self.attrs = attrs;
         self.renumber(&kept);

@@ -40,7 +40,7 @@ pub(crate) enum Stop {
     Tergm(TergmStop),
     /// A number of proposals fixed at the start of each step: per node, or
     /// per step.
-    Count { per_node: Option<f64>, steps: u32 },
+    Count { per_node: Option<f64>, proposals: u32 },
 }
 
 impl Stop {
@@ -57,13 +57,13 @@ impl Stop {
                 if !(k.is_finite() && k > 0.0) {
                     return Err(Error::InvalidControl("proposals per node must be finite and positive"));
                 }
-                Self::Count { per_node: Some(k), steps: 1 }
+                Self::Count { per_node: Some(k), proposals: 1 }
             }
-            StopControl::Fixed(steps) => {
-                if steps == 0 {
+            StopControl::Fixed(proposals) => {
+                if proposals == 0 {
                     return Err(Error::InvalidControl("a fixed number of proposals must be at least 1"));
                 }
-                Self::Count { per_node: None, steps }
+                Self::Count { per_node: None, proposals }
             }
         })
     }
@@ -73,21 +73,21 @@ impl Stop {
     pub(crate) fn start(&mut self, n_nodes: u32) {
         match self {
             Self::Tergm(s) => s.start(),
-            Self::Count { per_node: Some(k), steps } => {
-                *steps = ((*k * f64::from(n_nodes)).round() as u32).max(1);
+            Self::Count { per_node: Some(k), proposals } => {
+                *proposals = ((*k * f64::from(n_nodes)).round() as u32).max(1);
             }
             Self::Count { per_node: None, .. } => {}
         }
     }
 
-    /// Called after proposal `step` (0-based), which changed the discord size
-    /// (dyads toggled an odd number of times) by `increment`. True to end the
-    /// step after it.
+    /// Called after proposal number `proposal` (from 0), which changed the
+    /// discord size (dyads toggled an odd number of times) by `increment`.
+    /// True to end the step after it.
     #[inline]
-    pub(crate) fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool {
+    pub(crate) fn after(&mut self, proposal: u32, increment: f64, rng: &mut Rng) -> bool {
         match self {
-            Self::Tergm(s) => s.after(step, increment, rng),
-            Self::Count { steps, .. } => step + 1 >= *steps,
+            Self::Tergm(s) => s.after(proposal, increment, rng),
+            Self::Count { proposals, .. } => proposal + 1 >= *proposals,
         }
     }
 }
@@ -95,20 +95,22 @@ impl Stop {
 /// tergm's `control.simulate.formula.tergm()` settings of the stopping rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TergmControl {
-    /// `MCMC.burnin.min`: the test starts here; it also sets the decay.
-    pub min_steps: u32,
-    /// `MCMC.burnin.max`: the cap.
-    pub max_steps: u32,
+    /// `MCMC.burnin.min`: the test starts after this many proposals; it also
+    /// sets the decay.
+    pub min_proposals: u32,
+    /// `MCMC.burnin.max`: the most proposals of a step.
+    pub max_proposals: u32,
     /// `MCMC.burnin.pval`.
     pub pval: f64,
-    /// `MCMC.burnin.add`: after the test passes at step s, about s * add more.
+    /// `MCMC.burnin.add`: after the test passes at proposal s, about s * add
+    /// more.
     pub add: f64,
 }
 
 impl Default for TergmControl {
     /// tergm's defaults (`control.simulate.formula.tergm()`).
     fn default() -> Self {
-        Self { min_steps: 1000, max_steps: 100_000, pval: 0.5, add: 1.0 }
+        Self { min_proposals: 1000, max_proposals: 100_000, pval: 0.5, add: 1.0 }
     }
 }
 
@@ -126,7 +128,7 @@ pub(crate) struct TergmStop {
     sw: f64,
     sw2: f64,
     finished: u32,
-    extra_steps: u32,
+    extra_proposals: u32,
 }
 
 impl TergmStop {
@@ -134,11 +136,11 @@ impl TergmStop {
     ///
     /// # Errors
     ///
-    /// Unless 1 <= `min_steps` <= `max_steps`, `pval` is in (0, 1) and `add`
+    /// Unless 1 <= `min_proposals` <= `max_proposals`, `pval` is in (0, 1) and `add`
     /// is at least 0.
     pub(crate) fn new(control: TergmControl) -> Result<Self, Error> {
-        if control.min_steps < 1 || control.max_steps < control.min_steps {
-            return Err(Error::InvalidControl("need 1 <= min_steps <= max_steps"));
+        if control.min_proposals < 1 || control.max_proposals < control.min_proposals {
+            return Err(Error::InvalidControl("need 1 <= min_proposals <= max_proposals"));
         }
         if control.pval.is_nan() || control.pval <= 0.0 || control.pval >= 1.0 {
             return Err(Error::InvalidControl("pval must be in (0, 1)"));
@@ -152,14 +154,14 @@ impl TergmStop {
         let z_crit = normal_upper_quantile(control.pval);
         Ok(Self {
             control,
-            decay: 1.0 - 1.0 / f64::from(control.min_steps),
+            decay: 1.0 - 1.0 / f64::from(control.min_proposals),
             z_crit,
             si: 0.0,
             si2: 0.0,
             sw: 0.0,
             sw2: 0.0,
             finished: 0,
-            extra_steps: 0,
+            extra_proposals: 0,
         })
     }
 }
@@ -171,10 +173,10 @@ impl TergmStop {
         self.sw = 0.0;
         self.sw2 = 0.0;
         self.finished = 0;
-        self.extra_steps = 0;
+        self.extra_proposals = 0;
     }
 
-    fn after(&mut self, step: u32, increment: f64, rng: &mut Rng) -> bool {
+    fn after(&mut self, proposal: u32, increment: f64, rng: &mut Rng) -> bool {
         let d = self.decay;
         self.sw *= d;
         self.si *= d;
@@ -185,7 +187,7 @@ impl TergmStop {
         self.sw2 += 1.0;
         self.si2 += increment * increment;
 
-        if step >= self.control.min_steps && self.finished == 0 {
+        if proposal >= self.control.min_proposals && self.finished == 0 {
             let z = self.z();
             // NaN (0 / 0) never passes
             let pass = if (z - self.z_crit).abs() > 1e-6 {
@@ -194,14 +196,14 @@ impl TergmStop {
                 normal_upper_tail(z) > self.control.pval
             };
             if pass {
-                self.extra_steps = (f64::from(step) * self.control.add + rng.unif().round()) as u32;
+                self.extra_proposals = (f64::from(proposal) * self.control.add + rng.unif().round()) as u32;
                 self.finished += 1;
             }
         }
         if self.finished > 0 {
             self.finished += 1;
         }
-        step + 1 >= self.control.max_steps || self.finished > self.extra_steps
+        proposal + 1 >= self.control.max_proposals || self.finished > self.extra_proposals
     }
 }
 

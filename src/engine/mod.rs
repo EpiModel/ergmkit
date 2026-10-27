@@ -15,10 +15,11 @@
 //! - y, with its degrees;
 //! - the discord set y xor y0 (the dyads toggled an odd number of times);
 //! - the degrees of y | y0, where formation statistics are evaluated, and of
-//!   y & y0, where persistence statistics are.
+//!   y & y0, where persistence statistics are: two `Degrees`, without these
+//!   networks' edges, which follow from y and the discord set.
 //!
-//! Between steps, the discord set is empty and the three networks have the
-//! same degrees.
+//! Between steps, the discord set is empty and the three degree sequences are
+//! equal.
 
 pub(crate) mod alias;
 pub(crate) mod dyadindep;
@@ -173,9 +174,9 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
     ) -> u32 {
-        let step = self.chain(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng);
+        let n_proposals = self.chain(&mut PartsScorer::new(model, parts, attrs), proposal, stop, rng);
         self.end_step();
-        step
+        n_proposals
     }
 
     /// One time step of a separable STERGM drawn in two independent parts:
@@ -247,7 +248,7 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
     ) -> u32 {
-        let mut step = 0;
+        let mut n_proposals = 0;
         stop.start(self.n_nodes());
         loop {
             let before = self.discord.n_edges();
@@ -257,13 +258,13 @@ impl DynNet {
                 self.toggle(&toggle);
             }
             let increment = self.discord.n_edges() as f64 - before as f64;
-            let done = stop.after(step, increment, rng);
-            step += 1;
+            let done = stop.after(n_proposals, increment, rng);
+            n_proposals += 1;
             if done {
                 break;
             }
         }
-        step
+        n_proposals
     }
 
     fn toggle(&mut self, toggle: &Toggle) {

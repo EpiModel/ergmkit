@@ -629,8 +629,8 @@ impl ModelSpec {
 /// If a spec is invalid; two specs differ on an attribute; a column is given
 /// twice, is missing ([`Error::MissingAttribute`]), is not read by the specs
 /// ([`Error::UnknownAttribute`]), or has the wrong kind; or as
-/// `Attributes::insert` and `Attributes::insert_numeric` (lengths, codes out of
-/// range, values not finite).
+/// `Attributes::insert_categorical` and `Attributes::insert_numeric`
+/// (lengths, codes out of range, values not finite).
 pub(crate) fn attribute_table(
     specs: &[&ModelSpec],
     n_nodes: usize,

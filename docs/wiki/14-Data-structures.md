@@ -400,8 +400,8 @@ classDiagram
         Fixed: u32
     }
     class TergmControl {
-        min_steps: u32
-        max_steps: u32
+        min_proposals: u32
+        max_proposals: u32
         pval: f64
         add: f64
     }
@@ -411,7 +411,7 @@ classDiagram
     class Stop {
         <<enumeration>>
         Tergm: TergmStop
-        Count: per_node, steps
+        Count: per_node, proposals
     }
     Control *-- Mode
     Control *-- StopControl

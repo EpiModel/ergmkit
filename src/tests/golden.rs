@@ -290,7 +290,7 @@ fn steps() {
         ("casual", 1812, 12_560_180_262_947_479_940),
         ("one-off", 177, 15_625_299_353_261_042_677),
     ];
-    let control = TergmControl { min_steps: 1_000, max_steps: 30_000, pval: 0.2, add: 1.0 };
+    let control = TergmControl { min_proposals: 1_000, max_proposals: 30_000, pval: 0.2, add: 1.0 };
     let mut got = Vec::new();
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
