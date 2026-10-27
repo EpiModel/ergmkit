@@ -43,8 +43,8 @@ check lengths, code ranges and finiteness. They hand back handles (`Categorical`
 term then reads `codes(id)` or `values(id)` without checks.
 
 **The population can change.** `subset(nodes)` keeps some nodes (departures); `push_nodes` appends new ones
-(arrivals, with their codes and values); `with_nodes` builds a synthetic table with the same columns. The parts
-and the draw by types use it to evaluate a few representative nodes.
+(arrivals, with their codes and values); `with_nodes` builds a synthetic table with the same columns, on which
+the parts evaluate their terms. The draw by types evaluates them on a `subset`: one or two nodes of each type.
 
 ## Choices
 

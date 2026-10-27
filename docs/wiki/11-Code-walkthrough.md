@@ -4,6 +4,7 @@
 call. The public API is the spec and the compiled model (`src/spec.rs`, `src/compiled.rs`); everything they
 call is crate-private: `src/compile/` holds what a model is made of, `src/engine/` the algorithms that run on
 it. Paths are relative to the crate; the R side is in the R package ergmkit (repository ergmkit-R).
+[Data structures](14-Data-structures.md) draws what these calls build.
 
 The example: an EpiModel-like main network, `~ edges + nodematch("age.grp", diff = TRUE) +
 nodefactor("race") + concurrent` for formation and `~ edges` for persistence, compiled from R, stepped once a

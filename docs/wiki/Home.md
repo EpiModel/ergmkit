@@ -32,6 +32,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | page | what |
 |---|---|
 | [Code walkthrough](11-Code-walkthrough.md) | what happens in the code when a model is compiled, stepped in each mode and changed between steps; where a new term goes |
+| [Data structures](14-Data-structures.md) | each structure, what it holds and what owns it, with diagrams and links to the source |
 | [Terms and models](3-Terms-and-models.md) | the `Term` trait, `AnyTerm`, `Model`, `Coefs` (internal) |
 | [The linear predictor in parts](4-Linear-predictor-parts.md) | `Plan`, `Parts`: the precomputation behind every step (internal) |
 | [The time step](5-Time-step.md) | `DynNet`, discordTNT, the stopping rules' state (internal) |
