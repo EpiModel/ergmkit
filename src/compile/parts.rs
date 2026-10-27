@@ -3,7 +3,7 @@
 //! The change statistics of a dyad-independent term at dyad (i, j) depend only
 //! on the attributes of i and j, so the linear predictor of a toggle splits:
 //!
-//! `log_odds(i, j) = c + a_i + a_j + T[t_i, t_j] + r(i, j; y)`
+//! `eta(i, j) = c + a_i + a_j + T[t_i, t_j] + r(i, j; y)`
 //!
 //! - `c`, the constant terms (`edges`);
 //! - `a`, one value per node: the nodal terms (`nodefactor`, `nodecov`);
@@ -27,7 +27,7 @@
 
 use crate::compile::term::{Context, Split, Term};
 use crate::engine::Toggle;
-use crate::math::log_odds_from;
+use crate::math::eta_from;
 use crate::{Attributes, CatId, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
 
 /// The most node types of a table: beyond, the table terms go to the remainder
@@ -209,7 +209,7 @@ impl Parts {
         let mut constant = 0.0;
         for (term, range) in self.terms_of(model, Part::Constant) {
             term.add_change(&ctx, Dyad::new(0, 1), false, &mut changes[range.clone()]);
-            constant += log_odds_from(0.0, &changes[range.clone()], &self.coefs.values()[range]);
+            constant += eta_from(0.0, &changes[range.clone()], &self.coefs.values()[range]);
         }
         constant
     }
@@ -239,14 +239,14 @@ impl Parts {
         for k in 0..t {
             for l in 0..t {
                 let dyad = Dyad::new(k as u32, (t + l) as u32);
-                let mut log_odds = 0.0;
+                let mut eta = 0.0;
                 for (term, range) in self.terms_of(model, Part::Table) {
                     let out = &mut changes[range.clone()];
                     out.fill(0.0);
                     term.add_change(&ctx, dyad, false, out);
-                    log_odds += log_odds_from(0.0, out, &self.coefs.values()[range]);
+                    eta += eta_from(0.0, out, &self.coefs.values()[range]);
                 }
-                table[k * t + l] = log_odds;
+                table[k * t + l] = eta;
             }
         }
         table
@@ -256,7 +256,7 @@ impl Parts {
     fn nodal_of(&self, model: &Model, attrs: &Attributes, node: u32) -> f64 {
         let mut a = 0.0;
         for (term, range) in self.terms_of(model, Part::Nodal) {
-            a += term.node_log_odds(attrs, &self.coefs.values()[range], node);
+            a += term.node_eta(attrs, &self.coefs.values()[range], node);
         }
         a
     }
@@ -266,7 +266,7 @@ impl Parts {
     fn all_nodal(&self, model: &Model, attrs: &Attributes) -> Vec<f64> {
         let mut nodal = vec![0.0; attrs.n_nodes()];
         for (term, range) in self.terms_of(model, Part::Nodal) {
-            term.add_node_log_odds(attrs, &self.coefs.values()[range], &mut nodal);
+            term.add_node_etas(attrs, &self.coefs.values()[range], &mut nodal);
         }
         nodal
     }
@@ -358,7 +358,7 @@ impl Parts {
     /// The linear predictor of toggling `dyad`; `scratch` has the model's
     /// length and is zero between calls.
     #[inline]
-    pub(crate) fn log_odds(
+    pub(crate) fn eta(
         &self,
         model: &Model,
         ctx: &Context<'_>,
@@ -367,18 +367,18 @@ impl Parts {
         scratch: &mut [f64],
     ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
-        let mut log_odds = self.constant + self.nodal[i] + self.nodal[j];
+        let mut eta = self.constant + self.nodal[i] + self.nodal[j];
         if !self.types.is_empty() {
             let t = self.plan.n_types();
-            log_odds += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
+            eta += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
         }
         for (term, range) in self.terms_of(model, Part::Residual) {
             let out = &mut scratch[range.clone()];
             term.add_change(ctx, dyad, is_edge, out);
-            log_odds += log_odds_from(0.0, out, &self.coefs.values()[range]);
+            eta += eta_from(0.0, out, &self.coefs.values()[range]);
             out.fill(0.0);
         }
-        log_odds
+        eta
     }
 }
 
@@ -464,8 +464,7 @@ impl PartsScorer<'_> {
             ),
         };
         let ctx = Context { degrees, attrs: self.attrs };
-        let ip =
-            parts.log_odds(model, &ctx, toggle.dyad, toggle.in_network, &mut self.scratch[..model.len()]);
+        let ip = parts.eta(model, &ctx, toggle.dyad, toggle.in_network, &mut self.scratch[..model.len()]);
         if toggle.in_network { -ip } else { ip }
     }
 }

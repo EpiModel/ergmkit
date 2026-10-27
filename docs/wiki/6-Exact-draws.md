@@ -1,7 +1,7 @@
 # Exact draws
 
 **Concept.** A model of dyad-independent terms makes every dyad an edge independently, with probability
-logistic(log_odds). Such a network can be drawn exactly, without MCMC, in time proportional to the nodes and the
+logistic(η). Such a network can be drawn exactly, without MCMC, in time proportional to the nodes and the
 edges, not the n²/2 dyads.
 
 **For users:** a model compiled without persistence and with `Control { mode: Mode::Exact(draw), .. }` replaces
@@ -14,7 +14,7 @@ for its formation part when the formation model allows it.
 
 - **Grouping:** nodes are grouped into types, distinct tuples of the attributes the model reads, in order of
   first appearance.
-- **The log-odds once per pair of types,** on representative nodes.
+- **η once per pair of types,** on representative nodes.
 - **Each pair's edges** are drawn by exponential skips over its dyads.
 
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
@@ -26,14 +26,14 @@ same. The compiled model keeps one, so it survives `rebuild` and every populatio
 ## By Poisson thinning: `Draw::Thinning`
 
 The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](4-Linear-predictor-parts.md):
-- log_odds = c + aᵢ + aⱼ + gᵢⱼ, where g is the table and the remainder, bounded by B (the largest table cell
-  plus the remainder terms' `log_odds_bound`);
+- η = c + aᵢ + aⱼ + gᵢⱼ, where g is the table and the remainder, bounded by B (the largest table cell plus the
+  remainder terms' `eta_bound`);
 - candidate pairs arrive as a Poisson process of rate exp(c + B) W²/2, the nodes drawn in proportion to
   wᵢ = exp(aᵢ) (an alias table);
-- each candidate is kept with probability hazardᵢⱼ / (exp(c + B) wᵢ wⱼ), where hazard = ln(1 + exp(log_odds)).
+- each candidate is kept with probability μᵢⱼ / (exp(c + B) wᵢ wⱼ), where μ = ln(1 + e^η).
 
-Each dyad is then an edge with probability exactly logistic(log_oddsᵢⱼ). Cost: O(n + candidates). Numeric
-attributes cost nothing extra, which makes it the draw for models with `nodecov` or `absdiff` on age.
+Each dyad is then an edge with probability exactly logistic(ηᵢⱼ). Cost: O(n + candidates). Numeric attributes
+cost nothing extra, which makes it the draw for models with `nodecov` or `absdiff` on age.
 
 ## Which one
 

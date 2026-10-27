@@ -2,8 +2,8 @@
 //! every state (4 nodes, 6 dyads, 64 networks).
 //!
 //! With a fixed number of proposals long enough to mix, a step from y0 is a
-//! draw from P(y | y0), proportional to exp(coefs . g(y | y0)) for Form +
-//! Persist (formation on y | y0, persistence on y & y0), or exp(coefs . g(y))
+//! draw from P(y | y0), proportional to exp(eta . g(y | y0)) for Form +
+//! Persist (formation on y | y0, persistence on y & y0), or exp(eta . g(y))
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 
@@ -73,7 +73,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     let coefs = model.coefs(&form, separable.then_some(&pers[..])).unwrap();
     let p: Vec<f64> = (0..64)
         .map(|s| {
-            let log_weight = if separable {
+            let eta = if separable {
                 let (eu, cu) = stats_of(s | Y0);
                 let (ex, _) = stats_of(s & Y0);
                 form[0] * eu + form[1] * cu + pers[0] * ex
@@ -81,7 +81,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
                 let (e, c) = stats_of(s);
                 form[0] * e + form[1] * c
             };
-            log_weight.exp()
+            eta.exp()
         })
         .collect();
 

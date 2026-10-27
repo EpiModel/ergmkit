@@ -197,7 +197,7 @@ src/
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; the degree-only
                   networks of a step
-  math.rs         the libm erfc, the normal quantile; the linear predictor's arithmetic (log-odds, logistic, hazard)
+  math.rs         the libm erfc, the normal quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
     attrs.rs        Attributes: categorical and numeric columns
     term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),

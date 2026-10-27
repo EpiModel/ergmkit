@@ -9,8 +9,8 @@ versions. A change can then be checked by equality, on top of statistical tests.
    explicitly, never a global. The proposal, the acceptance test (`cutoff ≥ 0 || ln(u) < cutoff`, so u is drawn
    only when needed), the stopping rule's `round(unif())` and the exact draws consume numbers in a fixed order.
 2. **The same floating-point operations in the same order:**
-   - the linear predictor adds the nonzero changes in statistic order, from 0.0, with explicit loops
-     (`math::log_odds_from`);
+   - the linear predictor adds the nonzero changes in statistic order, from 0.0, with explicit loops (`math::
+     eta_from`);
    - the parts add `c + aᵢ + aⱼ + T`, then each remainder term;
    - the proposal ratios, the stopping rule's decayed sums and the hazards are written in a fixed order;
    - `ln`, `exp`, `ln_1p` and `sqrt` are the platform's libm. `erfc` is not in Rust's std, so `math.rs` binds

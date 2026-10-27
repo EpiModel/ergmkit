@@ -112,8 +112,8 @@ impl Coefs {
     /// the structural zeros changes, the dot product with the coefficients
     /// otherwise (summed in statistic order, for reproducible chains).
     #[inline]
-    pub fn log_odds(&self, changes: &[f64]) -> f64 {
-        crate::math::log_odds_from(0.0, changes, &self.values)
+    pub fn eta(&self, changes: &[f64]) -> f64 {
+        crate::math::eta_from(0.0, changes, &self.values)
     }
 }
 

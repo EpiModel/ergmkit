@@ -1,13 +1,12 @@
 //! Exact draws from a dyad-independent ERGM.
 //!
-//! Every dyad ij is an edge independently, with probability
-//! `logistic(log_odds_ij)`. The change statistics of a dyad-independent model
-//! depend only on the attributes of i and j, so the nodes are grouped into
-//! types (distinct tuples of the attributes the model reads), the log-odds is
-//! computed once per pair of types, and the edges of each pair of types are
-//! drawn with exponential skips over its dyads. Cost:
-//! `O(n_nodes + n_types^2 + n_edges)`, one random number per edge plus one per
-//! draw.
+//! Every dyad ij is an edge independently, with probability `logistic(eta_ij)`.
+//! The change statistics of a dyad-independent model depend only on the
+//! attributes of i and j, so the nodes are grouped into types (distinct
+//! tuples of the attributes the model reads), eta is computed once per pair
+//! of types, and the edges of each pair of types are drawn with exponential
+//! skips over its dyads. Cost: `O(n_nodes + n_types^2 + n_edges)`, one random
+//! number per edge plus one per draw.
 //!
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws
 //! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
@@ -149,7 +148,7 @@ struct CacheState {
 struct HazardTable {
     n_codes: usize,
     h: Vec<f64>,
-    log_odds: Vec<f64>,
+    eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
     any: bool,
@@ -166,7 +165,7 @@ impl HazardTable {
         Some(Self {
             n_codes: n,
             h: vec![f64::NAN; n * n],
-            log_odds: vec![f64::NAN; n * n],
+            eta: vec![f64::NAN; n * n],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
             any: false,
@@ -194,14 +193,14 @@ impl HazardTable {
         let n = self.n_codes;
         for i in 0..n {
             for j in i..n {
-                let log_odds = self.log_odds[i * n + j];
-                if log_odds.is_nan() || log_odds == f64::NEG_INFINITY {
+                let eta = self.eta[i * n + j];
+                if eta.is_nan() || eta == f64::NEG_INFINITY {
                     continue;
                 }
-                let log_odds = log_odds + shift;
-                let h = log1p_exp(log_odds);
-                self.log_odds[i * n + j] = log_odds;
-                self.log_odds[j * n + i] = log_odds;
+                let eta = eta + shift;
+                let h = log1p_exp(eta);
+                self.eta[i * n + j] = eta;
+                self.eta[j * n + i] = eta;
                 self.h[i * n + j] = h;
                 self.h[j * n + i] = h;
             }
@@ -349,13 +348,13 @@ fn draw(
         }
         let rep = types.rep_dyad(a, b);
         model.add_change(&ctx, rep, false, &mut changes);
-        let log_odds = coefs.log_odds(&changes);
-        let h = log1p_exp(log_odds);
+        let eta = coefs.eta(&changes);
+        let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {
             t.note_changes(&changes);
             let ba = (types.codes[b] * types.n_codes + types.codes[a]) as usize;
-            t.log_odds[ab] = log_odds;
-            t.log_odds[ba] = log_odds;
+            t.eta[ab] = eta;
+            t.eta[ba] = eta;
             t.h[ab] = h;
             t.h[ba] = h;
         }

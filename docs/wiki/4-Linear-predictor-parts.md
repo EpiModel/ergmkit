@@ -6,7 +6,7 @@ model fixes. [Code walkthrough](11-Code-walkthrough.md) shows where it runs.*
 **Concept.** For the dyad-independent terms, a toggle's linear predictor depends only on the two nodes'
 attributes. Its parts can therefore be computed once, before the chain runs:
 
-`log_odds(i, j) = c + aᵢ + aⱼ + T[tᵢ, tⱼ] + r(i, j; y)`
+`η(i, j) = c + aᵢ + aⱼ + T[τᵢ, τⱼ] + r(i, j; y)`
 
 | part | terms | stored as |
 |---|---|---|
@@ -38,7 +38,7 @@ instead of every term's.
 A `CompiledStergm` builds its parts once (`StergmParts::new`) and updates them in place:
 - new coefficients recompute only the parts that use them (the edges correction touches `c` alone:
   `Parts::set_coefs`);
-- changed attributes recompute the changed nodes' `a` and `t`, in the parts that read the attribute
+- changed attributes recompute the changed nodes' `a` and `τ`, in the parts that read the attribute
   (`Parts::refresh`);
 - departures and arrivals renumber the nodes and compute the new ones (`Parts::renumber`).
 

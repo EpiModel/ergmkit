@@ -24,8 +24,8 @@ A model is written as a spec ([Specs and bindings](7-Specs-and-bindings.md)), a 
 dropped level's coefficient is 0 (`ModelSpec::coefs_by_name` maps a fit's coefficients by name).
 
 **Coefficients** are one per statistic of the spec (`ModelSpec::n_stats`), finite or −∞; NaN and +∞ are
-refused (`Error::InvalidCoef`). **−∞ marks a structural zero**: if a toggle changes such a statistic, its log-odds
-are −∞, whatever the other terms, so a dyad of zero probability is never formed and the arithmetic never forms NaN.
+refused (`Error::InvalidCoef`). **−∞ marks a structural zero**: if a toggle changes such a statistic, its η is
+−∞, whatever the other terms, so a dyad of zero probability is never formed and the arithmetic never forms NaN.
 A spec's `blocks` add structural zeros outside its statistics. A compiled model keeps which coefficients are
 −∞: `set_coefs` refuses to change them.
 
@@ -40,9 +40,9 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `is_dyad_independent()` | whether the changes depend only on the two nodes' attributes |
 | `attributes()` | the categorical columns it reads (node types group by them) |
 | `is_categorical()` | whether it reads only categorical attributes |
-| `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of the log-odds goes) |
-| `node_log_odds`, `add_node_log_odds` | a nodal term's value at one node, or at every node |
-| `log_odds_bound(attrs, coefs)` | an upper bound of a dyadic term's part of the log-odds, for thinning |
+| `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
+| `node_eta`, `add_node_etas` | a nodal term's value at one node, or at every node |
+| `eta_bound(attrs, coefs)` | an upper bound of a dyadic term's part of η, for thinning |
 
 `Context` gives the term the degrees of the network the statistics are evaluated on (y, y ∪ y₀ or y ∩ y₀) and
 the attributes.
@@ -72,7 +72,7 @@ A model is built at run time, so its terms are a list, and the hot loop calls ea
   `nodemix` per block); the tests also build models term by term (`Model::new().with(Edges)`), to check that a
   spec gives the same model.
 - **`Coefs`** are checked coefficients: one per statistic of the model (the spec's, then the blocks',
-  `ModelSpec::model_coefs`); NaN and +∞ are refused. `Coefs::log_odds` sums the nonzero changes in statistic
+  `ModelSpec::model_coefs`); NaN and +∞ are refused. `Coefs::eta` sums the nonzero changes in statistic
   order, from 0.0, for reproducible chains.
 - **`StergmModel`** pairs a formation model with an optional persistence model; `StergmCoefs` their
   coefficients.

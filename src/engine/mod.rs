@@ -183,7 +183,7 @@ impl DynNet {
     /// one chain over both; given y0 the two are independent, so each can be
     /// drawn on its own:
     /// - persistence, which must be dyad-independent, exactly: each edge of y0
-    ///   persists with probability logistic(log_odds), one Bernoulli per edge;
+    ///   persists with probability logistic(eta), one Bernoulli per edge;
     /// - formation exactly by Poisson thinning if every formation term can be
     ///   drawn that way; otherwise by MCMC over the non-edges of y0 alone (TNT
     ///   on them), for as long as `stop` says.
@@ -228,7 +228,7 @@ impl DynNet {
             .edges()
             .iter()
             .filter(|&&d| !self.discord.contains(d))
-            .map(|&d| (d, logistic(pp.log_odds(pm, &ctx, d, true, &mut scratch))))
+            .map(|&d| (d, logistic(pp.eta(pm, &ctx, d, true, &mut scratch))))
             .collect();
         for (dyad, p) in kept {
             if rng.unif() >= p {

@@ -37,19 +37,18 @@ pub(crate) struct Context<'a> {
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
-/// `log_odds_ij = coefs . change(ij)`: where
-/// [`Plan`](crate::compile::parts::Plan) puts the term (constant, nodal, or the
-/// table or remainder for a dyadic one), and how the draw by thinning bounds
-/// it.
+/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::compile::parts::Plan) puts the term
+/// (constant, nodal, or the table or remainder for a dyadic one), and how the
+/// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Split {
     /// The same for every dyad (`edges`).
     Constant,
-    /// One part per node, summed over the two ends (`nodefactor`, `nodecov`):
-    /// `node_log_odds(i) + node_log_odds(j)`.
+    /// One part per node, summed over the two ends: `node_eta(i) + node_eta(j)`
+    /// (`nodefactor`, `nodecov`).
     Nodal,
-    /// Anything else, bounded above over all dyads by `log_odds_bound`
-    /// (`nodematch`, `nodemix`, `absdiff`).
+    /// Anything else, bounded above over all dyads by `eta_bound` (`nodematch`,
+    /// `nodemix`, `absdiff`).
     Dyadic,
 }
 
@@ -85,30 +84,29 @@ pub(crate) trait Term: Debug + Send + Sync {
         None
     }
 
-    /// For a [`Split::Nodal`] term: the part of the log-odds of `node`, with
-    /// the term's coefficients `coefs` (its slice of the model's).
-    fn node_log_odds(&self, _attrs: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
+    /// For a [`Split::Nodal`] term: the part of eta of `node`, with the term's
+    /// coefficients `coefs` (its slice of the model's).
+    fn node_eta(&self, _attrs: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
         0.0
     }
 
-    /// For a [`Split::Nodal`] term: adds the part of the log-odds of every node
-    /// to `out` (one value per node), as [`node_log_odds`](Self::node_log_odds)
-    /// node by node.
-    fn add_node_log_odds(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+    /// For a [`Split::Nodal`] term: adds the part of eta of every node to
+    /// `out` (one value per node), as [`node_eta`](Self::node_eta) node by node.
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (v, o) in out.iter_mut().enumerate() {
-            *o += self.node_log_odds(attrs, coefs, v as u32);
+            *o += self.node_eta(attrs, coefs, v as u32);
         }
     }
 
-    /// For a [`Split::Dyadic`] term: an upper bound of its part of the log-odds
-    /// over every dyad, 0 or more, with the term's coefficients `coefs`.
-    fn log_odds_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
+    /// For a [`Split::Dyadic`] term: an upper bound of its part of eta over
+    /// every dyad, 0 or more, with the term's coefficients `coefs`.
+    fn eta_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
         f64::INFINITY
     }
 }
 
 /// The largest finite coefficient, or 0 if larger: the bound of a term that
-/// adds one coefficient (or none) to each dyad's log-odds.
+/// adds one coefficient (or none) to each dyad's eta.
 pub(crate) fn largest_coef(coefs: &[f64]) -> f64 {
     coefs.iter().copied().filter(|c| c.is_finite()).fold(0.0, f64::max)
 }
@@ -182,15 +180,15 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.split())
     }
 
-    fn node_log_odds(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        dispatch!(self, t => t.node_log_odds(attrs, coefs, node))
+    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        dispatch!(self, t => t.node_eta(attrs, coefs, node))
     }
 
-    fn add_node_log_odds(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        dispatch!(self, t => t.add_node_log_odds(attrs, coefs, out));
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        dispatch!(self, t => t.add_node_etas(attrs, coefs, out));
     }
 
-    fn log_odds_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
-        dispatch!(self, t => t.log_odds_bound(attrs, coefs))
+    fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
+        dispatch!(self, t => t.eta_bound(attrs, coefs))
     }
 }

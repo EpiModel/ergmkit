@@ -144,16 +144,16 @@ The model itself does not change: every step of the calibration runs on a copy o
    These are what the step's distribution is made of, since tergm evaluates formation on y₀ ∪ y₁ and
    persistence on y₀ ∩ y₁. A chain stopped too early forms and dissolves too little.
 4. **Equivalence tests.** For each candidate and each flow, two one-sided tests (TOST): the candidate is
-   equivalent if the (1 − 2 × `significance`) confidence interval of the difference of the means lies within ±
-   `margin` × the reference's mean.
+   equivalent if the (1 − 2α) confidence interval of the difference of the means lies within ± `margin` × the
+   reference's mean.
 5. **Which flows count.** A flow is tested only if the replicates can resolve it: its mean is not 0, and the
    interval of a candidate as good as the reference would take at most a third of the margin on each side.
    Such a candidate then fails the flow by chance with probability about 0.1%, so tens of tested flows
    rarely move the decision. Rare flows (a small age group's formations) are reported, with the replicates
    they would need (`needed`), but left out of the decision.
 6. **The decision.** The threshold is the smallest candidate that passes on every tested flow, even if one
-   above it does not. The TOST bounds the chance that a candidate too small passes (at most `significance`
-   for a flow it shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as
+   above it does not. The TOST bounds the chance that a candidate too small passes (at most `alpha` for a
+   flow it shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as
    every candidate shares the reference's own sampling error. Since more
    proposals never take a step further from its distribution, a failure above a pass means the replicates
    are few, not that the passing candidate is short. The recommendation is the threshold times `safety` (2
@@ -233,14 +233,14 @@ In R, `cal$flows`, `cal$rungs` (one row per candidate and flow) and `cal$candida
 | `reference` | 16 | must have converged: check that the largest candidates pass |
 | `replicates` | 4,000 | steps of the reference and of each candidate |
 | `margin` | 0.05 | relative to the reference's mean flow |
-| `significance` | 0.05 | the significance level of each one-sided test |
+| `alpha` | 0.05 | level of each one-sided test |
 | `safety` | 2 | the recommendation is the threshold times this |
 
 **Cost:** `replicates` × (`reference` + the ladder's sum) proposals per node: 4,000 × 24 × n with the
 defaults. The main network above took 2 minutes at 10k nodes on a recent core.
 
 **Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 18 z² / (margin² × m)
-replicates to be tested (z = 1.645 at `significance` 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The
+replicates to be tested (z = 1.645 at α = 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The
 flows grow with the population, so the replicates needed shrink as it grows: at 100k, 400 replicates test
 what 4,000 test at 10k, for the same cost. Calibrate at the fit's size with replicates to match, or at a
 smaller size with the same dynamics per node.
