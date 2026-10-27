@@ -28,7 +28,7 @@ classDiagram
     Parts *-- Plan : plan
     Parts *-- Coefs : coefs
     DynNet *-- Network : y, discord
-    DynNet *-- DegreeNetwork : form, pers
+    DynNet *-- Degrees : form, pers
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
     AnyTerm ..> Attributes : reads by CatId, NumId
@@ -42,7 +42,7 @@ classDiagram
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts`, `PartsScorer` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
-| `Network` (public, read-only), `DegreeNetwork` | the edges, and degrees alone | [`src/network/mod.rs`](../../src/network/mod.rs) |
+| `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
 | `DynNet` | a step's state: y, the discord set, two degree sequences | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
@@ -320,8 +320,8 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
   one 16-byte slot, deletion by backward shift (no tombstones).
 - **`degrees`** are kept only on request (`track_degrees`): a step's network keeps them, the discord set does
   not.
-- **`DegreeNetwork`** is the degrees alone, a `Vec<u32>`: all the supported change statistics need of y ∪ y₀
-  and y ∩ y₀.
+- **`Degrees`**, in the same file, is not a network but one degree per node: see
+  [A step's state](#a-steps-state-dynnet).
 
 ## A step's state: `DynNet`
 
@@ -332,8 +332,24 @@ More in [The time step](5-Time-step.md).
 DynNet                                   y₀, the network at the start of the step, is not stored
   y        Network, degrees tracked      the current network
   discord  Network                       y xor y₀: the dyads toggled an odd number of times in the step
-  form     DegreeNetwork                 the degrees of y ∪ y₀, which formation statistics read
-  pers     DegreeNetwork                 the degrees of y ∩ y₀, which persistence statistics read
+  form     Degrees                       one degree per node of y ∪ y₀, which formation statistics read
+  pers     Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
+```
+
+**`Degrees` is not a network.** It is a `Vec<u32>`, one degree per node, for a network whose edges are never
+stored. The two networks it stands for need no edges of their own: a dyad is in y ∪ y₀ if it is in y or in the
+discord set, and in y ∩ y₀ if it is in y and not in the discord set. What the supported terms read of them
+(`concurrent`, `degrange`, `isolates`) is degrees, so a toggle adds or subtracts 1 at its two ends
+(`Degrees::toggle`), with no edge array and no index. A step from y₀ = {0–1, 1–2} that dissolves 1–2 and forms
+2–3:
+
+```text
+                 edges            0 1 2 3    ← the degrees of nodes 0 to 3
+y₀               0–1  1–2                    not stored
+y                0–1       2–3    1 1 1 1    the Network's own (track_degrees)
+discord               1–2  2–3               a Network without degrees
+y ∪ y₀  (form)   0–1  1–2  2–3    1 2 2 1    Degrees: the degrees alone, no edges
+y ∩ y₀  (pers)   0–1              1 1 0 0    Degrees
 ```
 
 A proposal returns a **`Toggle`**: the dyad, whether it is in y (`in_network`), whether it is in the discord set

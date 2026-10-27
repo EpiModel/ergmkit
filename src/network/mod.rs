@@ -4,8 +4,8 @@
 //! random index) with an index from dyad to position, and optionally the node
 //! degrees. Removal swaps the last edge into the freed position: the order of
 //! the array, and so every random edge pick, follows from the network's
-//! history. `DegreeNetwork` keeps only the degrees, all the change statistics of
-//! degree terms need.
+//! history. [`Degrees`] is not a network: one degree per node of a network
+//! whose edges are not stored, all the change statistics of degree terms need.
 
 mod index;
 
@@ -183,13 +183,15 @@ impl Network {
     }
 }
 
-/// The degrees of a network, without its edges.
+/// One degree per node of a network whose edges are not stored. A step keeps
+/// two, for y | y0 and y & y0: their edges follow from y and the discord set,
+/// and the supported terms need only their degrees.
 #[derive(Clone, Debug)]
-pub(crate) struct DegreeNetwork {
+pub(crate) struct Degrees {
     degrees: Vec<u32>,
 }
 
-impl DegreeNetwork {
+impl Degrees {
     /// The degrees of `nw`.
     ///
     /// # Panics

@@ -108,7 +108,8 @@ where the model says almost none should. More proposals help only slowly: 64 per
 A `DynNet` (in `src/engine/mod.rs`) holds:
 - y, the current network, with its degrees;
 - the discord set y ⊕ y₀, the dyads toggled an odd number of times in the step;
-- the degrees of y ∪ y₀ and y ∩ y₀.
+- the degrees of y ∪ y₀ and y ∩ y₀ (two `Degrees`, one degree per node): the edges of these two networks are
+  never stored, since they follow from y and the discord set, and the degree terms need only their degrees.
 
 Between steps, the discord set is empty.
 
@@ -119,7 +120,7 @@ Between steps, the discord set is empty.
 3. it is accepted if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = ±η + log proposal ratio` (−η for a removal);
 4. the stopping rule decides whether to go on.
 
-At the end, the degree networks catch up with y.
+At the end, the two `Degrees` catch up with y.
 
 **`DiscordTnt`** is tergm's discordTNT. With probability `discordance_fraction`, it proposes a dyad already
 toggled in the step; otherwise it proposes TNT, half the time a random edge and half the time a random dyad.

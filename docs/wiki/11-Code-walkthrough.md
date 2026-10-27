@@ -66,8 +66,8 @@ Everything after this point is the crate.
    - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range, no self-loop
      (`Error::InvalidNode`), no edge twice (`Error::DuplicateEdge`);
    - `DynNet::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an empty
-     discord set, and two `DegreeNetwork`s, the degrees of y ∪ y₀ and y ∩ y₀, both equal to y's between
-     steps.
+     discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both equal
+     to y's between steps.
 5. The parts: `StergmParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one `Parts` per model
    - `Plan::new(model, attrs, coefs)`: each term's `split()` says where it goes:
 
@@ -120,7 +120,7 @@ network sorted and 1-based, with the proposal counts. `CompiledStergm::step` dis
          a removal;
       3. accept if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = score + logratio`: u is drawn only when
          needed;
-      4. `DynNet::toggle`: y, the discord set, and one degree network (y ∩ y₀ for a dyad of y₀, y ∪ y₀
+      4. `DynNet::toggle`: y, the discord set, and one of the two `Degrees` (y ∩ y₀ for a dyad of y₀, y ∪ y₀
          otherwise);
       5. `Stop::after(step, increment, rng)`, with the change in the discord set's size. `TergmStop::after`
          keeps exponentially weighted sums of the increments (decay 1 − 1/`min_steps`); from `min_steps` on it
@@ -164,7 +164,7 @@ The returned count is the formation chain's (0 for an exact formation draw).
     - an alias table (*src/engine/alias.rs*) over the nodes, weights exp(a_i);
     - Poisson candidates of rate exp(c + B) W² / 2; each kept with probability ln(1 + e^η) / (exp(c + B) w_i
       w_j).
-  - `reset_degrees`: the degree networks become the new y's.
+  - `reset_degrees`: both `Degrees` become the new y's degrees.
 
 The step returns 0 proposals. The cache lives in the compiled model, not in the `DynNet`, so it survives
 `rebuild`.

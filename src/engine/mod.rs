@@ -38,7 +38,7 @@ use crate::Draw;
 use crate::compile::parts::{PartsScorer, StergmParts};
 use crate::compile::term::Context;
 use crate::math::logistic;
-use crate::network::{DegreeNetwork, Network};
+use crate::network::{Degrees, Network};
 use crate::{Attributes, Dyad, Error, Model, Parts, Rng, StergmModel};
 use dyadindep::{DrawCache, draw_dyadindep_cached};
 
@@ -47,8 +47,8 @@ use dyadindep::{DrawCache, draw_dyadindep_cached};
 pub(crate) struct DynNet {
     y: Network,
     discord: Network,
-    form: DegreeNetwork,
-    pers: DegreeNetwork,
+    form: Degrees,
+    pers: Degrees,
 }
 
 impl DynNet {
@@ -61,8 +61,8 @@ impl DynNet {
     /// A network evolving from `y`.
     pub(crate) fn of(mut y: Network) -> Self {
         y.track_degrees();
-        let form = DegreeNetwork::of(&y);
-        let pers = DegreeNetwork::of(&y);
+        let form = Degrees::of(&y);
+        let pers = Degrees::of(&y);
         Self { discord: Network::new(y.n_nodes()), y, form, pers }
     }
 

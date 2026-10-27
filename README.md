@@ -195,8 +195,8 @@ src/
   error.rs        Error: everything the checks reject
   rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
-  network/        Network (+ index.rs, the edge index), read-only outside the crate; the degree-only
-                  networks of a step
+  network/        Network (+ index.rs, the edge index), read-only outside the crate; Degrees, one degree
+                  per node of a step's y | y0 and y & y0, whose edges are not stored
   math.rs         the libm erfc, the normal quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
     attrs.rs        Attributes: categorical and numeric columns

@@ -19,8 +19,10 @@ Inside:
   ([Reproducibility](8-Reproducibility-and-tests.md)).
 - **Degrees on request** (`track_degrees`, internal): the degree terms need them at every toggle.
 
-Inside the time step, the crate also keeps degree-only networks (`DegreeNetwork`, crate-internal): the
-degrees of y ∪ y₀ and y ∩ y₀, which is all the supported change statistics need from those networks.
+Inside the time step, the crate also keeps two `Degrees` (crate-internal). They are not networks: each is one
+degree per node, of y ∪ y₀ and of y ∩ y₀, whose edges are never stored. Those follow from y and the discord set,
+and the supported change statistics need only the degrees
+([Data structures](14-Data-structures.md#a-steps-state-dynnet)).
 
 ## Attributes: columns by name
 
