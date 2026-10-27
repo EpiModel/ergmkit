@@ -1,6 +1,8 @@
 # Concepts
 
-What ergmkit's pieces are, without code. Each section ends with the page that explains it technically.
+What ergmkit's pieces are, without code. Each section ends with the page that explains it technically. The
+last one, [Notation](#notation-the-greek-letters), says what each Greek letter of the wiki and the code stands
+for.
 
 ## A network and its nodes
 
@@ -14,7 +16,7 @@ categorical ones (age group, race), given as codes into a list of levels, and nu
 An ERGM gives a network y the probability P(y) ∝ exp(θ · g(y)). The statistics g count features of the network
 (edges, edges within an age group, nodes with two or more partners), and the coefficients θ weigh them. A
 sampler never needs g itself, only how it changes when one dyad is toggled: the **change statistics**. The
-**linear predictor** of a toggle, θ · Δg, decides whether the sampler accepts it. A coefficient of −∞ is a
+**linear predictor** of a toggle, η = θ · Δg, decides whether the sampler accepts it. A coefficient of −∞ is a
 **structural zero**: a dyad whose change on that statistic is not 0 can never be an edge.
 → [Terms and models](3-Terms-and-models.md)
 
@@ -76,3 +78,18 @@ lets changes be checked by equality, on top of statistical tests.
 
 Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and an MCMC
 sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would touch.
+
+## Notation: the Greek letters
+
+The wiki and the code keep the usual statistical names. Each stands for:
+
+| letter | in the code | what it is |
+|---|---|---|
+| θ, theta | `theta`; a model's checked coefficients are `Coefs` | the coefficients, one per statistic, which weigh the statistics |
+| Δg | `changes`, `add_change` | a toggle's change statistics: the statistics with the dyad as an edge, minus without it |
+| η, eta | `eta` (`Coefs::eta`, `Parts::eta`, `math::eta_from`), `node_eta`, `eta_bound` | the linear predictor of a toggle, θ · Δg: the dyad's log-odds of being an edge, given the rest of the network. Under a dyad-independent model, the dyad is an edge with probability logistic(η) = 1 / (1 + e^−η) |
+| μ, mu | `mu`, `mu_ij`, in the thinning draw's docs | a dyad's hazard, ln(1 + e^η). The edge probability is 1 − e^−μ = logistic(η), so a Poisson count of mean μ is nonzero with exactly that probability |
+| τ, tau | `types` | a node's type: its codes of the attributes the table terms read, combined into one number |
+| α, alpha | `Calibration::alpha`; `alpha` in R's `calibrate_proposals()` | the calibration's significance level, for each one-sided test (0.05 by default) |
+| δ, delta | `delta`, in the calibration | the margin in a flow's own units: `margin` times the reference's mean |
+| χ², chi2 | `chi2`, in the exact-distribution tests | Pearson's chi-square statistic, which compares many steps' outcomes with their exact distribution |
