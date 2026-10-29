@@ -12,7 +12,8 @@
 //! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
 //! draw for draw.
 
-use crate::compile::term::{Context, Term};
+use crate::compile::pair::NodePair;
+use crate::compile::term::Term;
 use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
@@ -112,25 +113,9 @@ impl Types {
         &self.type_of
     }
 
-    /// Representatives of the types, to evaluate a pair of types' change
-    /// statistics on an empty network: `2 * len()` nodes, node t and node
-    /// `len() + t` both of type t (the two ends of a dyad within a type).
-    pub(crate) fn representatives(&self, attrs: &Attributes) -> Attributes {
-        let n = self.len();
-        let reps: Vec<u32> = (0..2 * n).map(|t| self.members(t % n)[0]).collect();
-        attrs.subset(&reps)
-    }
-
-    /// The dyad of representatives of types `a <= b`.
-    pub(crate) fn rep_dyad(&self, a: usize, b: usize) -> Dyad {
-        Dyad::new(
-            a as u32,
-            if a == b {
-                (self.len() + a) as u32
-            } else {
-                b as u32
-            },
-        )
+    /// A member of type `t`, whose attributes are those of the type.
+    pub(crate) fn representative(&self, t: usize) -> u32 {
+        self.members(t)[0]
     }
 
     /// The number of dyads between types `a` and `b` (within the type if equal).
@@ -363,23 +348,18 @@ fn draw(
     let n_types = types.len();
     let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
-    // The change statistics are evaluated on 2 * n_types representatives on
-    // an empty network: node t has the attributes of type t, and so does
-    // node n_types + t (the other end of a dyad within type t)
-    let rep_attrs = types.representatives(attrs);
-    let zero_degrees = vec![0; 2 * n_types];
-    let ctx = Context {
-        degrees: &zero_degrees,
-        attrs: &rep_attrs,
-    };
+    // the change statistics of a pair of types: at a dyad between nodes with
+    // the attributes of a member of each
+    let mut pair = NodePair::new(attrs);
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let ab = (types.codes[a] * types.n_codes + types.codes[b]) as usize;
         if let Some(h) = table.as_ref().map(|t| t.h[ab]).filter(|h| !h.is_nan()) {
             return h;
         }
-        let rep = types.rep_dyad(a, b);
-        model.add_change(&ctx, rep, false, &mut changes);
+        pair.set_node(0, attrs, types.representative(a));
+        pair.set_node(1, attrs, types.representative(b));
+        pair.add_model_change(model, &mut changes);
         let eta = coefs.eta(&changes);
         let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {

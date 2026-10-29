@@ -154,3 +154,32 @@ fn the_parts_give_the_per_term_chain() {
         chain(&reference, &model, &attrs, 6)
     );
 }
+
+#[test]
+fn a_node_type_and_its_codes_are_inverse() {
+    let attrs = population(300);
+    let (age, race) = (
+        attrs.get_categorical("age.grp").unwrap(),
+        attrs.get_categorical("race").unwrap(),
+    );
+    let model = Model::new()
+        .with(Edges)
+        .with(NodeMatch::diff(age))
+        .with(NodeMatch::new(race));
+    let coefs = Coefs::new(&model, &[-5.0, 0.5, 0.4, 0.3, 0.2, 0.1, 0.6]).unwrap();
+    let parts = Parts::new(&model, &attrs, &coefs);
+    let plan = parts.plan();
+    assert_eq!(plan.n_types(), 15);
+    let mut seen = [false; 15];
+    for v in 0..300 {
+        let ty = usize::from(parts.type_of(&attrs, v));
+        let codes: Vec<u32> = plan
+            .table
+            .iter()
+            .map(|a| attrs.code(attrs.get_categorical(&a.name).unwrap().id, v))
+            .collect();
+        assert_eq!(plan.codes_of_type(ty), codes);
+        seen[ty] = true;
+    }
+    assert!(seen.iter().all(|&s| s), "every type has a node");
+}

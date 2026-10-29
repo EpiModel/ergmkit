@@ -20,7 +20,8 @@
 
 use super::DynNet;
 use super::proposal::{Proposal, Toggle};
-use crate::compile::term::{Context, Term};
+use crate::compile::pair::NodePair;
+use crate::compile::term::Term;
 use crate::engine::alias::Alias;
 use crate::engine::dyadindep::Types;
 use crate::math::{eta_from, logistic};
@@ -62,12 +63,7 @@ impl WeightedTnt {
         }
         let types = Types::of(attrs, model);
         let n_types = types.len();
-        let rep_attrs = types.representatives(attrs);
-        let zero_degrees = vec![0; 2 * n_types];
-        let ctx = Context {
-            degrees: &zero_degrees,
-            attrs: &rep_attrs,
-        };
+        let mut pair = NodePair::new(attrs);
         let mut changes = vec![0.0; model.len()];
         let values = coefs.values();
         let n = attrs.n_nodes() as f64;
@@ -81,14 +77,15 @@ impl WeightedTnt {
                 if pair_dyads == 0.0 {
                     continue;
                 }
-                let rep = types.rep_dyad(a, b);
+                pair.set_node(0, attrs, types.representative(a));
+                pair.set_node(1, attrs, types.representative(b));
                 changes.fill(0.0);
                 let mut eta = 0.0;
                 for (term, range) in model
                     .terms_with_ranges()
                     .filter(|(t, _)| t.is_dyad_independent())
                 {
-                    term.add_change(&ctx, rep, false, &mut changes[range.clone()]);
+                    pair.add_change(term, &mut changes[range.clone()]);
                     eta = eta_from(eta, &changes[range.clone()], &values[range]);
                 }
                 let p = logistic(eta);

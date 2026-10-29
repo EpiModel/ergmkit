@@ -41,6 +41,7 @@ classDiagram
 | `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
+| `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
 | `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts`, `PartsScorer` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
@@ -154,9 +155,9 @@ Attributes { n_nodes: 6 }                    node    0     1     2     3     4  
   return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric` a `Numeric`.
   Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
 - **Order:** the attributes the specs declare, in order of first appearance (`spec::attribute_table`).
-- **Changes:** `set_codes` and `set_codes_at` replace codes; `subset` keeps some nodes (departures, and the
-  draw by types' representatives); `push_nodes` appends some (arrivals); `with_nodes` makes a synthetic table
-  with the same columns, on which the parts evaluate their terms.
+- **Changes:** `set_codes` and `set_codes_at` replace codes; `subset` keeps some nodes (departures);
+  `push_nodes` appends some (arrivals); `with_nodes` makes a table with the same columns and every code and
+  value 0, the two nodes of a `NodePair`, which `set_code` and `copy_node` then set.
 
 ## Terms and models
 
@@ -288,6 +289,10 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **A node's type** is its codes of the table's attributes in mixed radix, the first attribute varying fastest.
   With `nodematch("age.grp")` (5 levels) and `nodemix("race")` (3 levels), the type is age.grp + 5 × race:
   15 types and a table of 225 cells. A node of age group 3 and race 2 has type 3 + 5 × 2 = 13.
+  `Plan::codes_of_type` is the inverse: type 13 has the codes (3, 2).
+- **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
+  without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
+  chains use.
 - **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
 - **`StergmParts`** holds the formation and persistence parts. **`PartsScorer`**, made for a step, borrows the
   model, the parts and the attributes, and keeps a scratch vector (zero between calls) for the remainder's

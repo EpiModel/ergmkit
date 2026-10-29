@@ -33,6 +33,9 @@ instead of every term's.
 - **`Parts`** are a plan's values for a population and coefficients: `Parts::new(model, attrs, coefs)`.
   - Building them costs O(n × nodal terms) plus O(types² × table terms): about 1–2 ms at 100k nodes, with the
     attribute table and the network.
+  - The constant and the table come from the terms' own change statistics, at the dyad of a `NodePair`
+    (*src/compile/pair.rs*): two nodes without edges, taking the codes of each pair of types. A term has one
+    formula, the one the chains use.
   - `Parts::with_plan` builds them for another plan, such as `Plan::residual` (test-only).
 - **`StergmParts`** holds the formation and persistence parts of a `StergmModel`.
 

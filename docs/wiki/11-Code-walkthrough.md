@@ -82,8 +82,9 @@ Everything after this point is the crate.
      The table's attributes are those the table terms read; a node's type is its codes of them in mixed radix
      (the first attribute varies fastest). Beyond `MAX_TYPES` (1,024) types, the table terms go to the
      remainder.
-   - `Parts::with_plan`: `compute_constant` (the constant terms' change on a synthetic 2-node table),
-     `compute_table` (every pair of types, on 2 × types synthetic nodes from `Attributes::with_nodes`),
+   - `Parts::with_plan`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a `NodePair`
+     (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then the table
+     terms for every pair of types, the two nodes taking their codes (`Plan::codes_of_type`);
      `all_nodal` (`add_node_etas`, term by term), `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
@@ -156,7 +157,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
     - `DrawCache::prepare`: the hazards of pairs of attribute codes are kept while the coefficients and the
       code space stay the same; a change to a constant term's coefficient (the edges correction) shifts them,
       anything else resets them;
-    - per pair of types, the hazard ln(1 + e^η), from representatives (`Types::representatives`);
+    - per pair of types, the hazard ln(1 + e^η), at the dyad of a `NodePair` whose nodes take the attributes
+      of a member of each type (`Types::representative`);
     - one exponential walk over all pairs' dyads: a dyad is an edge when an Exp(1) variable falls in its slot,
       so each pair gets its edges by skips, without visiting the others.
   - `Draw::Thinning` → `thinning::draw_thinned` in *src/engine/thinning.rs*, on the formation parts:

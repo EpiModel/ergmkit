@@ -14,7 +14,8 @@ for its formation part when the formation model allows it.
 
 - **Grouping:** nodes are grouped into types, distinct tuples of the attributes the model reads, in order of
   first appearance.
-- **η once per pair of types,** on representative nodes.
+- **η once per pair of types,** at a dyad between two nodes with the attributes of a member of each (a
+  `NodePair`).
 - **Each pair's edges** are drawn by exponential skips over its dyads.
 
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own

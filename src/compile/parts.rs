@@ -25,6 +25,7 @@
 //! different orders, so they could in principle differ in the last bit; no
 //! test or benchmark chain ever has.
 
+use crate::compile::pair::NodePair;
 use crate::compile::term::{Context, Split, Term};
 use crate::engine::Toggle;
 use crate::math::eta_from;
@@ -145,6 +146,20 @@ impl Plan {
             self.table.iter().map(|a| a.levels as usize).product()
         }
     }
+
+    /// The codes of the table's attributes of node type `ty`: the inverse of a
+    /// node's type (`Parts::type_of`), the first attribute varying fastest.
+    pub fn codes_of_type(&self, ty: usize) -> Vec<u32> {
+        let mut rest = ty as u32;
+        self.table
+            .iter()
+            .map(|a| {
+                let code = rest % a.levels;
+                rest /= a.levels;
+                code
+            })
+            .collect()
+    }
 }
 
 /// A model's [`Plan`] with its values for a population and coefficients.
@@ -230,59 +245,38 @@ impl Parts {
             .map(|(tr, _)| tr)
     }
 
-    fn compute_constant(&self, model: &Model, attrs: &Attributes) -> f64 {
-        let synthetic = attrs.with_nodes(2, |_, _| 0);
-        let ctx = Context {
-            degrees: &[0, 0],
-            attrs: &synthetic,
-        };
-        let mut changes = vec![0.0; model.len()];
-        let mut constant = 0.0;
-        for (term, range) in self.terms_of(model, Part::Constant) {
-            term.add_change(&ctx, Dyad::new(0, 1), false, &mut changes[range.clone()]);
-            constant += eta_from(0.0, &changes[range.clone()], &self.coefs.values()[range]);
+    /// The linear predictor of the terms of `part` at the dyad of `pair`,
+    /// summed term by term; `changes` has the model's length.
+    fn pair_eta(&self, model: &Model, part: Part, pair: &NodePair, changes: &mut [f64]) -> f64 {
+        let mut eta = 0.0;
+        for (term, range) in self.terms_of(model, part) {
+            let out = &mut changes[range.clone()];
+            out.fill(0.0);
+            pair.add_change(term, out);
+            eta += eta_from(0.0, out, &self.coefs.values()[range]);
         }
-        constant
+        eta
     }
 
-    /// The table: for each pair of types, the table terms' linear predictor,
-    /// on a population of two nodes of each type.
+    /// `c`: the constant terms' linear predictor, the same at every dyad.
+    fn compute_constant(&self, model: &Model, attrs: &Attributes) -> f64 {
+        let mut changes = vec![0.0; model.len()];
+        self.pair_eta(model, Part::Constant, &NodePair::new(attrs), &mut changes)
+    }
+
+    /// `T`: for each pair of types, the table terms' linear predictor at a
+    /// dyad between two nodes of these types.
     fn compute_table(&self, model: &Model, attrs: &Attributes) -> Vec<f64> {
         let t = self.plan.n_types();
-        if t == 0 {
-            return Vec::new();
-        }
-        let radix: Vec<u32> = self.plan.table.iter().map(|a| a.levels).collect();
-        // node k and node t + k have type k
-        let decode = |id: CatId, node: usize| -> u32 {
-            let Some(m) = self.ids.iter().position(|&x| x == id) else {
-                return 0;
-            };
-            let mut ty = (node % t) as u32;
-            for &r in &radix[..m] {
-                ty /= r;
-            }
-            ty % radix[m]
-        };
-        let synthetic = attrs.with_nodes(2 * t, decode);
-        let zero = vec![0; 2 * t];
-        let ctx = Context {
-            degrees: &zero,
-            attrs: &synthetic,
-        };
+        let codes: Vec<Vec<u32>> = (0..t).map(|k| self.plan.codes_of_type(k)).collect();
+        let mut pair = NodePair::new(attrs);
         let mut table = vec![0.0; t * t];
         let mut changes = vec![0.0; model.len()];
         for k in 0..t {
+            pair.set_codes(0, &self.ids, &codes[k]);
             for l in 0..t {
-                let dyad = Dyad::new(k as u32, (t + l) as u32);
-                let mut eta = 0.0;
-                for (term, range) in self.terms_of(model, Part::Table) {
-                    let out = &mut changes[range.clone()];
-                    out.fill(0.0);
-                    term.add_change(&ctx, dyad, false, out);
-                    eta += eta_from(0.0, out, &self.coefs.values()[range]);
-                }
-                table[k * t + l] = eta;
+                pair.set_codes(1, &self.ids, &codes[l]);
+                table[k * t + l] = self.pair_eta(model, Part::Table, &pair, &mut changes);
             }
         }
         table
@@ -307,8 +301,9 @@ impl Parts {
         nodal
     }
 
-    /// The type of `node`: its codes of the table's attributes, in mixed radix.
-    fn type_of(&self, attrs: &Attributes, node: u32) -> u16 {
+    /// The type of `node`: its codes of the table's attributes, in mixed radix
+    /// (the inverse of [`Plan::codes_of_type`]).
+    pub(crate) fn type_of(&self, attrs: &Attributes, node: u32) -> u16 {
         let mut t = 0u32;
         for (&id, a) in self.ids.iter().zip(&self.plan.table).rev() {
             t = t * a.levels + attrs.code(id, node);

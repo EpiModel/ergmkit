@@ -264,17 +264,16 @@ impl Attributes {
         Ok(())
     }
 
-    /// A table with this one's columns (names, levels) for `n_nodes` nodes, the
-    /// codes from `code(column, node)` and the numeric values 0.
-    pub(crate) fn with_nodes(&self, n_nodes: usize, code: impl Fn(CatId, usize) -> u32) -> Self {
+    /// A table with this one's columns (names, levels) for `n_nodes` nodes,
+    /// every code and value 0.
+    pub(crate) fn with_nodes(&self, n_nodes: usize) -> Self {
         let categorical = self
             .categorical
             .iter()
-            .enumerate()
-            .map(|(i, c)| CategoricalColumn {
+            .map(|c| CategoricalColumn {
                 name: c.name.clone(),
                 levels: c.levels,
-                codes: (0..n_nodes).map(|v| code(CatId(i), v)).collect(),
+                codes: vec![0; n_nodes],
             })
             .collect();
         let numeric = self
@@ -289,6 +288,24 @@ impl Attributes {
             n_nodes,
             categorical,
             numeric,
+        }
+    }
+
+    /// Sets the code of `node` in the column `id`, a code in range.
+    pub(crate) fn set_code(&mut self, id: CatId, node: usize, code: u32) {
+        let column = &mut self.categorical[id.0];
+        debug_assert!(code < column.levels, "a code in range");
+        column.codes[node] = code;
+    }
+
+    /// Node `node` takes the codes and values of `from_node` of `from`, a
+    /// table with the same columns.
+    pub(crate) fn copy_node(&mut self, node: usize, from: &Self, from_node: usize) {
+        for (column, from) in self.categorical.iter_mut().zip(&from.categorical) {
+            column.codes[node] = from.codes[from_node];
+        }
+        for (column, from) in self.numeric.iter_mut().zip(&from.numeric) {
+            column.values[node] = from.values[from_node];
         }
     }
 
