@@ -37,7 +37,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | [The linear predictor in parts](4-Linear-predictor-parts.md) | `Plan`, `Parts`: the precomputation behind every step (internal) |
 | [The time step](5-Time-step.md) | `DynNet`, discordTNT, the stopping rules' state (internal) |
 | [Reproducibility and tests](8-Reproducibility-and-tests.md) | which tests guard which chains |
-| [Extending](9-Extending.md) | new terms, attribute kinds, estimation: what each touches; the statnet terms not yet supported |
+| [Extending](9-Extending.md) | new terms, attribute kinds, estimation, a starting network (reset): what each touches; the statnet terms not yet supported |
 
 The format of the model spec is in the [README](../../README.md#the-model-spec-json); the choices behind
 the design, in short, in [DESIGN.md](../../DESIGN.md).
