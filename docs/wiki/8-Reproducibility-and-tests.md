@@ -13,9 +13,11 @@ and across versions. A change can then be checked by equality, on top of statist
      eta_from`);
    - the parts add `c + aᵢ + aⱼ + T`, then each remainder term;
    - the proposal ratios, the stopping rule's decayed sums and the hazards are written in a fixed order;
-   - `ln`, `exp`, `ln_1p` and `sqrt` are the platform's libm. `erfc` is not in Rust's std, so `math.rs` binds
-     libm's: another implementation could differ in the last bit and change a decision when z is within 1e-6
-     of the threshold.
+   - `ln`, `exp`, `ln_1p` and `sqrt` are the platform's libm: every sampler uses `ln` (the acceptance test,
+     discordTNT's ratio), and the exact draws `exp` and `ln_1p`. `erfc` is not in Rust's std, so `math.rs` binds
+     libm's. Only tergm's stopping rule uses it, and the calibration's critical value: another implementation
+     could differ in the last bit and change the rule's decision when z is within 1e-6 of the threshold.
+     `PerNode`, `Fixed` and the exact draws do not use it.
 
    CI (`.github/workflows/ci.yml`) runs the golden digests on Linux (x86-64, glibc), macOS (arm64) and Windows
    (x86-64, MSVC): their math libraries give the same chains. A platform whose library rounds differently could

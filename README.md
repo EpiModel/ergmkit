@@ -261,7 +261,6 @@ examples/
 
 GPL-3.0 (`LICENSE`), as ergm and tergm.
 
-ergmkit reimplements simulations of statnet's ergm and tergm, and is tested against them: their terms and
-change statistics, and tergm's time step (discordTNT proposals and tergm's adaptive number of proposals).
-Based on 'statnet' project software (statnet.org). For license and citation information see
-statnet.org/attribution.
+ergmkit is written from scratch. It reimplements simulations of statnet's ergm and tergm (statnet.org) and is
+tested against them: their terms and change statistics, and tergm's time step (discordTNT proposals and tergm's
+adaptive number of proposals).

@@ -70,9 +70,6 @@
 //! parts) and `engine` the algorithms that run on it (the within-step chain,
 //! its proposals and stopping rules, the separable step, the exact draws).
 //! The wiki (`docs/wiki`) walks through both.
-//!
-//! Based on 'statnet' project software (statnet.org). For license and
-//! citation information see statnet.org/attribution.
 
 pub mod calibration;
 mod compile;
