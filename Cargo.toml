@@ -5,9 +5,10 @@ description = "Simulation of ERGMs and separable temporal ERGMs (STERGMs): tergm
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-only"
+repository = "https://github.com/EpiModel/ergmkit"
 keywords = ["ergm", "stergm", "network", "mcmc", "epidemiology"]
 categories = ["science", "simulation"]
-publish = false
+exclude = [".github/"]
 
 [features]
 # Serialize and Deserialize for the model specs (`spec`), e.g. as JSON
@@ -18,6 +19,10 @@ serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 serde_json = "1"
+
+# docs.rs documents the serde support too
+[package.metadata.docs.rs]
+all-features = true
 
 [[example]]
 name = "spec"
