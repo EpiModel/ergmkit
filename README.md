@@ -55,10 +55,13 @@ applications built on it live elsewhere.
 at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
 models, the network steps then run 8 to 9 times faster than with tergm.
 
-**Reproducible chains.** The same seed gives the same chain on every platform: the same random numbers, the
-same floating-point operations and the same edge order. `src/tests/golden.rs` records digests of tergm's step
-and of the draw by types, so a change to their chains fails the tests, and `tests/compiled.rs` gets the same
-digests through the public API, from specs. The other draws have exact-distribution tests.
+**Reproducible chains.** The same seed gives the same chain on Linux, macOS and Windows: the same random
+numbers, the same floating-point operations and the same edge order. `src/tests/golden.rs` records digests of
+tergm's step and of the draw by types, so a change to their chains fails the tests, and `tests/compiled.rs` gets
+the same digests through the public API, from specs. The other draws have exact-distribution tests.
+
+CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logarithms, exponentials and `erfc`
+come from the platform's math library, so a platform whose library rounds differently could give other chains.
 
 No dependencies (`serde` is optional), no `unsafe` but one binding to libm's `erfc`.
 
@@ -252,7 +255,13 @@ examples/
   duration-1 networks, but no control reaches it. It stays until it is either made a mode (a fallback for
   dyad-dependent duration-1 models) or dropped.
 - **R:** the package ergmkit, in its own repository (ergmkit-R).
+- **Changes** between versions: `CHANGELOG.md`.
 
 ## License
 
 GPL-3.0 (`LICENSE`), as ergm and tergm.
+
+ergmkit reimplements simulations of statnet's ergm and tergm, and is tested against them: their terms and
+change statistics, and tergm's time step (discordTNT proposals and tergm's adaptive number of proposals).
+Based on 'statnet' project software (statnet.org). For license and citation information see
+statnet.org/attribution.

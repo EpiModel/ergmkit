@@ -1,7 +1,7 @@
 # Reproducibility and tests
 
-**Concept.** The same seed and inputs give the same chain, draw for draw, on every platform and across
-versions. A change can then be checked by equality, on top of statistical tests.
+**Concept.** The same seed and inputs give the same chain, draw for draw, on Linux, macOS and Windows
+and across versions. A change can then be checked by equality, on top of statistical tests.
 
 ## What fixes a chain
 
@@ -16,13 +16,18 @@ versions. A change can then be checked by equality, on top of statistical tests.
    - `ln`, `exp`, `ln_1p` and `sqrt` are the platform's libm. `erfc` is not in Rust's std, so `math.rs` binds
      libm's: another implementation could differ in the last bit and change a decision when z is within 1e-6
      of the threshold.
+
+   CI (`.github/workflows/ci.yml`) runs the golden digests on Linux (x86-64, glibc), macOS (arm64) and Windows
+   (x86-64, MSVC): their math libraries give the same chains. A platform whose library rounds differently could
+   give other chains, and its digest tests would fail.
 3. **The same data-structure order:** edge arrays with swap-remove; nodes grouped by type in order of first
    appearance; members in node order.
 
 ## Tests
 
 The internals are tested inside the crate (`src/tests/`, which reach crate-private items); the public API in
-`tests/`.
+`tests/`. CI runs them on Linux, macOS and Windows, with the lints (fmt, clippy and docs, warnings as errors) and a check
+with Rust 1.85, the declared minimum.
 
 | file | what |
 |---|---|

@@ -4,7 +4,7 @@
 //! Persist(persistence)`, tergm's adaptive number of Metropolis-Hastings
 //! proposals), a separable variant of it, and exact draws from
 //! dyad-independent ERGMs: statnet's simulations, for the terms it supports.
-//! The same seed gives the same chain on every platform.
+//! The same seed gives the same chain on Linux, macOS and Windows.
 //!
 //! The crate has one way in, as Stan does:
 //! - **the language:** a model is data, a [`ModelSpec`] (its terms, the
@@ -70,6 +70,9 @@
 //! parts) and `engine` the algorithms that run on it (the within-step chain,
 //! its proposals and stopping rules, the separable step, the exact draws).
 //! The wiki (`docs/wiki`) walks through both.
+//!
+//! Based on 'statnet' project software (statnet.org). For license and
+//! citation information see statnet.org/attribution.
 
 pub mod calibration;
 mod compile;

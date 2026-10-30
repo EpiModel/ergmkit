@@ -1,8 +1,8 @@
 # Design of ergmkit
 
 The goals:
-- reproducible chains: the same seed gives the same chain on every platform and across versions, so changes
-  are checked by equality (`src/tests/golden.rs`) on top of the statistical tests;
+- reproducible chains: the same seed gives the same chain on Linux, macOS and Windows and across versions,
+  so changes are checked by equality (`src/tests/golden.rs`) on top of the statistical tests;
 - code that reads like the method;
 - room to grow: new terms, attribute kinds, proposals, stopping rules and bindings, without touching the
   engine's core;

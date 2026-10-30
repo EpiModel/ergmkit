@@ -71,8 +71,8 @@ ergm formulas); ergmkit validates them, names their statistics as ergm does, and
 
 ## Reproducible chains
 
-The same seed and inputs give the same chain, draw for draw, on every platform and across versions. That
-lets changes be checked by equality, on top of statistical tests.
+The same seed and inputs give the same chain, draw for draw, on Linux, macOS and Windows and across versions.
+That lets changes be checked by equality, on top of statistical tests.
 → [Reproducibility and tests](8-Reproducibility-and-tests.md)
 
 ## What is not there

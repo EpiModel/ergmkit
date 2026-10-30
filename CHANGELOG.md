@@ -1,0 +1,24 @@
+# Changelog
+
+ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) may break the API or the model
+spec, and a patch version does not. A change to the recorded chains (`src/tests/golden.rs`) is listed here.
+
+## 0.1.0 (unreleased)
+
+The first release.
+
+- **Models as data:** `ModelSpec` lists a model's terms and the attributes they read, every level kept. It is
+  JSON with the `serde` feature, format version 1.
+  - Terms: `edges`, `nodematch` (`diff`, `levels`), `nodefactor`, `nodemix`, `nodecov`, `absdiff` (`pow`),
+    `concurrent`, `degrange(from)` and `isolates`, in undirected networks.
+  - Structural zeros, as -Inf coefficients or blocks.
+  - ergm's names for the statistics, coefficients by name, and change statistics.
+- **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients,
+  the nodes' attributes and a network, then steps. Between steps it takes new coefficients, attributes,
+  departures, arrivals and networks.
+- **Samplers** (`Control`):
+  - tergm's chain, with discordTNT proposals;
+  - the separable step;
+  - exact draws from dyad-independent models, by thinning or by node types.
+- **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
+- **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need.

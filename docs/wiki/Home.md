@@ -2,7 +2,7 @@
 
 ergmkit simulates exponential-family random graph models (ERGMs) and their separable temporal version
 (STERGMs). It does what statnet's `simulate()` does for the terms it supports, without R, from one seed to the
-same chain on every platform. It is a library with one way in: a model is a spec (data, JSON), which a binding
+same chain on Linux, macOS and Windows. It is a library with one way in: a model is a spec (data, JSON), which a binding
 such as the R package builds from an ergm formula; the crate compiles it with its coefficients, the nodes'
 attributes and a network, and steps it.
 
