@@ -466,9 +466,10 @@ impl CompiledStergm {
     /// its mode: tergm's chain, or the separable step's formation chain (see
     /// [`Calibration`] and the module `calibration`). Every step starts from
     /// the current state, which does not change: the model should be at
-    /// equilibrium, on the network of its fit for instance. It takes
-    /// `replicates` steps at the reference and at each candidate, so about
-    /// `replicates * (reference + sum of the ladder)` proposals per node.
+    /// equilibrium, on the network of its fit for instance. Each of the
+    /// `replicates` steps runs the reference's number of proposals, and each
+    /// candidate is read on the way, after its own number: about `replicates *
+    /// reference` proposals per node.
     ///
     /// # Errors
     ///
@@ -480,15 +481,15 @@ impl CompiledStergm {
         rng: &mut Rng,
     ) -> Result<CalibrationReport, Error> {
         calibration.check()?;
-        match self.control.mode {
-            Mode::Chain => {}
-            Mode::Separable if !thinning::can_draw(&self.model.formation) => {}
+        let separable = match self.control.mode {
+            Mode::Chain => false,
+            Mode::Separable if !thinning::can_draw(&self.model.formation) => true,
             Mode::Separable | Mode::Exact(_) => {
                 return Err(Error::Unsupported(
                     "calibration: the steps of this model make no proposals",
                 ));
             }
-        }
+        };
         let dissolution = self.persistence.as_ref().unwrap_or(&self.formation);
         let form_names = self.formation.names()?;
         let diss_names = dissolution.names()?;
@@ -503,44 +504,86 @@ impl CompiledStergm {
             .persistence
             .as_ref()
             .unwrap_or(&self.model.formation);
-        let run = |per_node: f64, rng: &mut Rng| -> Result<Moments, Error> {
-            let mut stop = Stop::new(StopControl::PerNode(per_node))?;
-            let mut moments = Moments::new(n_form + n_diss);
-            let mut flows = vec![0.0; n_form + n_diss];
-            for _ in 0..calibration.replicates {
-                let mut dn = self.dn.clone();
-                if self.control.mode == Mode::Chain {
-                    dn.step_chain(
-                        &self.model,
-                        &self.parts,
-                        &self.attrs,
-                        &self.proposal,
-                        &mut stop,
-                        rng,
-                    );
-                } else {
-                    dn.step_separable(&self.model, &self.parts, &self.attrs, &mut stop, rng);
-                }
-                flows.fill(0.0);
-                add_flows(
-                    (&self.model.formation, n_form),
-                    (diss_model, n_diss),
-                    &self.attrs,
-                    self.dn.network(),
-                    dn.network(),
-                    &mut flows,
-                );
-                moments.add(&flows);
+        let flows = (&self.model.formation, n_form);
+        let dissolutions = (diss_model, n_diss);
+        let y0 = self.dn.network();
+        // the proposals of a step at c per node, as `StopControl::PerNode(c)`
+        // makes them: a step with fewer proposals is the start of one with
+        // more, the same random numbers in the same order
+        let n_nodes = f64::from(self.n_nodes());
+        let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
+        let checkpoints: Vec<u32> = calibration.ladder.iter().map(|&c| count(c)).collect();
+        let mut stop = Stop::new(StopControl::Fixed(count(calibration.reference)))?;
+        let len = n_form + n_diss;
+        let mut reference = Moments::new(len);
+        let mut candidates = vec![Moments::new(len); checkpoints.len()];
+        let mut differences = vec![Moments::new(len); checkpoints.len()];
+        let mut rows = vec![vec![0.0; len]; checkpoints.len()];
+        let (mut last, mut diff) = (vec![0.0; len], vec![0.0; len]);
+        for _ in 0..calibration.replicates {
+            let mut dn = self.dn.clone();
+            for r in &mut rows {
+                r.fill(0.0);
             }
-            Ok(moments)
-        };
-        let reference = run(calibration.reference, rng)?;
-        let candidates = calibration
-            .ladder
-            .iter()
-            .map(|&c| run(c, rng))
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(calibration.report(names, &reference, &candidates))
+            let mut next = 0;
+            let observe = |k: u32, dn: &DynNet| {
+                // candidates can round to the same number of proposals
+                while next < checkpoints.len() && checkpoints[next] == k {
+                    add_flows(
+                        flows,
+                        dissolutions,
+                        &self.attrs,
+                        y0,
+                        dn.network(),
+                        &mut rows[next],
+                    );
+                    next += 1;
+                }
+            };
+            if separable {
+                dn.step_separable_observed(
+                    &self.model,
+                    &self.parts,
+                    &self.attrs,
+                    &mut stop,
+                    rng,
+                    observe,
+                );
+            } else {
+                dn.step_chain_observed(
+                    &self.model,
+                    &self.parts,
+                    &self.attrs,
+                    &self.proposal,
+                    &mut stop,
+                    rng,
+                    observe,
+                );
+            }
+            last.fill(0.0);
+            add_flows(
+                flows,
+                dissolutions,
+                &self.attrs,
+                y0,
+                dn.network(),
+                &mut last,
+            );
+            reference.add(&last);
+            for ((row, c), d) in rows.iter_mut().zip(&mut candidates).zip(&mut differences) {
+                if separable {
+                    // persistence is drawn after the formation chain, and
+                    // whatever its length: the same draw for every candidate
+                    row[n_form..].copy_from_slice(&last[n_form..]);
+                }
+                c.add(row);
+                for ((x, &a), &b) in diff.iter_mut().zip(row.iter()).zip(&last) {
+                    *x = a - b;
+                }
+                d.add(&diff);
+            }
+        }
+        Ok(calibration.report(names, &reference, &candidates, &differences))
     }
 
     /// The network.

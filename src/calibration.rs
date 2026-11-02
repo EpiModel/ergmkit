@@ -5,12 +5,22 @@
 //! its degree terms, how fast its edges turn over), and per node it is about
 //! the same at every size. The calibration measures it once, from the model's
 //! current network: many independent steps with a reference number of
-//! proposals per node, large enough for the step to have converged, then the
-//! same with each number of a ladder of candidates. A candidate is equivalent
-//! to the reference when the mean of every flow of its steps (below) is, by
-//! two one-sided tests (TOST) with a margin relative to the reference's mean.
+//! proposals per node, large enough for the step to have converged, each read
+//! on the way after each number of a ladder of candidates. With a fixed number
+//! of proposals, a step with fewer is exactly the start of one with more (the
+//! same random numbers in the same order), so a step's state after c proposals
+//! per node is a step at c, and one run per replicate gives the reference and
+//! every candidate. A candidate is equivalent to the reference when the mean
+//! of every flow of its steps (below) is, by two one-sided tests (TOST) with a
+//! margin relative to the reference's mean, on the differences of the flows
+//! within each replicate (a paired test: a candidate and the reference share
+//! the start of their path, so the differences vary much less than the flows).
 //! The threshold is the smallest equivalent candidate; the recommendation is
 //! the threshold times a safety factor.
+//!
+//! In the separable step, persistence is drawn after the formation chain, and
+//! the same way whatever the chain's length: every candidate shares the
+//! reference's dissolutions, which then pass by construction.
 //!
 //! A step from y0 to y1 is summarized by its flows. tergm evaluates the
 //! formation statistics on y0 | y1 and the persistence statistics on y0 & y1,
@@ -26,7 +36,8 @@
 //!
 //! A flow is tested only if the replicates can resolve it: its mean must not
 //! be 0, and the confidence interval of an equivalent candidate must take at
-//! most a third of the margin on either side. A candidate as good as the
+//! most a third of the margin on either side, for independent steps (the
+//! paired interval is narrower, so this is conservative). A candidate as good as the
 //! reference then fails a tested flow by chance with probability about 0.1%
 //! (at `alpha` = 0.05), so that even with tens of tested flows the decision is
 //! rarely moved by chance. The other flows, rare levels for instance, are
@@ -49,13 +60,14 @@ use crate::{Attributes, Error, Model};
 /// The settings of a calibration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Calibration {
-    /// The candidate numbers of proposals per node, increasing.
+    /// The candidate numbers of proposals per node, increasing, below the
+    /// reference.
     pub ladder: Vec<f64>,
     /// The reference's number of proposals per node, large enough for the
     /// step to have converged.
     pub reference: f64,
-    /// The number of independent steps of the reference and of each candidate
-    /// (at least 2).
+    /// The number of independent steps, each read at every candidate and at
+    /// the reference (at least 2).
     pub replicates: u32,
     /// The equivalence margin, relative to the reference's mean flow: 0.05
     /// for 5%.
@@ -123,8 +135,8 @@ pub struct Rung {
     /// Per flow: the candidate's mean.
     pub mean: Vec<f64>,
     /// Per flow: the lower bound of the (1 - 2 alpha) confidence interval of
-    /// the difference with the reference's mean, relative to that mean (NaN if
-    /// it is 0).
+    /// the mean difference with the reference within a replicate, relative to
+    /// the reference's mean (NaN if it is 0).
     pub lower: Vec<f64>,
     /// Per flow: the upper bound.
     pub upper: Vec<f64>,
@@ -157,6 +169,11 @@ impl Calibration {
                 "calibration: the reference must be finite and positive",
             ));
         }
+        if self.ladder.iter().any(|&c| c >= self.reference) {
+            return Err(Error::InvalidControl(
+                "calibration: the ladder must stay below the reference",
+            ));
+        }
         if self.replicates < 2 {
             return Err(Error::InvalidControl("calibration: at least 2 replicates"));
         }
@@ -178,13 +195,15 @@ impl Calibration {
         Ok(())
     }
 
-    /// The report on the flows `names` of the reference's steps and of each
-    /// candidate's, in the ladder's order.
+    /// The report on the flows `names` of the reference's steps, of each
+    /// candidate's in the ladder's order, and of each candidate's differences
+    /// with the reference within a replicate.
     pub(crate) fn report(
         &self,
         names: Vec<String>,
         reference: &Moments,
         candidates: &[Moments],
+        differences: &[Moments],
     ) -> CalibrationReport {
         let z = normal_upper_quantile(self.alpha);
         let r = f64::from(self.replicates);
@@ -213,12 +232,12 @@ impl Calibration {
         let rungs: Vec<Rung> = self
             .ladder
             .iter()
-            .zip(candidates)
-            .map(|(&per_node, c)| {
+            .zip(candidates.iter().zip(differences))
+            .map(|(&per_node, (c, d))| {
                 let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
                 for (k, flow) in flows.iter().enumerate() {
-                    let se = ((c.var(k) + reference.var(k)) / r).sqrt();
-                    let diff = c.mean[k] - flow.mean;
+                    let se = (d.var(k) / r).sqrt();
+                    let diff = d.mean[k];
                     let (lo, hi) = if flow.mean == 0.0 {
                         (f64::NAN, f64::NAN)
                     } else {

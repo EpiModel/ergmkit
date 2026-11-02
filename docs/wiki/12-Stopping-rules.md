@@ -133,7 +133,12 @@ The model itself does not change: every step of the calibration runs on a copy o
 
 1. **The reference:** `replicates` independent steps from the model's network, each with `reference`
    proposals per node (16 by default).
-2. **The candidates:** the same with each number of the `ladder` (1/8 to 4 by default, doubling).
+2. **The candidates,** read on the way: each number of the `ladder` (1/8 to 4 by default, doubling, below
+   the reference). With a fixed number of proposals, a step with fewer is exactly the start of one with more:
+   the same random numbers in the same order. So each reference step's state after c proposals per node is a
+   step at c, and one run per replicate gives the reference and every candidate. In the separable step,
+   persistence is drawn after the formation chain and the same way whatever its length, so the candidates
+   share the reference's dissolutions.
 3. **Flows.** Each step is summarized by its flows:
    - `formation: <statistic>`: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁.
      `formation: edges` is the number of edges formed, `formation: nodematch.age.grp.1` the number formed
@@ -144,11 +149,14 @@ The model itself does not change: every step of the calibration runs on a copy o
 
    These are what the step's distribution is made of, since tergm evaluates formation on y₀ ∪ y₁ and
    persistence on y₀ ∩ y₁. A chain stopped too early forms and dissolves too little.
-4. **Equivalence tests.** For each candidate and each flow, two one-sided tests (TOST): the candidate is
-   equivalent if the (1 − 2α) confidence interval of the difference of the means lies within ± `margin` × the
-   reference's mean.
+4. **Equivalence tests.** For each candidate and each flow, two one-sided tests (TOST) on the differences
+   within each replicate (a paired test): the candidate is equivalent if the (1 − 2α) confidence interval of
+   the mean difference lies within ± `margin` × the reference's mean. A candidate and the reference share
+   the start of their path, so the differences vary much less than the flows, and the intervals are
+   narrower than for independent steps.
 5. **Which flows count.** A flow is tested only if the replicates can resolve it: its mean is not 0, and the
-   interval of a candidate as good as the reference would take at most a third of the margin on each side.
+   interval of a candidate as good as the reference would take at most a third of the margin on each side,
+   for independent steps (the paired interval is narrower, so the rule is conservative).
    Such a candidate then fails the flow by chance with probability about 0.1%, so tens of tested flows
    rarely move the decision. Rare flows (a small age group's formations) are reported, with the replicates
    they would need (`needed`), but left out of the decision.
@@ -230,15 +238,15 @@ In R, `cal$flows`, `cal$rungs` (one row per candidate and flow) and `cal$candida
 
 | setting | default | what |
 |---|---|---|
-| `ladder` | 1/8, 1/4, 1/2, 1, 2, 4 | the candidates, increasing |
+| `ladder` | 1/8, 1/4, 1/2, 1, 2, 4 | the candidates, increasing, below the reference |
 | `reference` | 16 | must have converged: check that the largest candidates pass |
-| `replicates` | 4,000 | steps of the reference and of each candidate |
+| `replicates` | 4,000 | steps of the reference, each read at every candidate |
 | `margin` | 0.05 | relative to the reference's mean flow |
 | `alpha` | 0.05 | level of each one-sided test |
 | `safety` | 2 | the recommendation is the threshold times this |
 
-**Cost:** `replicates` × (`reference` + the ladder's sum) proposals per node: 4,000 × 24 × n with the
-defaults. The main network above took 2 minutes at 10k nodes on a recent core.
+**Cost:** `replicates` × `reference` proposals per node: 4,000 × 16 × n with the defaults, plus the flows
+read at each candidate (a pass over the network's edges each). The main network above took 2 minutes at 10k nodes on a recent core.
 
 **Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 18 z² / (margin² × m)
 replicates to be tested (z = 1.645 at α = 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The

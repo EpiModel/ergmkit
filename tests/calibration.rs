@@ -4,7 +4,8 @@
 //! it was; steps without proposals and invalid settings are refused.
 
 use ergmkit::{
-    Calibration, CompiledStergm, Control, Draw, Error, Mode, ModelSpec, Rng, StopControl, TermSpec,
+    Calibration, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec, Network, Rng,
+    StopControl, TermSpec,
 };
 
 const N: u32 = 400;
@@ -139,6 +140,10 @@ fn only_steps_with_proposals_are_calibrated() {
             ..calibration.clone()
         },
         Calibration {
+            ladder: vec![1.0, 16.0],
+            ..calibration.clone()
+        },
+        Calibration {
             replicates: 1,
             ..calibration.clone()
         },
@@ -159,6 +164,87 @@ fn only_steps_with_proposals_are_calibrated() {
         assert!(
             matches!(chain.calibrate(&c, &mut rng), Err(Error::InvalidControl(_))),
             "{c:?}"
+        );
+    }
+}
+
+/// The flows of a step of `~ edges + concurrent` / `~ edges` from `y0` to
+/// `y1`, by counting: formations, the change of `concurrent` from y0 to
+/// y0 | y1, dissolutions.
+fn counted_flows(y0: &Network, y1: &Network) -> [f64; 3] {
+    let concurrent = |edges: &[Dyad]| {
+        let mut degree = vec![0u32; N as usize];
+        for d in edges {
+            degree[d.low() as usize] += 1;
+            degree[d.high() as usize] += 1;
+        }
+        degree.iter().filter(|&&k| k >= 2).count() as f64
+    };
+    let formed: Vec<Dyad> = y1
+        .edges()
+        .iter()
+        .copied()
+        .filter(|&d| !y0.contains(d))
+        .collect();
+    let union: Vec<Dyad> = y0
+        .edges()
+        .iter()
+        .copied()
+        .chain(formed.iter().copied())
+        .collect();
+    let dissolved = y0.edges().iter().filter(|&&d| !y1.contains(d)).count();
+    [
+        formed.len() as f64,
+        concurrent(&union) - concurrent(y0.edges()),
+        dissolved as f64,
+    ]
+}
+
+/// A step at `per_node` from the model's state, with `rng`: its flows.
+fn step_flows(per_node: f64, rng: &mut Rng) -> [f64; 3] {
+    let mut m = model(Mode::Chain, true);
+    let mut control = m.control();
+    control.stop = StopControl::PerNode(per_node);
+    m.set_control(control).unwrap();
+    let y0 = m.network().clone();
+    m.step(rng);
+    counted_flows(&y0, m.network())
+}
+
+#[test]
+fn each_candidate_is_the_start_of_the_reference_step() {
+    let calibration = Calibration {
+        ladder: vec![0.5, 2.0],
+        reference: 4.0,
+        replicates: 2,
+        ..Calibration::default()
+    };
+    let report = model(Mode::Chain, true)
+        .calibrate(&calibration, &mut Rng::seed_from(9))
+        .unwrap();
+    // the replicates take the random numbers in turn, each the reference's
+    // step: a candidate's replicate is a step at its own number from the
+    // same random numbers
+    let mut replay = Rng::seed_from(9);
+    let first = replay.clone();
+    let reference = [step_flows(4.0, &mut replay), step_flows(4.0, &mut replay)];
+    let mean = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|k| f64::midpoint(a[k], b[k]));
+    let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
+    let flows: Vec<f64> = report.flows.iter().map(|f| f.mean).collect();
+    assert!(
+        close(&flows, &mean(reference[0], reference[1])),
+        "{flows:?} {reference:?}"
+    );
+    for (rung, &c) in report.rungs.iter().zip(&calibration.ladder) {
+        let mut rng = first.clone();
+        let one = step_flows(c, &mut rng);
+        let mut rng = first.clone();
+        step_flows(4.0, &mut rng);
+        let two = step_flows(c, &mut rng);
+        assert!(
+            close(&rung.mean, &mean(one, two)),
+            "{c}: {:?} {one:?} {two:?}",
+            rung.mean
         );
     }
 }

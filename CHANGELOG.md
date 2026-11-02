@@ -21,4 +21,7 @@ The first release.
   - the separable step;
   - exact draws from dyad-independent models, by thinning or by node types.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
-- **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need.
+- **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
+  reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
+  more), with paired equivalence tests: a third less work than separate candidate steps, and narrower
+  intervals.

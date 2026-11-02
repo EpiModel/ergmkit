@@ -179,11 +179,29 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
     ) -> u32 {
+        self.step_chain_observed(model, parts, attrs, proposal, stop, rng, |_, _| {})
+    }
+
+    /// [`step_chain`](Self::step_chain), calling `observe(k, self)` after the
+    /// k-th proposal (from 1), before the end of the step: the calibration
+    /// reads the step's state after each candidate's number of proposals.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn step_chain_observed(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        proposal: &impl Proposal,
+        stop: &mut Stop,
+        rng: &mut Rng,
+        mut observe: impl FnMut(u32, &Self),
+    ) -> u32 {
         let n_proposals = self.chain(
             &mut PartsScorer::new(model, parts, attrs),
             proposal,
             stop,
             rng,
+            &mut observe,
         );
         self.end_step();
         n_proposals
@@ -215,6 +233,21 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
     ) -> u32 {
+        self.step_separable_observed(model, parts, attrs, stop, rng, |_, _| {})
+    }
+
+    /// [`step_separable`](Self::step_separable), calling `observe(k, self)`
+    /// after the k-th proposal of the formation chain (from 1), before
+    /// persistence is drawn (never for a formation drawn exactly).
+    pub(crate) fn step_separable_observed(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        stop: &mut Stop,
+        rng: &mut Rng,
+        mut observe: impl FnMut(u32, &Self),
+    ) -> u32 {
         let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
             panic!("a separable step needs a persistence model");
         };
@@ -239,6 +272,7 @@ impl DynNet {
                 &FormationTnt,
                 stop,
                 rng,
+                &mut observe,
             )
         };
         // the edges of y0 are those of y not formed in this step
@@ -268,13 +302,15 @@ impl DynNet {
         n_mh
     }
 
-    /// The within-step chain, without the end of the step.
+    /// The within-step chain, without the end of the step, calling
+    /// `observe(k, self)` after the k-th proposal.
     fn chain(
         &mut self,
         scorer: &mut PartsScorer<'_>,
         proposal: &impl Proposal,
         stop: &mut Stop,
         rng: &mut Rng,
+        observe: &mut impl FnMut(u32, &Self),
     ) -> u32 {
         let mut n_proposals = 0;
         stop.start(self.n_nodes());
@@ -288,6 +324,7 @@ impl DynNet {
             let increment = self.discord.n_edges() as f64 - before as f64;
             let done = stop.after(n_proposals, increment, rng);
             n_proposals += 1;
+            observe(n_proposals, self);
             if done {
                 break;
             }

@@ -62,13 +62,24 @@ fn flows_are_the_changes_of_the_statistics() {
 fn replicates(n: u32, flows: &[(f64, f64)]) -> Moments {
     let mut m = Moments::new(flows.len());
     for r in 0..n {
-        let sign = if r % 2 == 0 { -1.0 } else { 1.0 };
-        m.add(
-            &flows
-                .iter()
-                .map(|&(mean, sd)| mean + sign * sd)
-                .collect::<Vec<_>>(),
-        );
+        m.add(&row(r, flows));
+    }
+    m
+}
+
+fn row(r: u32, flows: &[(f64, f64)]) -> Vec<f64> {
+    let sign = if r % 2 == 0 { -1.0 } else { 1.0 };
+    flows.iter().map(|&(mean, sd)| mean + sign * sd).collect()
+}
+
+/// The differences within each replicate of `candidate` with `reference`
+/// (both from [`replicates`], so in phase: their sds differ by `noise`'s
+/// amount when the candidate's sd is the reference's plus `noise`).
+fn differences(n: u32, candidate: &[(f64, f64)], reference: &[(f64, f64)]) -> Moments {
+    let mut m = Moments::new(candidate.len());
+    for r in 0..n {
+        let (c, f) = (row(r, candidate), row(r, reference));
+        m.add(&c.iter().zip(&f).map(|(a, b)| a - b).collect::<Vec<_>>());
     }
     m
 }
@@ -84,8 +95,18 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     let names = ["main", "rare", "never"].map(String::from).to_vec();
     // a flow of mean 100 resolved at a 5% margin; one too noisy to resolve
     // (its mean 1, its sd 10); one always 0
-    let reference = replicates(n, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
-    let flows = |main: f64, rare: f64| replicates(n, &[(main, 10.0), (rare, 10.0), (0.0, 0.0)]);
+    let reference_flows = [(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)];
+    let reference = replicates(n, &reference_flows);
+    // candidates whose sd is 12 against the reference's 10 on the main flow:
+    // their differences within a replicate have sd 2
+    let flows = |main: f64, rare: f64| {
+        let c = [(main, 12.0), (rare, 10.0), (0.0, 0.0)];
+        (replicates(n, &c), differences(n, &c, &reference_flows))
+    };
+    let decide = |candidates: &[(Moments, Moments)]| {
+        let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
+        calibration.report(names.clone(), &reference, &c, &d)
+    };
     // 0.25 and 0.5 fail; the noisy flow is far off at 1 but untested
     let candidates = [
         flows(80.0, 1.0),
@@ -93,7 +114,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         flows(100.5, 3.0),
         flows(99.8, 1.0),
     ];
-    let report = calibration.report(names.clone(), &reference, &candidates);
+    let report = decide(&candidates);
     assert_eq!(
         report.flows.iter().map(|f| f.tested).collect::<Vec<_>>(),
         [true, false, false]
@@ -117,7 +138,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         flows(105.0, 1.0),
         flows(100.0, 1.0),
     ];
-    let report = calibration.report(names.clone(), &reference, &candidates);
+    let report = decide(&candidates);
     assert_eq!(
         report.rungs.iter().map(|r| r.passes).collect::<Vec<_>>(),
         [false, true, false, true]
@@ -130,11 +151,21 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         flows(90.0, 1.0),
         flows(93.0, 1.0),
     ];
-    assert_eq!(
-        calibration
-            .report(names.clone(), &reference, &candidates)
-            .threshold,
-        None
+    assert_eq!(decide(&candidates).threshold, None);
+    // the paired interval: a difference of -4.6% passes with differences of
+    // sd 2 (+-0.1%); for independent steps of sds 12 and 10 its interval
+    // would be +-0.8% and cross the margin
+    let candidates = [flows(95.4, 1.0)];
+    let one = Calibration {
+        ladder: vec![0.25],
+        ..calibration.clone()
+    };
+    let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
+    let paired = one.report(names.clone(), &reference, &c, &d);
+    assert!(paired.rungs[0].passes);
+    assert!(
+        (paired.rungs[0].upper[0] - paired.rungs[0].lower[0]) < 0.003,
+        "{paired:?}"
     );
     // no flow resolved: no threshold
     let few = Calibration {
@@ -143,7 +174,8 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     };
     let reference = replicates(4, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
     let candidates: Vec<Moments> = (0..4).map(|_| reference.clone()).collect();
-    let report = few.report(names, &reference, &candidates);
+    let zero: Vec<Moments> = (0..4).map(|_| replicates(4, &[(0.0, 0.0); 3])).collect();
+    let report = few.report(names, &reference, &candidates, &zero);
     assert!(report.flows.iter().all(|f| !f.tested));
     assert_eq!(report.threshold, None);
 }

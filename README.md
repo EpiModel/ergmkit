@@ -10,8 +10,8 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
   without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
   attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws;
 - **a calibration of the number of proposals per node** a model's steps need, once per model: independent
-  steps at a ladder of numbers against a long reference, compared on their formations and dissolutions by
-  equivalence tests ([Stopping rules](docs/wiki/12-Stopping-rules.md)).
+  steps of a long reference, each read at a ladder of smaller numbers on the way, compared on their
+  formations and dissolutions by paired equivalence tests ([Stopping rules](docs/wiki/12-Stopping-rules.md)).
 
 **One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
 formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
