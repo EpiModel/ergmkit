@@ -151,9 +151,9 @@ The model itself does not change: every step of the calibration runs on a copy o
    persistence on y₀ ∩ y₁. A chain stopped too early forms and dissolves too little.
 4. **Equivalence tests.** For each candidate and each flow, two one-sided tests (TOST) on the differences
    within each replicate (a paired test): the candidate is equivalent if the (1 − 2α) confidence interval of
-   the mean difference lies within ± `margin` × the reference's mean. A candidate and the reference share
-   the start of their path, so the differences vary much less than the flows, and the intervals are
-   narrower than for independent steps.
+   the mean difference lies within ± `margin` × the reference's mean. The test is paired because a
+   candidate and the reference come from the same steps, but the chain forgets its path quickly: on the
+   EpiModel HIV model's networks, the intervals are as wide as for independent steps.
 5. **Which flows count.** A flow is tested only if the replicates can resolve it: its mean is not 0, and the
    interval of a candidate as good as the reference would take at most a third of the margin on each side,
    for independent steps (the paired interval is narrower, so the rule is conservative).
@@ -215,7 +215,9 @@ many seeds gave each):
 | one-off | tergm's chain | none | | |
 
 A calibration took about 2 minutes on a recent core at both sizes with these replicates (about 5 on a
-laptop), and 15 to 18 minutes at 100k with 4,000.
+laptop), and 15 to 18 minutes at 100k with 4,000. These runs read each candidate from steps of its own; read
+on the way of the reference's steps, as now, the same calibrations take 31% less time, with the same
+thresholds.
 
 - **The decision is stable:** the same threshold in nearly every seed, one rung off at most, and the same
   at 10k and 100k.

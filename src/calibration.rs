@@ -13,8 +13,10 @@
 //! every candidate. A candidate is equivalent to the reference when the mean
 //! of every flow of its steps (below) is, by two one-sided tests (TOST) with a
 //! margin relative to the reference's mean, on the differences of the flows
-//! within each replicate (a paired test: a candidate and the reference share
-//! the start of their path, so the differences vary much less than the flows).
+//! within each replicate (a paired test, since a candidate and the reference
+//! come from the same steps). The chain forgets its path quickly: on
+//! EpiModelHIV-p's networks the differences vary as much as for independent
+//! steps, so the pairing changes little.
 //! The threshold is the smallest equivalent candidate; the recommendation is
 //! the threshold times a safety factor.
 //!
