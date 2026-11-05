@@ -138,6 +138,11 @@ impl Plan {
         }
     }
 
+    /// Whether some terms go to the table `T`.
+    pub fn has_table(&self) -> bool {
+        !self.table.is_empty()
+    }
+
     /// The number of node types, 0 without a table.
     pub fn n_types(&self) -> usize {
         if self.table.is_empty() {
@@ -369,7 +374,7 @@ impl Parts {
     pub(crate) fn refresh(&mut self, model: &Model, attrs: &Attributes, nodes: &[u32]) {
         for &v in nodes {
             self.nodal[v as usize] = self.nodal_of(model, attrs, v);
-            if !self.types.is_empty() {
+            if self.plan.has_table() {
                 self.types[v as usize] = self.type_of(attrs, v);
             }
         }
@@ -381,7 +386,7 @@ impl Parts {
         let n = attrs.n_nodes();
         self.nodal = kept.iter().map(|&v| self.nodal[v as usize]).collect();
         self.nodal.resize(n, 0.0);
-        if !self.types.is_empty() {
+        if self.plan.has_table() {
             self.types = kept.iter().map(|&v| self.types[v as usize]).collect();
             self.types.resize(n, 0);
         }
@@ -402,7 +407,7 @@ impl Parts {
     ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
-        if !self.types.is_empty() {
+        if self.plan.has_table() {
             let t = self.plan.n_types();
             eta += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
         }

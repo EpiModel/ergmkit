@@ -473,3 +473,35 @@ fn exact_draws_follow_the_population() {
         assert_eq!(model.n_nodes(), 407);
     }
 }
+
+/// A population needs a dyad: fewer than 2 nodes are refused when a model is
+/// compiled and when departures would leave fewer, and the model is unchanged.
+#[test]
+fn fewer_than_two_nodes_are_refused() {
+    let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let new = |n: u32| {
+        CompiledStergm::new(
+            (&spec, &[-2.0]),
+            None,
+            n,
+            Vec::new(),
+            [],
+            Control::default(),
+        )
+    };
+    assert!(matches!(new(0), Err(Error::TooFewNodes(0))));
+    assert!(matches!(new(1), Err(Error::TooFewNodes(1))));
+    let mut model = new(3).unwrap();
+    assert!(matches!(
+        model.delete_nodes(&[0, 2]),
+        Err(Error::TooFewNodes(1))
+    ));
+    assert!(matches!(
+        model.rebuild(&[0, 1, 2], 1, Vec::new(), []),
+        Err(Error::TooFewNodes(1))
+    ));
+    assert_eq!(model.n_nodes(), 3);
+    model.delete_nodes(&[1]).unwrap();
+    assert_eq!(model.n_nodes(), 2);
+    model.step(&mut Rng::seed_from(1));
+}

@@ -203,6 +203,11 @@ fn invalid_specs_are_refused() {
         attr: "age".into(),
         pow: f64::NAN,
     }]);
+    // equal values would make an infinite statistic
+    bad(vec![TermSpec::AbsDiff {
+        attr: "age".into(),
+        pow: -0.5,
+    }]);
     bad(vec![TermSpec::DegRange { from: 0 }]);
     let twice = ModelSpec::new(
         vec![AttrSpec::categorical("race", &["B", "B"])],

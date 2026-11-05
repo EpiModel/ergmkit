@@ -25,3 +25,5 @@ The first release.
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
   more), with paired equivalence tests: 31% less time than separate candidate steps, with the same
   decisions.
+- **Refused inputs** (no silent behaviour): a population of fewer than 2 nodes, at compilation or after
+  departures (`Error::TooFewNodes`), and `absdiff` with a negative `pow`.

@@ -63,6 +63,9 @@ pub enum Error {
     Unsupported(&'static str),
     /// A node id outside the network, or repeated.
     InvalidNode(u32),
+    /// A population of fewer than 2 nodes (the number given): it has no dyad,
+    /// so there is no network to simulate.
+    TooFewNodes(u32),
     /// A numeric attribute value that is NaN or infinite.
     NonFiniteValue {
         /// Attribute name.
@@ -124,6 +127,10 @@ impl fmt::Display for Error {
             Self::InvalidInput(what) => write!(f, "invalid input: {what}"),
             Self::Unsupported(why) => write!(f, "unsupported: {why}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
+            Self::TooFewNodes(n) => write!(
+                f,
+                "{n} nodes: a model needs at least 2 (a dyad) to have a network"
+            ),
             Self::NonFiniteValue { name, node } => {
                 write!(f, "attribute `{name}`: node {node} has a non-finite value")
             }

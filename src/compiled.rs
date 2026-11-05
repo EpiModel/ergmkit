@@ -112,11 +112,12 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If a spec is invalid or the two differ on an attribute; a coefficient
-    /// vector has the wrong length or a NaN or +Inf; an attribute is missing,
-    /// unknown, of the wrong kind or length, or has a code out of range; an
-    /// edge is outside the network or given twice; or `control` is invalid or
-    /// does not fit the model (see [`set_control`](Self::set_control)).
+    /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
+    /// an attribute; a coefficient vector has the wrong length or a NaN or
+    /// +Inf; an attribute is missing, unknown, of the wrong kind or length, or
+    /// has a code out of range; an edge is outside the network or given twice;
+    /// or `control` is invalid or does not fit the model (see
+    /// [`set_control`](Self::set_control)).
     pub fn new(
         formation: (&ModelSpec, &[f64]),
         persistence: Option<(&ModelSpec, &[f64])>,
@@ -125,6 +126,9 @@ impl CompiledStergm {
         edges: impl IntoIterator<Item = Dyad>,
         control: Control,
     ) -> Result<Self, Error> {
+        if n_nodes < 2 {
+            return Err(Error::TooFewNodes(n_nodes));
+        }
         let (form_spec, form_values) = formation;
         let specs: Vec<&ModelSpec> = std::iter::once(form_spec)
             .chain(persistence.map(|p| p.0))
@@ -323,9 +327,13 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If an id is outside the population or repeated (then nothing changes).
+    /// If an id is outside the population or repeated, or fewer than 2 nodes
+    /// would remain (then nothing changes).
     pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
         let kept = kept_nodes(self.attrs.n_nodes(), ids)?;
+        if kept.len() < 2 {
+            return Err(Error::TooFewNodes(kept.len() as u32));
+        }
         self.dn.keep_nodes(&kept);
         self.attrs = self.attrs.subset(&kept);
         self.renumber(&kept);
@@ -357,8 +365,9 @@ impl CompiledStergm {
     /// # Errors
     ///
     /// As [`delete_nodes`](Self::delete_nodes) and
-    /// [`add_nodes`](Self::add_nodes), or an edge outside the new population or
-    /// given twice (then nothing changes).
+    /// [`add_nodes`](Self::add_nodes), fewer than 2 nodes in the new
+    /// population, or an edge outside it or given twice (then nothing
+    /// changes).
     pub fn rebuild(
         &mut self,
         deleted: &[u32],
@@ -370,6 +379,9 @@ impl CompiledStergm {
         let (codes, values) = self.arrivals(columns, n_new)?;
         let mut attrs = self.attrs.subset(&kept);
         attrs.push_nodes(n_new as usize, &codes, &values)?;
+        if attrs.n_nodes() < 2 {
+            return Err(Error::TooFewNodes(attrs.n_nodes() as u32));
+        }
         let network = Network::checked(attrs.n_nodes() as u32, edges)?;
         self.attrs = attrs;
         self.renumber(&kept);

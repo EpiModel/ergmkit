@@ -156,8 +156,10 @@ impl Network {
         Some(dyad)
     }
 
-    /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more.
+    /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more,
+    /// which `CompiledStergm` guarantees: with fewer, this would never return.
     pub(crate) fn random_dyad(&self, rng: &mut Rng) -> Dyad {
+        debug_assert!(self.n_nodes >= 2, "a dyad needs 2 nodes");
         loop {
             let i = rng.below(self.n_nodes);
             let j = rng.below(self.n_nodes);
