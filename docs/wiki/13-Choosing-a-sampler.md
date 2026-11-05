@@ -23,6 +23,7 @@ from measurements on an EpiModel HIV model's three networks (main, casual and on
 | persistence dyad-independent, formation dyad-dependent | `Separable` | `PerNode(c)` | `stergm_control(separable = TRUE, per_node = c)` |
 | persistence dyad-dependent | `Chain` | `PerNode(c)` | `stergm_control(per_node = c)` |
 | duration 1, formation dyad-independent | `Exact(Draw::Thinning)` | none: drawn afresh | `stergm_control(exact = "thinning")` |
+| the same, categorical attributes making few node types | `Exact(Draw::Types)`, faster | none: drawn afresh | `stergm_control(exact = "types")` |
 | duration 1, formation dyad-dependent | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large | `stergm_control(per_node = c, discordance_fraction = 0)` |
 
 - **"Persistence"** means the network's relations can last more than one step. **"Duration 1"** means there is

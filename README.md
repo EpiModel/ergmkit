@@ -25,10 +25,16 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
 [Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
-- the separable step for relations that last, when the persistence model is dyad-independent;
-- an exact draw for duration-1 networks;
-- tergm's chain and rule for parity with tergm;
-- in the modes that make proposals, a number per node from `calibrate`.
+
+| case | `mode` | `stop` |
+|---|---|---|
+| parity with tergm | `Chain` | `Tergm` (the default) |
+| a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
+| a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
+| duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
+| duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
+
+c is a number of proposals per node from `calibrate`, once per model, in the mode the simulation uses.
 
 The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
 through the code.

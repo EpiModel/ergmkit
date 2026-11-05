@@ -30,6 +30,7 @@
 //! | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
 //! | a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
 //! | duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)` | none |
+//! | the same, categorical attributes making few node types | `Exact(Draw::Types)` (faster) | none |
 //! | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 //!
 //! ```

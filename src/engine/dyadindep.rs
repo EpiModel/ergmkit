@@ -8,8 +8,10 @@
 //! skips over its dyads. Cost: `O(n_nodes + n_types^2 + n_edges)`, one random
 //! number per edge plus one per draw.
 //!
-//! [`DrawCache`] keeps the hazards of pairs of node codes across draws
-//! (`DynNet::draw_dyadindep` uses one). Cached or not, the draws are the same,
+//! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
+//! step's `DynNet::draw_exact` passes the compiled model's cache to
+//! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
+//! `draw_dyadindep` draws without one). Cached or not, the draws are the same,
 //! draw for draw.
 
 use crate::compile::pair::NodePair;
