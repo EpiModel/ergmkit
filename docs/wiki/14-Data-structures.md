@@ -52,7 +52,7 @@ classDiagram
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
 | `Alias` | Walker's alias table, for the draw by thinning | [`src/engine/alias.rs`](../../src/engine/alias.rs) |
-| `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public), `Moments` | a calibration's settings and results | [`src/calibration.rs`](../../src/calibration.rs) |
+| `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
 | `Rng` (public) | xoshiro256\*\*'s state | [`src/rng.rs`](../../src/rng.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 

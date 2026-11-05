@@ -200,24 +200,32 @@ A calibration steps copies of the model many times from its current state and co
 - `calibrate_proposals(model, ladder, reference, replicates, margin, alpha, safety)` in *R/compiled.R* (R
   package) → `rs_compiled_calibrate` in *src/rust/src/lib.rs*, which returns the report as vectors that the R
   side makes data frames.
-- `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*
+- `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*:
   - `Calibration::check` in *src/calibration.rs*: the settings' ranges;
   - refuses a mode without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
-  - the flows' names: `formation: <name>` for each statistic of the formation spec, `dissolution: <name>`
-    for each of the persistence spec (the formation spec's without one);
-  - `run(per_node)`, for the reference, then each candidate of the ladder: `Stop::new(PerNode(c))`, then
-    `replicates` times:
-    - a clone of the `DynNet`, stepped in the model's mode (`step_chain` or `step_separable`): the compiled
-      model's own network never moves;
-    - `add_flows` in *src/calibration.rs*: from y₀'s degrees, each edge formed (in y₁, not in y₀) is added
-      one at a time, summing `Model::add_change` of the formation model (y₀ → y₀ ∪ y₁); then from y₀'s
-      degrees again, each edge dissolved is removed, summing the persistence model's (y₀ ∩ y₁ → y₀). Block
-      statistics are left out;
-    - `Moments::add`: Welford's running means and variances.
+  - `Flows::of` in *src/calibration.rs*: the flows' names, `formation: <name>` for each statistic of the
+    formation spec and `dissolution: <name>` for each of the persistence spec (the formation spec's without
+    one), and the models whose statistics count them;
+  - `Steps`: the compiled model's state and step (its `DynNet`, parts, attributes and proposal, chain or
+    separable), handed to `Calibration::run`.
+- `Calibration::run` in *src/calibration.rs*:
+  - the checkpoints: each candidate c of the ladder as round(c × n) proposals, and `Stop::new(Fixed(...))`
+    for the reference's number;
+  - `replicates` times, `Steps::replicate`:
+    - a clone of the `DynNet`, stepped in the model's mode (`step_chain_observed` or
+      `step_separable_observed`) with the reference's proposals: the compiled model's own network never
+      moves;
+    - after each checkpoint's number of proposals, then at the end, `Flows::add` → `add_flows`: from y₀'s
+      degrees, each edge formed (in y₁, not in y₀) is added one at a time, summing `Model::add_change` of the
+      formation model (y₀ → y₀ ∪ y₁); then from y₀'s degrees again, each edge dissolved is removed, summing
+      the persistence model's (y₀ ∩ y₁ → y₀). Block statistics are left out;
+  - `Tally::add`: the reference's flows, each candidate's, and each candidate's differences with the
+    reference, into `Moments` (Welford's running means and variances). In the separable step the candidates
+    take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
   - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
-    replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of the
-    difference relative to the reference's mean; the threshold: the first rung that passes.
+    replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
+    the paired difference relative to the reference's mean; the threshold: the first rung that passes.
 
 ## 5. Adding a term
 

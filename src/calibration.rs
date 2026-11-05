@@ -53,11 +53,21 @@
 //! reference's sampling error. More proposals never take a step further from
 //! its distribution, so a failure above a pass says the replicates are few,
 //! not that the passing candidate is short.
+//!
+//! The code follows these stages.
+//! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
+//! its mode makes proposals and calls `Calibration::run`, which takes the flows of a step (`Flows`), makes
+//! the replicates (`Steps::replicate`: one step, read at every candidate on the
+//! way to the reference), accumulates their moments (`Tally`), and decides
+//! (`Calibration::report`).
 
 use crate::compile::term::Context;
+use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
-use crate::{Attributes, Error, Model};
+use crate::{
+    Attributes, DynNet, Error, Model, ModelSpec, Rng, StergmModel, StergmParts, StopControl,
+};
 
 /// The settings of a calibration.
 #[derive(Clone, Debug, PartialEq)]
@@ -273,6 +283,192 @@ impl Calibration {
             rungs,
             threshold,
             per_node: threshold.map(|t| t * self.safety),
+        }
+    }
+}
+
+impl Calibration {
+    /// Calibrates `steps` on `flows`: `replicates` steps from the current
+    /// state, each read at every candidate on the way to the reference, then
+    /// the report.
+    ///
+    /// # Errors
+    ///
+    /// If the reference's number of proposals is not a valid count.
+    pub(crate) fn run(
+        &self,
+        steps: &Steps<'_>,
+        flows: Flows<'_>,
+        rng: &mut Rng,
+    ) -> Result<CalibrationReport, Error> {
+        // the proposals of a step at c per node, as `StopControl::PerNode(c)`
+        // makes them: a step with fewer proposals is the start of one with
+        // more, the same random numbers in the same order
+        let n_nodes = steps.attrs.n_nodes() as f64;
+        let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
+        let checkpoints: Vec<u32> = self.ladder.iter().map(|&c| count(c)).collect();
+        let mut stop = Stop::new(StopControl::Fixed(count(self.reference)))?;
+        let mut tally = Tally::new(flows.len(), checkpoints.len());
+        let mut rows = vec![vec![0.0; flows.len()]; checkpoints.len()];
+        let mut last = vec![0.0; flows.len()];
+        let shared_from = steps.separable.then_some(flows.formation.1);
+        for _ in 0..self.replicates {
+            steps.replicate(&flows, &checkpoints, &mut stop, rng, &mut rows, &mut last);
+            tally.add(&last, &mut rows, shared_from);
+        }
+        Ok(self.report(
+            flows.names,
+            &tally.reference,
+            &tally.candidates,
+            &tally.differences,
+        ))
+    }
+}
+
+/// The flows of a step: their names, and the models whose first statistics
+/// count them (the statistics after them are blocks).
+pub(crate) struct Flows<'a> {
+    names: Vec<String>,
+    formation: (&'a Model, usize),
+    dissolution: (&'a Model, usize),
+}
+
+impl<'a> Flows<'a> {
+    /// The flows of `model`'s steps, named after the statistics of its specs:
+    /// the formation model's, then the persistence model's, or again the
+    /// formation model's without one (its edges turn over too).
+    ///
+    /// # Errors
+    ///
+    /// If a spec is invalid.
+    pub(crate) fn of(
+        model: &'a StergmModel,
+        formation: &ModelSpec,
+        persistence: Option<&ModelSpec>,
+    ) -> Result<Self, Error> {
+        let form_names = formation.names()?;
+        let diss_names = persistence.unwrap_or(formation).names()?;
+        let (n_form, n_diss) = (form_names.len(), diss_names.len());
+        let names = form_names
+            .into_iter()
+            .map(|s| format!("formation: {s}"))
+            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
+            .collect();
+        let dissolution = model.persistence.as_ref().unwrap_or(&model.formation);
+        Ok(Self {
+            names,
+            formation: (&model.formation, n_form),
+            dissolution: (dissolution, n_diss),
+        })
+    }
+
+    /// The number of flows.
+    fn len(&self) -> usize {
+        self.formation.1 + self.dissolution.1
+    }
+
+    /// Adds to `out` the flows of a step from `y0` to `y1`.
+    fn add(&self, attrs: &Attributes, y0: &Network, y1: &Network, out: &mut [f64]) {
+        add_flows(self.formation, self.dissolution, attrs, y0, y1, out);
+    }
+}
+
+/// What a calibration steps: a compiled model's state and step.
+pub(crate) struct Steps<'a> {
+    pub(crate) model: &'a StergmModel,
+    pub(crate) parts: &'a StergmParts,
+    pub(crate) attrs: &'a Attributes,
+    /// The current state: every step starts from it, and it does not change.
+    pub(crate) dn: &'a DynNet,
+    pub(crate) proposal: &'a DiscordTnt,
+    /// The separable step's formation chain, else tergm's chain.
+    pub(crate) separable: bool,
+}
+
+impl Steps<'_> {
+    /// One step from the current state, with `stop`'s proposals: its flows
+    /// after each of `checkpoints` proposals (increasing) go to the matching
+    /// row of `rows`, its flows at the end to `last`.
+    fn replicate(
+        &self,
+        flows: &Flows<'_>,
+        checkpoints: &[u32],
+        stop: &mut Stop,
+        rng: &mut Rng,
+        rows: &mut [Vec<f64>],
+        last: &mut [f64],
+    ) {
+        let y0 = self.dn.network();
+        let mut dn = self.dn.clone();
+        for r in rows.iter_mut() {
+            r.fill(0.0);
+        }
+        let mut next = 0;
+        let observe = |k: u32, dn: &DynNet| {
+            // candidates can round to the same number of proposals
+            while next < checkpoints.len() && checkpoints[next] == k {
+                flows.add(self.attrs, y0, dn.network(), &mut rows[next]);
+                next += 1;
+            }
+        };
+        if self.separable {
+            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe);
+        } else {
+            dn.step_chain_observed(
+                self.model,
+                self.parts,
+                self.attrs,
+                self.proposal,
+                stop,
+                rng,
+                observe,
+            );
+        }
+        last.fill(0.0);
+        flows.add(self.attrs, y0, dn.network(), last);
+    }
+}
+
+/// The running moments of the flows over the replicates: the reference's,
+/// each candidate's, and each candidate's differences with the reference
+/// within a replicate.
+struct Tally {
+    reference: Moments,
+    candidates: Vec<Moments>,
+    differences: Vec<Moments>,
+    diff: Vec<f64>,
+}
+
+impl Tally {
+    /// No replicates yet, of `n_flows` flows and `n_candidates` candidates.
+    fn new(n_flows: usize, n_candidates: usize) -> Self {
+        Self {
+            reference: Moments::new(n_flows),
+            candidates: vec![Moments::new(n_flows); n_candidates],
+            differences: vec![Moments::new(n_flows); n_candidates],
+            diff: vec![0.0; n_flows],
+        }
+    }
+
+    /// Adds a replicate: the reference's flows `last` and each candidate's
+    /// `rows`. With `shared_from` (the separable step), the candidates take
+    /// the reference's flows from that one on: persistence is drawn after the
+    /// formation chain, and the same way whatever its length.
+    fn add(&mut self, last: &[f64], rows: &mut [Vec<f64>], shared_from: Option<usize>) {
+        self.reference.add(last);
+        for ((row, c), d) in rows
+            .iter_mut()
+            .zip(&mut self.candidates)
+            .zip(&mut self.differences)
+        {
+            if let Some(k) = shared_from {
+                row[k..].copy_from_slice(&last[k..]);
+            }
+            c.add(row);
+            for ((x, &a), &b) in self.diff.iter_mut().zip(row.iter()).zip(last) {
+                *x = a - b;
+            }
+            d.add(&self.diff);
         }
     }
 }
