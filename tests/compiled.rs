@@ -252,7 +252,7 @@ fn specs_give_the_reference_chains() {
             }
             form[0] += 0.01 * (f64::from(t % 5) - 2.0);
             model.set_coefs(&form, pers.as_deref()).unwrap();
-            h.word(model.step(&mut rng).into());
+            h.word(model.step(&mut rng).unwrap().into());
             h.edges(&model);
         }
         got.push((name, model.network().n_edges(), h.0));
@@ -352,7 +352,7 @@ fn controls_must_fit_the_model() {
         ..Control::default()
     };
     model.set_control(per_node).unwrap();
-    assert_eq!(model.step(&mut Rng::seed_from(1)), 100);
+    assert_eq!(model.step(&mut Rng::seed_from(1)).unwrap(), 100);
 }
 
 #[test]
@@ -463,7 +463,7 @@ fn exact_draws_follow_the_population() {
                     )
                     .unwrap();
             }
-            assert_eq!(model.step(&mut rng), 0);
+            assert_eq!(model.step(&mut rng).unwrap(), 0);
             let edges = model.network().edges().to_vec();
             // about 400^2 / 2 * (logistic(-4) / 3 + 2 logistic(-5) / 3) = 840 edges, a fresh draw each time
             assert!((650..1050).contains(&edges.len()), "{} edges", edges.len());
@@ -503,5 +503,42 @@ fn fewer_than_two_nodes_are_refused() {
     assert_eq!(model.n_nodes(), 3);
     model.delete_nodes(&[1]).unwrap();
     assert_eq!(model.n_nodes(), 2);
-    model.step(&mut Rng::seed_from(1));
+    model.step(&mut Rng::seed_from(1)).unwrap();
+}
+
+/// A draw by thinning whose rate of candidates overflows (coefficients too
+/// large for the nodes, after `set_coefs`) is an error from `step`, with the
+/// network as it was: an exact draw, and a separable step's formation.
+#[test]
+fn an_overflowing_draw_fails_and_keeps_the_network() {
+    let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    for separable in [false, true] {
+        let control = Control {
+            mode: if separable {
+                Mode::Separable
+            } else {
+                Mode::Exact(Draw::Thinning)
+            },
+            ..Control::default()
+        };
+        let persistence = separable.then_some((&edges, &[3.0][..]));
+        let mut model =
+            CompiledStergm::new((&spec, &[-3.0]), persistence, 50, Vec::new(), [], control)
+                .unwrap();
+        let mut rng = Rng::seed_from(1);
+        model.step(&mut rng).unwrap();
+        let before = model.network().edges().to_vec();
+        assert!(!before.is_empty());
+        // exp(800) overflows
+        model
+            .set_coefs(&[800.0], separable.then_some(&[3.0][..]))
+            .unwrap();
+        assert!(matches!(model.step(&mut rng), Err(Error::Unsupported(_))));
+        assert_eq!(
+            model.network().edges(),
+            &before[..],
+            "separable {separable}"
+        );
+    }
 }

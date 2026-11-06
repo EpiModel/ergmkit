@@ -68,7 +68,7 @@ pub(crate) fn draw_dyadindep_thinned(
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
-/// overflows.
+/// overflows. `nw` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
     nw: &mut Network,
@@ -91,10 +91,10 @@ pub(crate) fn draw_thinned(
     for (term, range) in parts.terms_of(model, Part::Residual) {
         bound += term.eta_bound(attrs, &coefs.values()[range]);
     }
-    nw.clear();
     let n = nw.n_nodes();
     let constant = parts.constant();
     if n < 2 || constant == f64::NEG_INFINITY || bound == f64::NEG_INFINITY {
+        nw.clear();
         return Ok(0);
     }
     let nodal = parts.nodal();
@@ -102,15 +102,18 @@ pub(crate) fn draw_thinned(
     let total: f64 = w.iter().sum();
     // no node can have an edge (every weight 0), or the weights overflowed
     if total.is_nan() || total <= 0.0 {
+        nw.clear();
         return Ok(0);
     }
     let log_c = constant + bound;
     let rate = log_c.exp() * total * total / 2.0;
+    // before the network is cleared: the error leaves it as it was
     if !rate.is_finite() {
         return Err(Error::Unsupported(
             "thinning: the candidate rate overflows (coefficients too large)",
         ));
     }
+    nw.clear();
     let alias = Alias::new(&w);
     let zero_degrees = vec![0; n as usize];
     let ctx = Context {

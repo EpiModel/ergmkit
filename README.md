@@ -117,7 +117,7 @@ let mut model = CompiledStergm::new(
 .expect("a valid model");
 let mut rng = Rng::seed_from(1);
 for _ in 0..52 {
-    model.step(&mut rng);
+    model.step(&mut rng).expect("a step");
 }
 println!("{} edges", model.network().n_edges());
 ```

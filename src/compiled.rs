@@ -442,36 +442,39 @@ impl CompiledStergm {
     /// One time step: returns the number of MH proposals (of formation, for a
     /// separable step; 0 for an exact draw).
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Never: [`set_control`](Self::set_control) checks that the model can be
-    /// stepped this way.
-    pub fn step(&mut self, rng: &mut Rng) -> u32 {
+    /// If a draw by thinning (an exact draw by thinning, or a separable step's
+    /// formation drawn exactly) finds its rate of candidates overflows: the
+    /// coefficients, with the nodal values, are too large. The error comes
+    /// before any change, so the network is left as it was. Nothing else
+    /// fails: [`set_control`](Self::set_control) checks that the model can be
+    /// stepped this way, but the rate depends on the coefficients and the
+    /// nodes, which change after it.
+    pub fn step(&mut self, rng: &mut Rng) -> Result<u32, Error> {
         match self.control.mode {
-            Mode::Chain => self.dn.step_chain(
+            Mode::Chain => Ok(self.dn.step_chain(
                 &self.model,
                 &self.parts,
                 &self.attrs,
                 &self.proposal,
                 &mut self.stop,
                 rng,
-            ),
+            )),
             Mode::Separable => {
                 self.dn
                     .step_separable(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
             }
             Mode::Exact(draw) => {
-                self.dn
-                    .draw_exact(
-                        &self.model.formation,
-                        self.parts.formation(),
-                        &self.attrs,
-                        draw,
-                        &mut self.cache,
-                        rng,
-                    )
-                    .expect("checked by set_control");
-                0
+                self.dn.draw_exact(
+                    &self.model.formation,
+                    self.parts.formation(),
+                    &self.attrs,
+                    draw,
+                    &mut self.cache,
+                    rng,
+                )?;
+                Ok(0)
             }
         }
     }

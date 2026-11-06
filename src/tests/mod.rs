@@ -66,6 +66,7 @@ impl StepFresh for DynNet {
     ) -> u32 {
         let parts = StergmParts::new(model, coefs, attrs);
         self.step_separable(model, &parts, attrs, stop, rng)
+            .expect("the test models' rates do not overflow")
     }
 }
 

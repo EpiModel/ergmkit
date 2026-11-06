@@ -168,7 +168,7 @@ fn blocks_are_structural_zeros() {
         };
         let mut model =
             CompiledStergm::new((&spec, &[-4.0, 0.0, 0.0]), None, n, columns, [], control).unwrap();
-        assert_eq!(model.step(&mut rng), 0);
+        assert_eq!(model.step(&mut rng).unwrap(), 0);
         let e = model.network().edges();
         assert!(e.len() > 100);
         assert!(

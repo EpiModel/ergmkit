@@ -19,7 +19,10 @@ network, and the step's controls. It is the crate's one entry point.
   Everything is checked here: the specs, the coefficients, the attributes, the edges, and whether the control
   fits the model. The step itself carries no checks.
 - **Stepped** with `step(&mut rng)`, which returns the number of MH proposals (of formation for a separable
-  step, 0 for an exact draw). `network()` is the network after it.
+  step, 0 for an exact draw). `network()` is the network after it. It fails in one case: a draw by thinning
+  (exact, or a separable step's formation) whose rate of candidates overflows, coefficients too large for the
+  nodes. That depends on the coefficients and the nodes, which change after `set_control`, so the step checks
+  it; the error comes before any change, and the network stays as it was.
 - **Updated between steps:** `set_coefs` (spec coefficients; which ones are −∞ is fixed), `set_codes` and
   `update_codes`, `set_values`, `delete_nodes` and `add_nodes`, or `rebuild` (departures, arrivals and a new
   network at once), and `set_control`. Each recomputes only what changed.

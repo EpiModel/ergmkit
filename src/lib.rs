@@ -62,7 +62,7 @@
 //! )
 //! .unwrap();
 //! let mut rng = Rng::seed_from(1);
-//! let n_mh = model.step(&mut rng);
+//! let n_mh = model.step(&mut rng).unwrap();
 //! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
 //!

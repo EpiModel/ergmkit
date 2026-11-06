@@ -352,11 +352,13 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
                 .map(|(pm, pc)| per_term(pm, pc)),
         );
         let n_ref = if separable {
-            reference.step_separable(&m, &parts, &attrs, &mut stop, &mut rng_ref)
+            reference
+                .step_separable(&m, &parts, &attrs, &mut stop, &mut rng_ref)
+                .unwrap()
         } else {
             reference.step_chain(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref)
         };
-        let n_comp = compiled.step(&mut rng_comp);
+        let n_comp = compiled.step(&mut rng_comp).unwrap();
         assert_eq!(
             n_comp, n_ref,
             "MH proposals at step {t} (big {big}, persistence {persistence})"
@@ -435,5 +437,5 @@ fn arrivals_without_attributes() {
     c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
-    c.step(&mut Rng::seed_from(1));
+    c.step(&mut Rng::seed_from(1)).unwrap();
 }

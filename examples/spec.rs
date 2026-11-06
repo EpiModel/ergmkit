@@ -58,7 +58,7 @@ fn main() {
     )
     .expect("a valid model");
     for _ in 0..52 {
-        model.step(&mut rng);
+        model.step(&mut rng).expect("a step");
     }
     println!("{} edges after 52 steps", model.network().n_edges());
 }

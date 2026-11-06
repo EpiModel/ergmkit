@@ -221,6 +221,12 @@ impl DynNet {
     /// if it runs long enough; the draws are not tergm's. Returns the number of
     /// formation proposals (0 for an exact draw).
     ///
+    /// # Errors
+    ///
+    /// If the exact formation draw's rate of candidates overflows (see
+    /// [`thinning::draw_thinned`]): it draws into a network of its own, so the
+    /// step is then left undone.
+    ///
     /// # Panics
     ///
     /// If the model has no persistence model, or a dyad-dependent one: see
@@ -232,7 +238,7 @@ impl DynNet {
         attrs: &Attributes,
         stop: &mut Stop,
         rng: &mut Rng,
-    ) -> u32 {
+    ) -> Result<u32, Error> {
         self.step_separable_observed(model, parts, attrs, stop, rng, |_, _| {})
     }
 
@@ -247,14 +253,13 @@ impl DynNet {
         stop: &mut Stop,
         rng: &mut Rng,
         mut observe: impl FnMut(u32, &Self),
-    ) -> u32 {
+    ) -> Result<u32, Error> {
         let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
             panic!("a separable step needs a persistence model");
         };
         let n_mh = if thinning::can_draw(&model.formation) {
             let mut draw = Network::new(self.n_nodes());
-            thinning::draw_thinned(&mut draw, &model.formation, parts.formation(), attrs, rng)
-                .expect("a model of split terms");
+            thinning::draw_thinned(&mut draw, &model.formation, parts.formation(), attrs, rng)?;
             for &dyad in draw.edges() {
                 if !self.y.contains(dyad) {
                     self.toggle(&Toggle {
@@ -299,7 +304,7 @@ impl DynNet {
             }
         }
         self.end_step();
-        n_mh
+        Ok(n_mh)
     }
 
     /// The within-step chain, without the end of the step, calling

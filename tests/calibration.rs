@@ -40,7 +40,7 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
     .unwrap();
     let mut rng = Rng::seed_from(3);
     for _ in 0..40 {
-        model.step(&mut rng);
+        model.step(&mut rng).unwrap();
     }
     model
 }
@@ -207,7 +207,7 @@ fn step_flows(per_node: f64, rng: &mut Rng) -> [f64; 3] {
     control.stop = StopControl::PerNode(per_node);
     m.set_control(control).unwrap();
     let y0 = m.network().clone();
-    m.step(rng);
+    m.step(rng).unwrap();
     counted_flows(&y0, m.network())
 }
 

@@ -412,7 +412,10 @@ impl Steps<'_> {
             }
         };
         if self.separable {
-            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe);
+            // the formation chain: `CompiledStergm::calibrate` refuses a
+            // formation drawn exactly, the only part of the step that can fail
+            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
+                .expect("a formation chain, not an exact draw");
         } else {
             dn.step_chain_observed(
                 self.model,
