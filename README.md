@@ -53,7 +53,7 @@ their levels in code order. It is the language-agnostic description bindings bui
 feature (see [The model spec](#the-model-spec-json) below). It gives ergm's names of its statistics, so a fit's
 coefficients map onto it by name (`coefs_by_name`), and its change statistics on a network (`change_stats`).
 
-**The R package** is [ergmkit-R](https://github.com/AdrienLeGuillou/ergmkit-R) (package `ergmkit`): ergm
+**The R package** is [ergmkit-R](https://github.com/EpiModel/ergmkit-R) (package `ergmkit`): ergm
 formulas and fits become specs, and compiled models take and return edgelists. It stops at statnet:
 applications built on it live elsewhere.
 
