@@ -4,6 +4,7 @@
 
 #![allow(clippy::many_single_char_names)] // the attributes a, b, x of a toy model
 
+use crate::SeedableRng;
 use crate::compile::term::{
     AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term,
 };
@@ -11,7 +12,7 @@ use crate::engine::dyadindep::draw_dyadindep;
 use crate::engine::thinning::draw_dyadindep_thinned;
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
-use crate::{SeedableRng, UniformDraws};
+use rand::RngExt;
 
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
@@ -122,13 +123,13 @@ fn same_as_the_draw_by_types() {
     let mut rng = Rng::seed_from_u64(3);
     let mut attrs = Attributes::new(n as usize);
     let age = attrs
-        .insert_categorical("age", 5, (0..n).map(|_| rng.below(5)).collect())
+        .insert_categorical("age", 5, (0..n).map(|_| rng.random_range(0..5)).collect())
         .unwrap();
     let race = attrs
-        .insert_categorical("race", 3, (0..n).map(|_| rng.below(3)).collect())
+        .insert_categorical("race", 3, (0..n).map(|_| rng.random_range(0..3)).collect())
         .unwrap();
     let role = attrs
-        .insert_categorical("role", 3, (0..n).map(|_| rng.below(3)).collect())
+        .insert_categorical("role", 3, (0..n).map(|_| rng.random_range(0..3)).collect())
         .unwrap();
     let model = Model::new()
         .with(Edges)

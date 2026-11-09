@@ -31,8 +31,9 @@ The first release.
 - **`erfc` from the `libm` crate:** the stopping rule's `erfc` comes from the `libm` crate (pure Rust, no
   dependencies of its own) instead of a binding to the platform's math library: the same bits on every
   platform, and no `unsafe` (`unsafe_code` is now `forbid`). The recorded chains are unchanged.
-- **The generator from `rand_xoshiro`:** `Rng` is `rand_xoshiro::Xoshiro256StarStar`, seeded with
-  `SeedableRng::seed_from_u64` (was `Rng::seed_from`); `unif` and `below` are the `UniformDraws` trait. The
-  same stream as ergmkit's own xoshiro256\*\*: the recorded chains are unchanged.
+- **`rand`:** `Rng` is `rand_xoshiro::Xoshiro256StarStar`, seeded with `SeedableRng::seed_from_u64` (was
+  `Rng::seed_from`), the same stream as ergmkit's own xoshiro256\*\*. The draws are `rand`'s and `rand_distr`'s
+  (`random_range`, `random_bool`, `Exp1`, `WeightedAliasIndex`). Recorded chains: main and casual unchanged;
+  the one-off chain and the exact draws changed.
 - **Refused inputs** (no silent behaviour): a population of fewer than 2 nodes, at compilation or after
   departures (`Error::TooFewNodes`), and `absdiff` with a negative `pow`.

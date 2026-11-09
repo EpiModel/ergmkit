@@ -6,16 +6,18 @@ and across versions. A change can then be checked by equality, on top of statist
 ## What fixes a chain
 
 1. **The same random numbers in the same order.** `Rng` (`rand_xoshiro`'s xoshiro256**, seeded by splitmix64) is a value passed
-   explicitly, never a global. The proposal, the acceptance test (`cutoff ≥ 0 || ln(u) < cutoff`, so u is drawn
-   only when needed), the stopping rule's `round(unif())` and the exact draws consume numbers in a fixed order.
+   explicitly, never a global. The proposal, the acceptance test (`cutoff ≥ 0 || random_bool(exp(cutoff))`, so a
+   number is drawn only when needed), the stopping rule's `random::<bool>()` and the exact draws consume numbers
+   in a fixed order. The draws are `rand`'s and `rand_distr`'s, whose values may change in a minor release: the
+   chains hold for the versions in `Cargo.lock`.
 2. **The same floating-point operations in the same order:**
    - the linear predictor adds the nonzero changes in statistic order, from 0.0, with explicit loops (`math::
      eta_from`);
    - the parts add `c + aᵢ + aⱼ + T`, then each remainder term;
    - the proposal ratios, the stopping rule's decayed sums and the hazards are written in a fixed order;
    - `ln`, `exp`, `ln_1p` and `powf` are std's, which call the platform's math library: every sampler uses
-     `ln` (the acceptance test, discordTNT's ratio), the exact draws `exp` and `ln_1p`, and `absdiff` `powf`.
-     (`sqrt` too, but IEEE rounds it exactly everywhere.)
+     `ln` and `exp` (discordTNT's ratio, the acceptance test), the exact draws `exp` and `ln_1p`, and `absdiff`
+     `powf`; `rand_distr`'s `Exp1` reads its own tables. (`sqrt` too, but IEEE rounds it exactly everywhere.)
    - `erfc` is not in Rust's std, so `math.rs` takes the `libm` crate's, a Rust port of musl's libm: the same
      code, so the same bits, on every platform. Only tergm's stopping rule uses it, and the calibration's
      critical value: another implementation, or a `libm` release that changed it, could differ in the last bit

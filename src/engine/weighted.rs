@@ -20,14 +20,15 @@
 
 use super::DynNet;
 use super::proposal::{Proposal, Toggle};
-use crate::UniformDraws;
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
-use crate::engine::alias::Alias;
 use crate::engine::dyadindep::Types;
 use crate::math::{eta_from, logistic};
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
+use rand::RngExt;
+use rand_distr::Distribution;
+use rand_distr::weighted::WeightedAliasIndex;
 
 /// TNT with the non-edge branch drawn by propensity; see the module docs.
 #[derive(Clone, Debug)]
@@ -37,7 +38,7 @@ pub(crate) struct WeightedTnt {
     n_types: usize,
     /// the pairs of types (a <= b) with a positive weight
     pairs: Vec<(u32, u32)>,
-    alias: Alias,
+    alias: WeightedAliasIndex<f64>,
     /// per pair of types (both orders), the probability of each of its dyads
     /// in the weighted branch
     q_dyad: Vec<f64>,
@@ -113,7 +114,8 @@ impl WeightedTnt {
             type_of: types.type_of().to_vec(),
             members: (0..n_types).map(|t| types.members(t).to_vec()).collect(),
             n_types,
-            alias: Alias::new(&weights),
+            alias: WeightedAliasIndex::new(weights)
+                .map_err(|_| Error::Unsupported("the pair weights are not valid"))?,
             pairs,
             q_dyad,
             uniform,
@@ -130,15 +132,15 @@ impl WeightedTnt {
     }
 
     fn sample(&self, nw: &Network, rng: &mut Rng) -> Dyad {
-        if rng.unif() < self.uniform {
+        if rng.random_bool(self.uniform) {
             return nw.random_dyad(rng);
         }
-        let (a, b) = self.pairs[self.alias.sample(rng) as usize];
+        let (a, b) = self.pairs[self.alias.sample(rng)];
         let mem_a = &self.members[a as usize];
         if a == b {
             let m = mem_a.len() as u32;
-            let r1 = rng.below(m);
-            let mut r2 = rng.below(m - 1);
+            let r1 = rng.random_range(0..m);
+            let mut r2 = rng.random_range(0..m - 1);
             if r2 >= r1 {
                 r2 += 1;
             }
@@ -146,8 +148,8 @@ impl WeightedTnt {
         } else {
             let mem_b = &self.members[b as usize];
             Dyad::new(
-                mem_a[rng.below(mem_a.len() as u32) as usize],
-                mem_b[rng.below(mem_b.len() as u32) as usize],
+                mem_a[rng.random_range(0..mem_a.len())],
+                mem_b[rng.random_range(0..mem_b.len())],
             )
         }
     }
@@ -157,7 +159,7 @@ impl Proposal for WeightedTnt {
     fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
         let nw = &dn.y;
         let edges = nw.n_edges() as f64;
-        let (dyad, in_network) = if nw.n_edges() == 0 || rng.unif() < 0.5 {
+        let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
             let dyad = self.sample(nw, rng);
             (dyad, nw.contains(dyad))
         } else {

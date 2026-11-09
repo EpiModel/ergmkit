@@ -120,7 +120,7 @@ Between steps, the discord set is empty.
 1. the proposal draws a toggle;
 2. it is scored on the parts: a dyad of y₀ by the persistence model on y ∩ y₀, any other by the formation model
    on y ∪ y₀ (without persistence, the formation model on y);
-3. it is accepted if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = ±η + log proposal ratio` (−η for a removal);
+3. it is accepted if `cutoff ≥ 0 || random_bool(exp(cutoff))`, with `cutoff = ±η + log proposal ratio` (−η for a removal);
 4. the stopping rule decides whether to go on.
 
 At the end, the two `Degrees` catch up with y.

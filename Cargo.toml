@@ -16,7 +16,8 @@ serde = ["dep:serde"]
 
 [dependencies]
 libm = "0.2"
-rand_core = "0.10"
+rand = { version = "0.10", default-features = false }
+rand_distr = { version = "0.6", default-features = false, features = ["alloc"] }
 rand_xoshiro = "0.8"
 serde = { version = "1", features = ["derive"], optional = true }
 

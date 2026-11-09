@@ -21,7 +21,6 @@
 //! Between steps, the discord set is empty and the three degree sequences are
 //! equal.
 
-pub(crate) mod alias;
 pub(crate) mod dyadindep;
 mod proposal;
 mod stop;
@@ -36,13 +35,13 @@ pub use stop::{StopControl, TergmControl};
 pub(crate) use weighted::WeightedTnt;
 
 use crate::Draw;
-use crate::UniformDraws;
 use crate::compile::parts::{PartsScorer, StergmParts};
 use crate::compile::term::Context;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
 use crate::{Attributes, Dyad, Error, Model, Parts, Rng, StergmModel};
 use dyadindep::{DrawCache, draw_dyadindep_cached};
+use rand::RngExt;
 
 /// A network evolving in discrete time (see the module documentation).
 #[derive(Clone, Debug)]
@@ -295,7 +294,7 @@ impl DynNet {
             .map(|&d| (d, logistic(pp.eta(pm, &ctx, d, true, &mut scratch))))
             .collect();
         for (dyad, p) in kept {
-            if rng.unif() >= p {
+            if !rng.random_bool(p) {
                 self.toggle(&Toggle {
                     dyad,
                     in_network: true,
@@ -324,7 +323,7 @@ impl DynNet {
             let before = self.discord.n_edges();
             let toggle = proposal.propose(self, rng);
             let cutoff = scorer.score(self, &toggle) + toggle.logratio;
-            if cutoff >= 0.0 || rng.unif().ln() < cutoff {
+            if cutoff >= 0.0 || rng.random_bool(cutoff.exp()) {
                 self.toggle(&toggle);
             }
             let increment = self.discord.n_edges() as f64 - before as f64;

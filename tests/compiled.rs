@@ -3,11 +3,12 @@
 //! digests of the crate's internal golden test `steps`); and what a compiled
 //! model refuses.
 
+use ergmkit::SeedableRng;
 use ergmkit::{
     AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec,
     Rng, StopControl, TergmControl, TermSpec,
 };
-use ergmkit::{SeedableRng, UniformDraws};
+use rand::RngExt;
 
 const LEVELS: [(&str, u32); 7] = [
     ("age.grp", 5),
@@ -127,7 +128,7 @@ impl Population {
         let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
-            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
             .collect();
         Self { codes, rng }
     }
@@ -155,7 +156,7 @@ impl Population {
     fn churn(&mut self, n_del: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
         while ids.len() < n_del as usize {
-            let id = self.rng.below(self.n());
+            let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -166,14 +167,16 @@ impl Population {
                 i += 1;
                 !ids.contains(&(i - 1))
             });
-            codes.extend((0..n_add).map(|_| self.rng.below(levels)));
+            codes.extend((0..n_add).map(|_| self.rng.random_range(0..levels)));
         }
         ids
     }
 }
 
 fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64> {
-    let mut coefs: Vec<f64> = (0..n_stats).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut coefs: Vec<f64> = (0..n_stats)
+        .map(|_| 0.4 * (rng.random::<f64>() - 0.5))
+        .collect();
     coefs[0] = -8.0;
     let concurrent = 15 + degree_levels;
     coefs[concurrent] = -1.5;
@@ -191,13 +194,19 @@ fn specs_give_the_reference_chains() {
     let expected = [
         ("main", 1151, 9_969_091_448_756_764_238),
         ("casual", 1812, 12_560_180_262_947_479_940),
-        ("one-off", 177, 15_625_299_353_261_042_677),
+        ("one-off", 170, 1_595_691_536_577_243_520),
     ];
     let mut rng = Rng::seed_from_u64(7);
     let pers: Vec<f64> = (0..6)
-        .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
+        .map(|i| {
+            if i == 0 {
+                3.5
+            } else {
+                0.5 * rng.random::<f64>()
+            }
+        })
         .collect();
-    let mut one_off_coefs: Vec<f64> = (0..23).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut one_off_coefs: Vec<f64> = (0..23).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     one_off_coefs[0] = -9.0;
     one_off_coefs[20] = f64::NEG_INFINITY;
     one_off_coefs[21] = f64::NEG_INFINITY;

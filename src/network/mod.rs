@@ -9,8 +9,9 @@
 
 mod index;
 
-use crate::{Dyad, Error, Rng, UniformDraws};
+use crate::{Dyad, Error, Rng};
 use index::EdgeIndex;
+use rand::RngExt;
 
 /// An undirected network without self-loops (an edge joins two distinct
 /// nodes), on nodes `0..n_nodes`.
@@ -161,8 +162,8 @@ impl Network {
     pub(crate) fn random_dyad(&self, rng: &mut Rng) -> Dyad {
         debug_assert!(self.n_nodes >= 2, "a dyad needs 2 nodes");
         loop {
-            let i = rng.below(self.n_nodes);
-            let j = rng.below(self.n_nodes);
+            let i = rng.random_range(0..self.n_nodes);
+            let j = rng.random_range(0..self.n_nodes);
             if i != j {
                 return Dyad::new(i, j);
             }
@@ -171,7 +172,7 @@ impl Network {
 
     /// A uniform edge. Needs at least one edge.
     pub(crate) fn random_edge(&self, rng: &mut Rng) -> Dyad {
-        self.edges[rng.below(self.edges.len() as u32) as usize]
+        self.edges[rng.random_range(0..self.edges.len())]
     }
 
     /// Removes every edge, keeping the node set.

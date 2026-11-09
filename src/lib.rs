@@ -91,7 +91,7 @@ pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;
 pub use network::Network;
-pub use rng::{Rng, SeedableRng, UniformDraws};
+pub use rng::{Rng, SeedableRng};
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, TermSpec};
 
 pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};

@@ -25,13 +25,14 @@
 
 #[cfg(test)]
 use crate::Coefs;
-use crate::UniformDraws;
 use crate::compile::parts::{Part, Parts};
 use crate::compile::term::{Context, Term};
-use crate::engine::alias::Alias;
 use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::{Attributes, Dyad, Error, Model, Rng};
+use rand::RngExt;
+use rand_distr::weighted::WeightedAliasIndex;
+use rand_distr::{Distribution, Exp1};
 
 /// Whether every term of `model` splits into parts (constant, nodal, table or
 /// a bounded remainder), so that it can be drawn by thinning: every
@@ -114,8 +115,9 @@ pub(crate) fn draw_thinned(
             "thinning: the candidate rate overflows (coefficients too large)",
         ));
     }
+    let alias = WeightedAliasIndex::new(w)
+        .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     nw.clear();
-    let alias = Alias::new(&w);
     let zero_degrees = vec![0; n as usize];
     let ctx = Context {
         degrees: &zero_degrees,
@@ -125,11 +127,11 @@ pub(crate) fn draw_thinned(
 
     // the candidates are the arrivals of a Poisson process on [0, rate]
     let mut candidates = 0;
-    let mut t = -rng.unif().ln();
+    let mut t: f64 = rng.sample(Exp1);
     while t <= rate {
         candidates += 1;
-        let (i, j) = (alias.sample(rng), alias.sample(rng));
-        t -= rng.unif().ln();
+        let (i, j) = (alias.sample(rng) as u32, alias.sample(rng) as u32);
+        t += rng.sample::<f64, _>(Exp1);
         if i == j {
             continue;
         }
@@ -139,7 +141,9 @@ pub(crate) fn draw_thinned(
             continue;
         }
         let log_bound = log_c + nodal[i as usize] + nodal[j as usize];
-        if rng.unif().ln() < log1p_exp(eta).ln() - log_bound && !nw.contains(dyad) {
+        // the bound is at least the hazard, up to rounding
+        let accept = (log1p_exp(eta).ln() - log_bound).exp().min(1.0);
+        if rng.random_bool(accept) && !nw.contains(dyad) {
             nw.insert(dyad);
         }
     }

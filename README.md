@@ -70,8 +70,8 @@ CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logar
 come from the platform's math library, so a platform whose library rounds differently could give other chains.
 `erfc`, which std lacks, comes from the `libm` crate: the same code on every platform.
 
-Three dependencies, `rand_core` and `rand_xoshiro` (the generator) and `libm` (for `erfc`), and `serde`
-optional. No `unsafe`.
+Four dependencies, `rand_xoshiro` (the generator), `rand` and `rand_distr` (the draws), which bring
+`rand_core` and `num-traits`, and `libm` (for `erfc`); `serde` optional. No `unsafe`.
 
 ```sh
 cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
@@ -204,8 +204,7 @@ src/
   compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
-  rng.rs          Rng (rand_xoshiro's xoshiro256**, splitmix64 seeding), a value passed explicitly; ergmkit's
-                  uniform draws (UniformDraws)
+  rng.rs          Rng (rand_xoshiro's xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; Degrees, one degree
                   per node of a step's y | y0 and y & y0, whose edges are not stored
@@ -223,7 +222,6 @@ src/
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop
     thinning.rs     the exact draw by Poisson thinning, on the parts
     dyadindep.rs    the exact draw by node types, and its DrawCache
-    alias.rs        Walker's alias table
     weighted.rs     WeightedTnt (experiment, test-only)
   tests/          tests of the internals:
     golden.rs       reference chains, as digests

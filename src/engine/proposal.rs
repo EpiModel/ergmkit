@@ -1,8 +1,8 @@
 //! Proposals of the within-step chain.
 
 use super::DynNet;
-use crate::UniformDraws;
 use crate::{Dyad, Error, Rng};
+use rand::RngExt;
 
 /// A proposed toggle and its proposal ratio.
 #[derive(Clone, Copy, Debug)]
@@ -91,8 +91,9 @@ impl Proposal for DiscordTnt {
         let nddyads = discord.n_edges() as f64;
         let ndyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
 
-        let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.unif() < 1.0 - df {
-            let (dyad, in_network) = if nw.n_edges() == 0 || rng.unif() < 0.5 {
+        let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.random_bool(1.0 - df)
+        {
+            let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
                 let dyad = nw.random_dyad(rng);
                 (dyad, nw.contains(dyad))
             } else {
@@ -151,7 +152,7 @@ impl Proposal for FormationTnt {
                 logratio: f64::NEG_INFINITY,
             };
         }
-        let (dyad, in_network) = if formed.n_edges() == 0 || rng.unif() < 0.5 {
+        let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
             loop {
                 let dyad = nw.random_dyad(rng);
                 let in_network = nw.contains(dyad);

@@ -51,9 +51,8 @@ classDiagram
 | `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
-| `Alias` | Walker's alias table, for the draw by thinning | [`src/engine/alias.rs`](../../src/engine/alias.rs) |
 | `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
-| `Rng` (public) | `rand_xoshiro`'s xoshiro256\*\*; ergmkit's uniform draws on it (`UniformDraws`, public) | [`src/rng.rs`](../../src/rng.rs) |
+| `Rng` (public) | `rand_xoshiro`'s xoshiro256\*\* | [`src/rng.rs`](../../src/rng.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -432,12 +431,12 @@ the start of each step; `TergmStop` keeps tergm's decayed sums of the discord se
 
 ## Exact draws
 
-[`src/engine/thinning.rs`](../../src/engine/thinning.rs), [`src/engine/alias.rs`](../../src/engine/alias.rs),
+[`src/engine/thinning.rs`](../../src/engine/thinning.rs),
 [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs). More in [Exact draws](6-Exact-draws.md).
 
 - **By thinning:** nothing is kept between draws. Each draw reads the parts, weighs each node by w = exp(aᵢ),
-  and builds an **`Alias`** table over the weights: one slot per node, a probability and an alias side by side,
-  so a weighted node is one random slot.
+  and builds `rand_distr`'s `WeightedAliasIndex` over the weights (Walker's alias table: a probability array
+  and an alias array), so a weighted node is one random slot.
 - **By types:** **`Types`** groups the nodes by type, here every attribute the model reads (not only the
   table's), types numbered in order of first appearance. The members are stored by type, as offsets into one
   array:
@@ -501,8 +500,7 @@ reference.
 ## `Rng` and `Error` (public)
 
 - **`Rng`** ([`src/rng.rs`](../../src/rng.rs)) is `rand_xoshiro`'s xoshiro256\*\*: its state, four `u64`,
-  seeded by splitmix64 (`SeedableRng::seed_from_u64`). The uniform draws on it, `unif` and `below`, are
-  ergmkit's own (`UniformDraws`). It is passed explicitly to every call that draws: a clone repeats the original's draws, and independent streams
+  seeded by splitmix64 (`SeedableRng::seed_from_u64`). The draws on it are `rand`'s and `rand_distr`'s. It is passed explicitly to every call that draws: a clone repeats the original's draws, and independent streams
   are independent `Rng`s.
 - **`Error`** ([`src/error.rs`](../../src/error.rs)) is one enum for every invalid input. Inputs are checked
   once, when a model is compiled or changed, so the structures above hold valid data and the step does not

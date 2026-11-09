@@ -119,14 +119,14 @@ network sorted and 1-based, with the proposal counts. `CompiledStergm::step` dis
          persistence). `Parts::eta` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
          `add_change` dotted with its coefficients (`math::eta_from`, in statistic order). The score is −η for
          a removal;
-      3. accept if `cutoff ≥ 0 || ln(u) < cutoff`, with `cutoff = score + logratio`: u is drawn only when
-         needed;
+      3. accept if `cutoff ≥ 0 || random_bool(exp(cutoff))`, with `cutoff = score + logratio`: a number is
+         drawn only when needed;
       4. `DynNet::toggle`: y, the discord set, and one of the two `Degrees` (y ∩ y₀ for a dyad of y₀, y ∪ y₀
          otherwise);
       5. `Stop::after(proposal, increment, rng)`, with the change in the discord set's size.
          `TergmStop::after` keeps exponentially weighted sums of the increments (decay 1 − 1/`min_proposals`);
          from `min_proposals` on it tests their mean against 0 (`z() < z_crit`); once that passes at proposal s,
-         it runs s × `add` + `round(unif())` more proposals, as tergm does, and stops then or at
+         it runs s × `add` + `random::<bool>()` more proposals, as tergm does, and stops then or at
          `max_proposals`. A count stops at the count.
   - `end_step`: the discord set empties; a dyad formed in the step joins y ∩ y₀, a dyad dissolved leaves
     y ∪ y₀. The three degree vectors are equal again.
@@ -142,7 +142,7 @@ The returned count is the number of proposals.
      *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges (formed or not), half the time
      a formed edge, with TNT's ratio on that subspace. The persistence model never scores a toggle here.
   2. **Persistence.** For each edge of y₀ (an edge of y not in the discord set), `Parts::eta` of the
-     persistence model gives p = logistic(η); the edge dissolves if `unif() ≥ p`. One Bernoulli per edge, in
+     persistence model gives p = logistic(η); the edge dissolves if `!random_bool(p)`. One Bernoulli per edge, in
      edge order.
   3. `end_step`.
 
@@ -163,7 +163,7 @@ The returned count is the formation chain's (0 for an exact formation draw).
       so each pair gets its edges by skips, without visiting the others.
   - `Draw::Thinning` → `thinning::draw_thinned` in *src/engine/thinning.rs*, on the formation parts:
     - the bound B: the table's largest cell plus each remainder term's `eta_bound`;
-    - an alias table (*src/engine/alias.rs*) over the nodes, weights exp(a_i);
+    - an alias table (`rand_distr`'s `WeightedAliasIndex`) over the nodes, weights exp(a_i);
     - Poisson candidates of rate exp(c + B) W² / 2; each kept with probability ln(1 + e^η) / (exp(c + B) w_i
       w_j).
   - `reset_degrees`: both `Degrees` become the new y's degrees.

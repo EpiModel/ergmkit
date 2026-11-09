@@ -5,6 +5,7 @@
 //! updated in place, the reference rebuilt).
 
 use super::tergm;
+use crate::SeedableRng;
 use crate::compile::parts::Plan;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
@@ -12,7 +13,7 @@ use crate::{
     AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
     Model, ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
 };
-use crate::{SeedableRng, UniformDraws};
+use rand::RngExt;
 
 const LEVELS: [(&str, u32); 5] = [
     ("age.grp", 5),
@@ -33,9 +34,9 @@ impl Population {
         let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
-            .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
+            .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
             .collect();
-        let age = (0..n).map(|_| 15.0 + 50.0 * rng.unif()).collect();
+        let age = (0..n).map(|_| 15.0 + 50.0 * rng.random::<f64>()).collect();
         Self { codes, age, rng }
     }
 
@@ -72,7 +73,7 @@ impl Population {
     fn churn(&mut self, n_del: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
         let mut ids = Vec::new();
         while ids.len() < n_del as usize {
-            let id = self.rng.below(self.n());
+            let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -86,7 +87,9 @@ impl Population {
                 .filter(|&(v, _)| keep(v))
                 .map(|(_, &c)| c)
                 .collect();
-            let added: Vec<u32> = (0..n_add).map(|_| self.rng.below(levels)).collect();
+            let added: Vec<u32> = (0..n_add)
+                .map(|_| self.rng.random_range(0..levels))
+                .collect();
             codes.extend(&added);
             new.push(AttrColumn::Codes(added));
         }
@@ -97,7 +100,9 @@ impl Population {
             .filter(|&(v, _)| keep(v))
             .map(|(_, &a)| a)
             .collect();
-        let added: Vec<f64> = (0..n_add).map(|_| 15.0 + 50.0 * self.rng.unif()).collect();
+        let added: Vec<f64> = (0..n_add)
+            .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
+            .collect();
         self.age.extend(&added);
         new.push(AttrColumn::Values(added));
         (ids, new)
@@ -106,8 +111,8 @@ impl Population {
     /// Redraws the degree attribute of about one node in ten.
     fn redraw_deg(&mut self) {
         for c in &mut self.codes[2] {
-            if self.rng.unif() < 0.1 {
-                *c = self.rng.below(4);
+            if self.rng.random::<f64>() < 0.1 {
+                *c = self.rng.random_range(0..4);
             }
         }
     }
@@ -233,7 +238,7 @@ fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
 /// nodematch(role, diff) 26-28): a degree cap of 2, two role classes that
 /// cannot pair.
 fn form_coefs(rng: &mut Rng, big: bool) -> Vec<f64> {
-    let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.unif() - 0.5)).collect();
+    let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     c[0] = -7.0;
     c[22] = -1.0;
     c[23] = f64::NEG_INFINITY;

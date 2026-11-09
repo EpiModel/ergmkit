@@ -1,8 +1,8 @@
 //! How many proposals the within-step chain makes.
 
-use crate::UniformDraws;
 use crate::math::{normal_upper_quantile, normal_upper_tail};
 use crate::{Error, Rng};
+use rand::RngExt;
 
 /// How many Metropolis-Hastings proposals a time step makes: tergm's chain,
 /// and the formation chain of the separable step.
@@ -220,8 +220,9 @@ impl TergmStop {
                 normal_upper_tail(z) > self.control.pval
             };
             if pass {
-                self.extra_proposals =
-                    (f64::from(proposal) * self.control.add + rng.unif().round()) as u32;
+                self.extra_proposals = (f64::from(proposal) * self.control.add
+                    + f64::from(u8::from(rng.random::<bool>())))
+                    as u32;
                 self.finished += 1;
             }
         }
