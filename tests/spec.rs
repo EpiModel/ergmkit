@@ -1,6 +1,7 @@
 //! Model specs: ergm's names, coefficients by name, change statistics,
 //! blocks, validation and JSON.
 
+use ergmkit::SeedableRng;
 use ergmkit::{
     AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
     ModelSpec, Rng, TermSpec,
@@ -159,7 +160,7 @@ fn blocks_are_structural_zeros() {
     assert_eq!(spec.n_stats().unwrap(), 3);
     let n = 400;
     let codes: Vec<u32> = (0..n).map(|v| v % 2).collect();
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     for draw in [Draw::Types, Draw::Thinning] {
         let columns: Columns = vec![("sex".to_owned(), AttrColumn::Codes(codes.clone()))];
         let control = Control {

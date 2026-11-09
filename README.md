@@ -70,7 +70,8 @@ CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logar
 come from the platform's math library, so a platform whose library rounds differently could give other chains.
 `erfc`, which std lacks, comes from the `libm` crate: the same code on every platform.
 
-One dependency, the `libm` crate for `erfc` (pure Rust, none of its own), and `serde` optional. No `unsafe`.
+Three dependencies, `rand_core` and `rand_xoshiro` (the generator) and `libm` (for `erfc`), and `serde`
+optional. No `unsafe`.
 
 ```sh
 cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
@@ -86,7 +87,7 @@ Use `-j1` on small machines.
 `examples/stergm.rs`, one year of weekly steps:
 
 ```rust
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, SeedableRng, TermSpec};
 
 let n = 1_000;
 let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
@@ -116,7 +117,7 @@ let mut model = CompiledStergm::new(
     Control::default(),
 )
 .expect("a valid model");
-let mut rng = Rng::seed_from(1);
+let mut rng = Rng::seed_from_u64(1);
 for _ in 0..52 {
     model.step(&mut rng).expect("a step");
 }
@@ -203,7 +204,8 @@ src/
   compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
-  rng.rs          Rng (xoshiro256**, splitmix64 seeding), a value passed explicitly
+  rng.rs          Rng (rand_xoshiro's xoshiro256**, splitmix64 seeding), a value passed explicitly; ergmkit's
+                  uniform draws (UniformDraws)
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; Degrees, one degree
                   per node of a step's y | y0 and y & y0, whose edges are not stored

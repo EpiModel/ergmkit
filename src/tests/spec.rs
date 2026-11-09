@@ -7,6 +7,7 @@ use crate::spec::attribute_table;
 use crate::{
     AttrColumn, AttrSpec, DynNet, Model, ModelSpec, Rng, StergmModel, TergmControl, TermSpec,
 };
+use crate::{SeedableRng, UniformDraws};
 
 /// EpiModelHIV-p's main network as a spec: the same model as built from its
 /// terms by hand, so the same chain from the same seed.
@@ -69,7 +70,7 @@ fn spec_model_gives_the_hand_written_chain() {
         ],
     );
     let n = 1_000u32;
-    let mut pop = Rng::seed_from(3);
+    let mut pop = Rng::seed_from_u64(3);
     let columns: Vec<Vec<u32>> = [5, 3, 4, 3]
         .iter()
         .map(|&k| (0..n).map(|_| pop.below(k)).collect())
@@ -115,7 +116,7 @@ fn spec_model_gives_the_hand_written_chain() {
     let mut edges = Vec::new();
     for model in [&built, &reference] {
         let coefs = model.coefs(&form, Some(&pers)).unwrap();
-        let mut rng = Rng::seed_from(11);
+        let mut rng = Rng::seed_from_u64(11);
         let mut dn = DynNet::new(n, []);
         let proposal = DiscordTnt::new(0.5).unwrap();
         let mut stop = tergm(TergmControl::default());

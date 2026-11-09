@@ -4,6 +4,7 @@
 //! `cargo run --example spec --features serde`
 
 use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+use ergmkit::{SeedableRng, UniformDraws};
 
 fn main() {
     let text = std::fs::read_to_string(concat!(
@@ -34,7 +35,7 @@ fn main() {
 
     // a population: codes into each categorical attribute's levels, values of the numeric one
     let n = 500u32;
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     let columns: Columns = formation
         .attributes
         .iter()

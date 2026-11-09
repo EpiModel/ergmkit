@@ -1,5 +1,6 @@
 //! A STERGM with an age-group mixing term, one year of weekly steps (the README's example).
 
+use ergmkit::SeedableRng;
 use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
 
 fn main() {
@@ -37,7 +38,7 @@ fn main() {
         Control::default(),
     )
     .expect("a valid model");
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     for _ in 0..52 {
         model.step(&mut rng).expect("a step");
     }

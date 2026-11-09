@@ -14,6 +14,7 @@
 //! `draw_dyadindep` draws without one). Cached or not, the draws are the same,
 //! draw for draw.
 
+use crate::UniformDraws;
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::math::log1p_exp;

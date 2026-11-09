@@ -1,99 +1,74 @@
-//! The random number generator.
+//! The random number generator, and the uniform draws the samplers are made of.
 //!
-//! xoshiro256\*\* 1.0, seeded with splitmix64, after the public-domain
+//! The generator is `rand_xoshiro`'s xoshiro256\*\* 1.0, seeded from a `u64` by
+//! splitmix64 ([`SeedableRng::seed_from_u64`]), after the public-domain
 //! reference implementations by David Blackman and Sebastiano Vigna
-//! (<https://prng.di.unimi.it>). The same seed gives the same sequence on every
-//! platform. The state is a value passed explicitly: independent streams are
-//! independent `Rng`s.
+//! (<https://prng.di.unimi.it>); `rand_xoshiro` tests it against their
+//! vectors. The same seed gives the same sequence on every platform. The state
+//! is a value passed explicitly: independent streams are independent `Rng`s.
+//!
+//! The uniform draws ([`UniformDraws`]) are ergmkit's own, not `rand`'s: the
+//! recorded chains (`src/tests/golden.rs`) are made of them, and `rand` may
+//! change the values of its draws in a minor release.
 
-/// A xoshiro256\*\* generator.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Rng {
-    state: [u64; 4],
-}
+/// The generator: `rand_xoshiro`'s xoshiro256\*\*. Seed it with
+/// [`SeedableRng::seed_from_u64`].
+pub type Rng = rand_xoshiro::Xoshiro256StarStar;
 
-/// 2^-53, the spacing of the uniform doubles of [`Rng::unif`].
+pub use rand_core::SeedableRng;
+
+/// 2^-53, the spacing of the uniform doubles of [`UniformDraws::unif`].
 const TWO_POW_MINUS_53: f64 = 1.0 / 9_007_199_254_740_992.0;
 
-fn splitmix64(x: &mut u64) -> u64 {
-    *x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    let mut z = *x;
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^ (z >> 31)
-}
-
-impl Rng {
-    /// A generator seeded with `seed` (splitmix64 fills the state).
-    pub fn seed_from(seed: u64) -> Self {
-        let mut x = seed;
-        Self {
-            state: std::array::from_fn(|_| splitmix64(&mut x)),
-        }
-    }
-
-    /// The next 64 random bits.
-    pub fn next_u64(&mut self) -> u64 {
-        let s = &mut self.state;
-        let result = s[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);
-        let t = s[1] << 17;
-        s[2] ^= s[0];
-        s[3] ^= s[1];
-        s[1] ^= s[2];
-        s[0] ^= s[3];
-        s[2] ^= t;
-        s[3] = s[3].rotate_left(45);
-        result
-    }
-
+/// ergmkit's uniform draws, from any generator.
+pub trait UniformDraws: rand_core::Rng {
     /// A uniform double in (0, 1): the top 53 bits, centered in their
     /// interval of width 2^-53. Never 0, so its logarithm is finite.
-    pub fn unif(&mut self) -> f64 {
+    fn unif(&mut self) -> f64 {
         ((self.next_u64() >> 11) as f64 + 0.5) * TWO_POW_MINUS_53
     }
 
     /// A uniform integer in `0..n`, unbiased (Lemire, "Fast random integer
     /// generation in an interval", 2019). `n` must be positive.
-    pub fn below(&mut self, n: u32) -> u32 {
-        debug_assert!(n > 0, "Rng::below(0)");
-        let draw = |rng: &mut Self| u64::from((rng.next_u64() >> 32) as u32) * u64::from(n);
-        let mut m = draw(self);
+    fn below(&mut self, n: u32) -> u32 {
+        debug_assert!(n > 0, "below(0)");
+        let mut m = u64::from((self.next_u64() >> 32) as u32) * u64::from(n);
         if (m as u32) < n {
             let threshold = n.wrapping_neg() % n;
             while (m as u32) < threshold {
-                m = draw(self);
+                m = u64::from((self.next_u64() >> 32) as u32) * u64::from(n);
             }
         }
         (m >> 32) as u32
     }
 }
 
-impl Default for Rng {
-    /// The generator seeded with 0.
-    fn default() -> Self {
-        Self::seed_from(0)
-    }
-}
+impl<R: rand_core::Rng + ?Sized> UniformDraws for R {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The first three draws from seed 0 of ergmkit's own xoshiro256**
+    /// (splitmix64 seeding), before `rand_xoshiro`.
+    const SEED_ZERO: [u64; 3] = [
+        0x99ec_5f36_cb75_f2b4,
+        0xbf6e_1f78_4956_452a,
+        0x1a5f_849d_4933_e6e0,
+    ];
+
     #[test]
-    fn default_is_seed_zero() {
-        // splitmix64's expansion of seed 0
-        let c = [
-            0xe220_a839_7b1d_cdaf,
-            0x6e78_9e6a_a1b9_65f4,
-            0x06c4_5d18_8009_454f,
-            0xf88b_b8a8_724c_81ec,
-        ];
-        assert_eq!(Rng::default().state, c);
+    fn seed_zero_gives_the_reference_stream() {
+        // xoshiro256** from splitmix64's expansion of seed 0, as ergmkit's
+        // own implementation drew it before `rand_xoshiro`
+        let mut rng = Rng::seed_from_u64(0);
+        let first: [u64; 3] = std::array::from_fn(|_| rand_core::Rng::next_u64(&mut rng));
+        assert_eq!(first, SEED_ZERO);
     }
 
     #[test]
     fn unif_is_in_the_open_interval() {
-        let mut rng = Rng::seed_from(1);
+        let mut rng = Rng::seed_from_u64(1);
         for _ in 0..10_000 {
             let u = rng.unif();
             assert!(u > 0.0 && u < 1.0);
@@ -102,7 +77,7 @@ mod tests {
 
     #[test]
     fn below_covers_its_range() {
-        let mut rng = Rng::seed_from(2);
+        let mut rng = Rng::seed_from_u64(2);
         let mut seen = [0u32; 7];
         for _ in 0..7_000 {
             seen[rng.below(7) as usize] += 1;

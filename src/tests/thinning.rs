@@ -11,6 +11,7 @@ use crate::engine::dyadindep::draw_dyadindep;
 use crate::engine::thinning::draw_dyadindep_thinned;
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
+use crate::{SeedableRng, UniformDraws};
 
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
@@ -90,7 +91,7 @@ fn every_dyad_has_its_probability() {
     );
 
     let draws = 40_000;
-    let mut rng = Rng::seed_from(11);
+    let mut rng = Rng::seed_from_u64(11);
     let mut nw = Network::new(n);
     let mut counts = vec![0u32; p.len()];
     for _ in 0..draws {
@@ -118,7 +119,7 @@ fn every_dyad_has_its_probability() {
 #[test]
 fn same_as_the_draw_by_types() {
     let n = 400;
-    let mut rng = Rng::seed_from(3);
+    let mut rng = Rng::seed_from_u64(3);
     let mut attrs = Attributes::new(n as usize);
     let age = attrs
         .insert_categorical("age", 5, (0..n).map(|_| rng.below(5)).collect())
@@ -188,7 +189,7 @@ fn the_draw_by_types_refuses_numeric_terms() {
     let model = Model::new().with(Edges).with(AbsDiff::new(x, 1.0));
     let coefs = Coefs::new(&model, &[-1.0, -0.2]).unwrap();
     let mut nw = Network::new(4);
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     assert_eq!(
         draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng),
         Err(Error::NumericAttributes)
@@ -203,7 +204,7 @@ fn the_thinning_draw_refuses_dyad_dependent_terms() {
     assert!(!model.terms().all(|t| t.split().is_some()));
     let coefs = Coefs::new(&model, &[-1.0, -0.5]).unwrap();
     let mut nw = Network::new(4);
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     assert_eq!(
         draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng),
         Err(Error::NotDyadIndependent)
@@ -229,7 +230,7 @@ fn numeric_structural_zero() {
         .unwrap();
     let model = Model::new().with(Edges).with(NodeCov::new(x));
     let coefs = Coefs::new(&model, &[-1.0, f64::NEG_INFINITY]).unwrap();
-    let mut rng = Rng::seed_from(8);
+    let mut rng = Rng::seed_from_u64(8);
     let mut nw = Network::new(n);
     let (draws, mut edges) = (400, 0usize);
     for _ in 0..draws {

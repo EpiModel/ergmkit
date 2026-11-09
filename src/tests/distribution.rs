@@ -8,6 +8,7 @@
 //! outcomes with it.
 
 use super::{StepFresh, fixed, per_node};
+use crate::SeedableRng;
 use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use crate::engine::{DiscordTnt, WeightedTnt};
 use crate::network::Network;
@@ -91,7 +92,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
         .collect();
 
     let proposal = DiscordTnt::new(discordance_fraction).unwrap();
-    let mut rng = Rng::seed_from(42);
+    let mut rng = Rng::seed_from_u64(42);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(Y0));
@@ -148,7 +149,7 @@ fn structural_zero() {
         })
         .collect();
     let proposal = DiscordTnt::new(0.5).unwrap();
-    let mut rng = Rng::seed_from(7);
+    let mut rng = Rng::seed_from_u64(7);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(y0));
@@ -189,7 +190,7 @@ fn weighted_tnt_formation() {
     let form_coefs = crate::Coefs::new(&model.formation, &form).unwrap();
     let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
-        let mut rng = Rng::seed_from(7);
+        let mut rng = Rng::seed_from_u64(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(start));
@@ -234,7 +235,7 @@ fn separable_step() {
                 (form[0] * eu + c + pers[0] * ex).exp()
             })
             .collect();
-        let mut rng = Rng::seed_from(17);
+        let mut rng = Rng::seed_from_u64(17);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(Y0));
@@ -260,7 +261,7 @@ fn proposals_per_node() {
     };
     let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
     let mut dn = DynNet::new(40, []);
-    let mut rng = Rng::seed_from(1);
+    let mut rng = Rng::seed_from_u64(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
     assert_eq!(

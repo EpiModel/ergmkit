@@ -20,6 +20,7 @@
 
 use super::DynNet;
 use super::proposal::{Proposal, Toggle};
+use crate::UniformDraws;
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::engine::alias::Alias;

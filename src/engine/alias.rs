@@ -1,6 +1,6 @@
 //! Walker's alias method: draws from a discrete distribution in O(1).
 
-use crate::Rng;
+use crate::{Rng, UniformDraws};
 
 /// Walker's alias table: draws index k with probability `weights[k] / sum`.
 /// Each slot holds its probability and its alias together: one cache line per
@@ -56,12 +56,13 @@ impl Alias {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SeedableRng;
 
     #[test]
     fn draws_in_proportion() {
         let weights = [1.0, 0.0, 3.0, 6.0];
         let alias = Alias::new(&weights);
-        let mut rng = Rng::seed_from(1);
+        let mut rng = Rng::seed_from_u64(1);
         let mut counts = [0u32; 4];
         for _ in 0..100_000 {
             counts[alias.sample(&mut rng) as usize] += 1;

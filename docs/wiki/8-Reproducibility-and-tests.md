@@ -5,7 +5,7 @@ and across versions. A change can then be checked by equality, on top of statist
 
 ## What fixes a chain
 
-1. **The same random numbers in the same order.** `Rng` (xoshiro256**, seeded by splitmix64) is a value passed
+1. **The same random numbers in the same order.** `Rng` (`rand_xoshiro`'s xoshiro256**, seeded by splitmix64) is a value passed
    explicitly, never a global. The proposal, the acceptance test (`cutoff ≥ 0 || ln(u) < cutoff`, so u is drawn
    only when needed), the stopping rule's `round(unif())` and the exact draws consume numbers in a fixed order.
 2. **The same floating-point operations in the same order:**

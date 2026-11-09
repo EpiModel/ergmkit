@@ -1,5 +1,6 @@
 //! How many proposals the within-step chain makes.
 
+use crate::UniformDraws;
 use crate::math::{normal_upper_quantile, normal_upper_tail};
 use crate::{Error, Rng};
 

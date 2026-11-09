@@ -25,6 +25,7 @@
 
 #[cfg(test)]
 use crate::Coefs;
+use crate::UniformDraws;
 use crate::compile::parts::{Part, Parts};
 use crate::compile::term::{Context, Term};
 use crate::engine::alias::Alias;

@@ -12,6 +12,7 @@ use crate::{
     AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
     Model, ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
 };
+use crate::{SeedableRng, UniformDraws};
 
 const LEVELS: [(&str, u32); 5] = [
     ("age.grp", 5),
@@ -29,7 +30,7 @@ struct Population {
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
             .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
@@ -263,7 +264,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         add: 1.0,
     };
     let mut pop = Population::new(1_500, 4);
-    let mut coef_rng = Rng::seed_from(5);
+    let mut coef_rng = Rng::seed_from_u64(5);
     let mut form = form_coefs(&mut coef_rng, big);
     let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let pers = persistence.then_some(&pers[..]);
@@ -301,8 +302,8 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         ctl,
     )
     .unwrap();
-    let mut rng_ref = Rng::seed_from(9);
-    let mut rng_comp = Rng::seed_from(9);
+    let mut rng_ref = Rng::seed_from_u64(9);
+    let mut rng_comp = Rng::seed_from_u64(9);
     let proposal = DiscordTnt::new(df).unwrap();
     let mut stop = tergm(control);
     for t in 0..16 {
@@ -401,7 +402,7 @@ fn same_chains_without_a_table() {
 #[test]
 fn structural_zeros_are_fixed() {
     let pop = Population::new(50, 1);
-    let form = form_coefs(&mut Rng::seed_from(5), false);
+    let form = form_coefs(&mut Rng::seed_from_u64(5), false);
     let (form_spec, pers_spec) = specs(false);
     let mut c = CompiledStergm::new(
         (&form_spec, &form),
@@ -437,5 +438,5 @@ fn arrivals_without_attributes() {
     c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
-    c.step(&mut Rng::seed_from(1)).unwrap();
+    c.step(&mut Rng::seed_from_u64(1)).unwrap();
 }

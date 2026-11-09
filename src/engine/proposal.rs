@@ -1,6 +1,7 @@
 //! Proposals of the within-step chain.
 
 use super::DynNet;
+use crate::UniformDraws;
 use crate::{Dyad, Error, Rng};
 
 /// A proposed toggle and its proposal ratio.

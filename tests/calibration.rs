@@ -3,6 +3,7 @@
 //! of the reference match their exact expectation, and the model is left as
 //! it was; steps without proposals and invalid settings are refused.
 
+use ergmkit::SeedableRng;
 use ergmkit::{
     Calibration, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec, Network, Rng,
     StopControl, TermSpec,
@@ -38,7 +39,7 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
         control,
     )
     .unwrap();
-    let mut rng = Rng::seed_from(3);
+    let mut rng = Rng::seed_from_u64(3);
     for _ in 0..40 {
         model.step(&mut rng).unwrap();
     }
@@ -57,7 +58,7 @@ fn too_few_proposals_fall_short() {
         ..Calibration::default()
     };
     let report = model
-        .calibrate(&calibration, &mut Rng::seed_from(4))
+        .calibrate(&calibration, &mut Rng::seed_from_u64(4))
         .unwrap();
     assert_eq!(
         model.network().edges(),
@@ -102,7 +103,7 @@ fn only_steps_with_proposals_are_calibrated() {
         replicates: 2,
         ..Calibration::default()
     };
-    let mut rng = Rng::seed_from(5);
+    let mut rng = Rng::seed_from_u64(5);
     // the separable step draws a dyad-independent formation model exactly
     let separable = model(Mode::Separable, false);
     assert!(matches!(
@@ -220,12 +221,12 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         ..Calibration::default()
     };
     let report = model(Mode::Chain, true)
-        .calibrate(&calibration, &mut Rng::seed_from(9))
+        .calibrate(&calibration, &mut Rng::seed_from_u64(9))
         .unwrap();
     // the replicates take the random numbers in turn, each the reference's
     // step: a candidate's replicate is a step at its own number from the
     // same random numbers
-    let mut replay = Rng::seed_from(9);
+    let mut replay = Rng::seed_from_u64(9);
     let first = replay.clone();
     let reference = [step_flows(4.0, &mut replay), step_flows(4.0, &mut replay)];
     let mean = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|k| f64::midpoint(a[k], b[k]));

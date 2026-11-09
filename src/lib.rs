@@ -34,7 +34,7 @@
 //! | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 //!
 //! ```
-//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, SeedableRng, TermSpec};
 //!
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 //! // persistence: ~ edges
@@ -61,7 +61,7 @@
 //!     Control::default(),
 //! )
 //! .unwrap();
-//! let mut rng = Rng::seed_from(1);
+//! let mut rng = Rng::seed_from_u64(1);
 //! let n_mh = model.step(&mut rng).unwrap();
 //! assert!(n_mh >= 1_000); // tergm's MCMC.burnin.min
 //! ```
@@ -91,7 +91,7 @@ pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;
 pub use network::Network;
-pub use rng::Rng;
+pub use rng::{Rng, SeedableRng, UniformDraws};
 pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, TermSpec};
 
 pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};

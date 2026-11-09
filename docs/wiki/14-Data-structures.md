@@ -53,7 +53,7 @@ classDiagram
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
 | `Alias` | Walker's alias table, for the draw by thinning | [`src/engine/alias.rs`](../../src/engine/alias.rs) |
 | `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
-| `Rng` (public) | xoshiro256\*\*'s state | [`src/rng.rs`](../../src/rng.rs) |
+| `Rng` (public) | `rand_xoshiro`'s xoshiro256\*\*; ergmkit's uniform draws on it (`UniformDraws`, public) | [`src/rng.rs`](../../src/rng.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -500,8 +500,9 @@ reference.
 
 ## `Rng` and `Error` (public)
 
-- **`Rng`** ([`src/rng.rs`](../../src/rng.rs)) is xoshiro256\*\*'s state, four `u64`, seeded by splitmix64. It
-  is passed explicitly to every call that draws: a clone repeats the original's draws, and independent streams
+- **`Rng`** ([`src/rng.rs`](../../src/rng.rs)) is `rand_xoshiro`'s xoshiro256\*\*: its state, four `u64`,
+  seeded by splitmix64 (`SeedableRng::seed_from_u64`). The uniform draws on it, `unif` and `below`, are
+  ergmkit's own (`UniformDraws`). It is passed explicitly to every call that draws: a clone repeats the original's draws, and independent streams
   are independent `Rng`s.
 - **`Error`** ([`src/error.rs`](../../src/error.rs)) is one enum for every invalid input. Inputs are checked
   once, when a model is compiled or changed, so the structures above hold valid data and the step does not

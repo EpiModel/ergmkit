@@ -36,6 +36,7 @@ pub use stop::{StopControl, TergmControl};
 pub(crate) use weighted::WeightedTnt;
 
 use crate::Draw;
+use crate::UniformDraws;
 use crate::compile::parts::{PartsScorer, StergmParts};
 use crate::compile::term::Context;
 use crate::math::logistic;

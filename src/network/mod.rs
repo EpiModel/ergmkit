@@ -9,7 +9,7 @@
 
 mod index;
 
-use crate::{Dyad, Error, Rng};
+use crate::{Dyad, Error, Rng, UniformDraws};
 use index::EdgeIndex;
 
 /// An undirected network without self-loops (an edge joins two distinct
@@ -248,6 +248,7 @@ impl Degrees {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::SeedableRng;
     use std::collections::HashSet;
 
     #[test]
@@ -256,7 +257,7 @@ mod tests {
         let mut nw = Network::new(n);
         nw.track_degrees();
         let mut set = HashSet::new();
-        let mut rng = Rng::seed_from(3);
+        let mut rng = Rng::seed_from_u64(3);
         for _ in 0..20_000 {
             let dyad = nw.random_dyad(&mut rng);
             let is_edge = set.contains(&dyad);

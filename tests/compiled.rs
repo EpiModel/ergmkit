@@ -7,6 +7,7 @@ use ergmkit::{
     AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec,
     Rng, StopControl, TergmControl, TermSpec,
 };
+use ergmkit::{SeedableRng, UniformDraws};
 
 const LEVELS: [(&str, u32); 7] = [
     ("age.grp", 5),
@@ -123,7 +124,7 @@ struct Population {
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
             .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
@@ -192,7 +193,7 @@ fn specs_give_the_reference_chains() {
         ("casual", 1812, 12_560_180_262_947_479_940),
         ("one-off", 177, 15_625_299_353_261_042_677),
     ];
-    let mut rng = Rng::seed_from(7);
+    let mut rng = Rng::seed_from_u64(7);
     let pers: Vec<f64> = (0..6)
         .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
         .collect();
@@ -241,7 +242,7 @@ fn specs_give_the_reference_chains() {
             control,
         )
         .unwrap();
-        let mut rng = Rng::seed_from(1_000 + k as u64);
+        let mut rng = Rng::seed_from_u64(1_000 + k as u64);
         let mut h = Digest(0xcbf2_9ce4_8422_2325);
         for t in 0..24 {
             if t > 0 && t % 4 == 0 {
@@ -352,7 +353,7 @@ fn controls_must_fit_the_model() {
         ..Control::default()
     };
     model.set_control(per_node).unwrap();
-    assert_eq!(model.step(&mut Rng::seed_from(1)).unwrap(), 100);
+    assert_eq!(model.step(&mut Rng::seed_from_u64(1)).unwrap(), 100);
 }
 
 #[test]
@@ -451,7 +452,7 @@ fn exact_draws_follow_the_population() {
             control,
         )
         .unwrap();
-        let mut rng = Rng::seed_from(2);
+        let mut rng = Rng::seed_from_u64(2);
         let mut previous = Vec::new();
         for t in 0..6 {
             if t == 3 {
@@ -503,7 +504,7 @@ fn fewer_than_two_nodes_are_refused() {
     assert_eq!(model.n_nodes(), 3);
     model.delete_nodes(&[1]).unwrap();
     assert_eq!(model.n_nodes(), 2);
-    model.step(&mut Rng::seed_from(1)).unwrap();
+    model.step(&mut Rng::seed_from_u64(1)).unwrap();
 }
 
 /// A draw by thinning whose rate of candidates overflows (coefficients too
@@ -526,7 +527,7 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
         let mut model =
             CompiledStergm::new((&spec, &[-3.0]), persistence, 50, Vec::new(), [], control)
                 .unwrap();
-        let mut rng = Rng::seed_from(1);
+        let mut rng = Rng::seed_from_u64(1);
         model.step(&mut rng).unwrap();
         let before = model.network().edges().to_vec();
         assert!(!before.is_empty());

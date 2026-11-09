@@ -13,6 +13,7 @@ use super::{StepFresh, tergm};
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
 use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, Rng, StergmModel, TergmControl};
+use crate::{SeedableRng, UniformDraws};
 
 /// The models of the scenarios: an EpiModel HIV model's three networks (main,
 /// casual and one-off partnerships).
@@ -197,7 +198,7 @@ struct Population {
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
             .map(|&(_, l)| (0..n).map(|_| rng.below(l)).collect())
@@ -268,7 +269,7 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64
 }
 
 fn specs() -> Vec<Spec> {
-    let mut rng = Rng::seed_from(7);
+    let mut rng = Rng::seed_from_u64(7);
     let pers: Vec<f64> = (0..6)
         .map(|i| if i == 0 { 3.5 } else { 0.5 * rng.unif() })
         .collect();
@@ -330,7 +331,7 @@ fn steps() {
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
         let mut dn = DynNet::new(pop.n(), []);
-        let mut rng = Rng::seed_from(1_000 + k as u64);
+        let mut rng = Rng::seed_from_u64(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
         let mut stop = tergm(control);
         let mut form = spec.form.clone();
@@ -367,7 +368,7 @@ fn exact_draws() {
     let mut cache = DrawCache::default();
     let mut h = Digest::new();
     for seed in 0..5 {
-        let mut rng = Rng::seed_from(seed);
+        let mut rng = Rng::seed_from_u64(seed);
         h.word(draw_types(
             &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
         ));
@@ -390,8 +391,8 @@ fn cached_exact_draws() {
     let mut values = one_off_values();
     let mut dn = DynNet::new(pop.n(), []);
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from(3);
-    let mut redraw = Rng::seed_from(4);
+    let mut rng = Rng::seed_from_u64(3);
+    let mut redraw = Rng::seed_from_u64(4);
     let mut h = Digest::new();
     for t in 0..12 {
         match t % 4 {
@@ -428,8 +429,8 @@ fn kept_cache_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from(5);
-    let mut redraw = Rng::seed_from(6);
+    let mut rng = Rng::seed_from_u64(5);
+    let mut redraw = Rng::seed_from_u64(6);
     let mut h = Digest::new();
     let mut n_edges = 0;
     for t in 0..12 {
