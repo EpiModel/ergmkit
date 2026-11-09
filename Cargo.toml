@@ -15,6 +15,7 @@ exclude = [".github/"]
 serde = ["dep:serde"]
 
 [dependencies]
+libm = "0.2"
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
@@ -36,7 +37,7 @@ lto = "fat"
 inherits = "release"
 
 [lints.rust]
-unsafe_code = "deny"
+unsafe_code = "forbid"
 missing_docs = "warn"
 
 [lints.clippy]

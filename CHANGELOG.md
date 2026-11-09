@@ -28,5 +28,8 @@ The first release.
 - **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. A draw by thinning (exact, or
   a separable step's formation) whose rate of candidates overflows is an error, checked before any change: the
   network stays as it was. It panicked before, and an exact draw had already cleared the network.
+- **`erfc` from the `libm` crate:** the stopping rule's `erfc` comes from the `libm` crate (pure Rust, no
+  dependencies of its own) instead of a binding to the platform's math library: the same bits on every
+  platform, and no `unsafe` (`unsafe_code` is now `forbid`). The recorded chains are unchanged.
 - **Refused inputs** (no silent behaviour): a population of fewer than 2 nodes, at compilation or after
   departures (`Error::TooFewNodes`), and `absdiff` with a negative `pow`.

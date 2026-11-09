@@ -26,7 +26,7 @@ through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The mai
 | the separable step and exact draws beside tergm's chain (`Mode`) | exact persistence, half the formation proposals; exact turnover for duration-1 networks; tergm's chain stays the parity mode | [The time step](docs/wiki/5-Time-step.md), [Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) |
 | models as data (`ModelSpec`), names as ergm's, columns by name | bindings build specs and re-implement nothing; the crate checks every input | [Specs and bindings](docs/wiki/7-Specs-and-bindings.md) |
 | inputs checked once, when compiled or changed | the step carries no checks; a control that needs a model of some shape says why it cannot run | [The time step](docs/wiki/5-Time-step.md) |
-| an explicit `Rng`, fixed operation orders, libm's `erfc` | reproducible chains | [Reproducibility and tests](docs/wiki/8-Reproducibility-and-tests.md) |
+| an explicit `Rng`, fixed operation orders, the `libm` crate's `erfc` | reproducible chains | [Reproducibility and tests](docs/wiki/8-Reproducibility-and-tests.md) |
 
 Not implemented: estimation, directed and bipartite networks, shared-partner terms, an MCMC sampler for static
 ERGMs with dyad-dependent terms ([Extending](docs/wiki/9-Extending.md)).
