@@ -1,7 +1,7 @@
 //! Proposals of the within-step chain.
 
 use super::DynNet;
-use crate::{Dyad, Error, Rng};
+use crate::{Dyad, Error};
 use rand::RngExt;
 
 /// A proposed toggle and its proposal ratio.
@@ -28,7 +28,7 @@ impl Toggle {
 /// A Metropolis-Hastings proposal for the within-step chain.
 pub(crate) trait Proposal {
     /// Proposes a toggle of `dn`'s current network.
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle;
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle;
 }
 
 /// TNT's probabilities of proposing a toggle forward and back, on `n_dyads`
@@ -85,7 +85,7 @@ impl DiscordTnt {
 impl Proposal for DiscordTnt {
     // The draws and the arithmetic are in a fixed order: the recorded chains
     // (src/tests/golden.rs) depend on it.
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
         let nddyads = discord.n_edges() as f64;
@@ -139,7 +139,7 @@ impl Proposal for DiscordTnt {
 pub(crate) struct FormationTnt;
 
 impl Proposal for FormationTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
         let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;

@@ -25,7 +25,7 @@ use crate::compile::term::Term;
 use crate::engine::dyadindep::Types;
 use crate::math::{eta_from, logistic};
 use crate::network::Network;
-use crate::{Attributes, Coefs, Dyad, Error, Model, Rng};
+use crate::{Attributes, Coefs, Dyad, Error, Model};
 use rand::RngExt;
 use rand_distr::Distribution;
 use rand_distr::weighted::WeightedAliasIndex;
@@ -131,7 +131,7 @@ impl WeightedTnt {
         self.uniform / self.n_dyads + self.q_dyad[pair]
     }
 
-    fn sample(&self, nw: &Network, rng: &mut Rng) -> Dyad {
+    fn sample(&self, nw: &Network, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
         if rng.random_bool(self.uniform) {
             return nw.random_dyad(rng);
         }
@@ -156,7 +156,7 @@ impl WeightedTnt {
 }
 
 impl Proposal for WeightedTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut Rng) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
         let nw = &dn.y;
         let edges = nw.n_edges() as f64;
         let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {

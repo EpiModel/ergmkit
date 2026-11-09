@@ -9,7 +9,7 @@
 
 mod index;
 
-use crate::{Dyad, Error, Rng};
+use crate::{Dyad, Error};
 use index::EdgeIndex;
 use rand::RngExt;
 
@@ -159,7 +159,7 @@ impl Network {
 
     /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more,
     /// which `CompiledStergm` guarantees: with fewer, this would never return.
-    pub(crate) fn random_dyad(&self, rng: &mut Rng) -> Dyad {
+    pub(crate) fn random_dyad(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
         debug_assert!(self.n_nodes >= 2, "a dyad needs 2 nodes");
         loop {
             let i = rng.random_range(0..self.n_nodes);
@@ -171,7 +171,7 @@ impl Network {
     }
 
     /// A uniform edge. Needs at least one edge.
-    pub(crate) fn random_edge(&self, rng: &mut Rng) -> Dyad {
+    pub(crate) fn random_edge(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
         self.edges[rng.random_range(0..self.edges.len())]
     }
 
@@ -249,7 +249,7 @@ impl Degrees {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::SeedableRng;
+    use crate::{Rng, SeedableRng};
     use std::collections::HashSet;
 
     #[test]

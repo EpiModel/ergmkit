@@ -29,7 +29,7 @@ use crate::compile::parts::{Part, Parts};
 use crate::compile::term::{Context, Term};
 use crate::math::log1p_exp;
 use crate::network::Network;
-use crate::{Attributes, Dyad, Error, Model, Rng};
+use crate::{Attributes, Dyad, Error, Model};
 use rand::RngExt;
 use rand_distr::weighted::WeightedAliasIndex;
 use rand_distr::{Distribution, Exp1};
@@ -54,7 +54,7 @@ pub(crate) fn draw_dyadindep_thinned(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut Rng,
+    rng: &mut (impl rand::Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
@@ -77,7 +77,7 @@ pub(crate) fn draw_thinned(
     model: &Model,
     parts: &Parts,
     attrs: &Attributes,
-    rng: &mut Rng,
+    rng: &mut (impl rand::Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);

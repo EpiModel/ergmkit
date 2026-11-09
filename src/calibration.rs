@@ -65,9 +65,7 @@ use crate::compile::term::Context;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
-use crate::{
-    Attributes, DynNet, Error, Model, ModelSpec, Rng, StergmModel, StergmParts, StopControl,
-};
+use crate::{Attributes, DynNet, Error, Model, ModelSpec, StergmModel, StergmParts, StopControl};
 
 /// The settings of a calibration.
 #[derive(Clone, Debug, PartialEq)]
@@ -299,7 +297,7 @@ impl Calibration {
         &self,
         steps: &Steps<'_>,
         flows: Flows<'_>,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         // the proposals of a step at c per node, as `StopControl::PerNode(c)`
         // makes them: a step with fewer proposals is the start of one with
@@ -394,7 +392,7 @@ impl Steps<'_> {
         flows: &Flows<'_>,
         checkpoints: &[u32],
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
         rows: &mut [Vec<f64>],
         last: &mut [f64],
     ) {

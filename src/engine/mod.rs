@@ -39,7 +39,7 @@ use crate::compile::parts::{PartsScorer, StergmParts};
 use crate::compile::term::Context;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
-use crate::{Attributes, Dyad, Error, Model, Parts, Rng, StergmModel};
+use crate::{Attributes, Dyad, Error, Model, Parts, StergmModel};
 use dyadindep::{DrawCache, draw_dyadindep_cached};
 use rand::RngExt;
 
@@ -156,7 +156,7 @@ impl DynNet {
         attrs: &Attributes,
         draw: Draw,
         cache: &mut DrawCache,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
     ) -> Result<u64, Error> {
         let n = match draw {
             Draw::Types => {
@@ -177,7 +177,7 @@ impl DynNet {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
     ) -> u32 {
         self.step_chain_observed(model, parts, attrs, proposal, stop, rng, |_, _| {})
     }
@@ -193,7 +193,7 @@ impl DynNet {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> u32 {
         let n_proposals = self.chain(
@@ -237,7 +237,7 @@ impl DynNet {
         parts: &StergmParts,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
     ) -> Result<u32, Error> {
         self.step_separable_observed(model, parts, attrs, stop, rng, |_, _| {})
     }
@@ -251,7 +251,7 @@ impl DynNet {
         parts: &StergmParts,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> Result<u32, Error> {
         let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
@@ -314,7 +314,7 @@ impl DynNet {
         scorer: &mut PartsScorer<'_>,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
         observe: &mut impl FnMut(u32, &Self),
     ) -> u32 {
         let mut n_proposals = 0;

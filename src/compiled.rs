@@ -18,7 +18,7 @@ use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
 use crate::spec::attribute_table;
 use crate::{
-    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, Rng, StergmModel,
+    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmModel,
     StergmParts, StopControl,
 };
 
@@ -440,7 +440,8 @@ impl CompiledStergm {
     }
 
     /// One time step: returns the number of MH proposals (of formation, for a
-    /// separable step; 0 for an exact draw).
+    /// separable step; 0 for an exact draw). `rng` is any `rand` generator;
+    /// the recorded chains use [`Rng`](crate::Rng).
     ///
     /// # Errors
     ///
@@ -451,7 +452,7 @@ impl CompiledStergm {
     /// fails: [`set_control`](Self::set_control) checks that the model can be
     /// stepped this way, but the rate depends on the coefficients and the
     /// nodes, which change after it.
-    pub fn step(&mut self, rng: &mut Rng) -> Result<u32, Error> {
+    pub fn step(&mut self, rng: &mut (impl rand::Rng + ?Sized)) -> Result<u32, Error> {
         match self.control.mode {
             Mode::Chain => Ok(self.dn.step_chain(
                 &self.model,
@@ -495,7 +496,7 @@ impl CompiledStergm {
     pub fn calibrate(
         &self,
         calibration: &Calibration,
-        rng: &mut Rng,
+        rng: &mut (impl rand::Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         calibration.check()?;
         let separable = match self.control.mode {

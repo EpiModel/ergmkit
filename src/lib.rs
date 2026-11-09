@@ -18,8 +18,9 @@
 //!   exact draw ([`Mode`]), and how many proposals ([`StopControl`]).
 //!   [`CompiledStergm::calibrate`] measures how many proposals per node its
 //!   steps need ([`Calibration`]);
-//! - **the support types:** [`Dyad`], the read-only [`Network`], the explicit
-//!   [`Rng`] and [`Error`].
+//! - **the support types:** [`Dyad`], the read-only [`Network`], [`Error`],
+//!   and [`Rng`], the generator of the recorded chains (a step takes any
+//!   `rand::Rng`, passed explicitly).
 //!
 //! Which sampler fits which model, with c from
 //! [`CompiledStergm::calibrate`] (the wiki's "Choosing a sampler" says why):

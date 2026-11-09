@@ -34,6 +34,6 @@ The first release.
 - **`rand`:** `Rng` is `rand_xoshiro::Xoshiro256StarStar`, seeded with `SeedableRng::seed_from_u64` (was
   `Rng::seed_from`), the same stream as ergmkit's own xoshiro256\*\*. The draws are `rand`'s and `rand_distr`'s
   (`random_range`, `random_bool`, `Exp1`, `WeightedAliasIndex`). Recorded chains: main and casual unchanged;
-  the one-off chain and the exact draws changed.
+  the one-off chain and the exact draws changed. `step` and `calibrate` take any `rand::Rng`.
 - **Refused inputs** (no silent behaviour): a population of fewer than 2 nodes, at compilation or after
   departures (`Error::TooFewNodes`), and `absdiff` with a negative `pow`.
