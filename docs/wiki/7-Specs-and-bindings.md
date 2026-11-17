@@ -17,13 +17,27 @@ The format is documented in the [README](../../README.md#the-model-spec-json), w
 The crate gives what bindings would otherwise each write:
 - `validate()`;
 - ergm's statistic names (`names()`, `n_stats()`);
-- a fit's coefficients mapped by name (`coef_index`, `coefs_by_name`): a level the fit dropped gets 0;
+- a fit's coefficients mapped by name (`coef_index`, `coefs_by_name`): a level the fit dropped gets 0, and a
+  name that matches no statistic, several, or comes twice is `Error::CoefNames`;
 - the spec's change statistics for some dyads of a network (`change_stats(n_nodes, columns, edges, dyads)`),
   to check a binding's terms against another implementation;
 - the compiled model: [`CompiledStergm::new`](5-Time-step.md) takes the specs, their coefficients (one per
   statistic of the spec; the blocks' are appended inside) and the attributes by name.
 
-With the `serde` feature a spec is JSON.
+With the `serde` feature a spec is JSON. Reading one checks its format only (the fields, each term's own
+arguments); the model is validated when the spec is used. The same feature makes the `Control` and the
+calibration's settings data, and writes a calibration's report, so a binding can save how a run was made:
+
+```json
+{"stop": {"per_node": 2.0}, "discordance_fraction": 0.5, "mode": {"exact": "types"}}
+```
+
+`mode` is `"chain"`, `"separable"` or `{"exact": "thinning" | "types"}`; `stop` is `{"tergm": {...}}`,
+`{"per_node": c}` or `{"fixed": k}`. A field left out takes its default, an unknown one is an error, and the
+values are checked when the control is given to a model (`new`, `set_control`).
+
+The enums that may grow (`TermSpec`, `Mode`, `Draw`, `StopControl`, `Error`) are non-exhaustive: a binding's
+`match` on one needs a wildcard arm.
 
 ## Bindings
 

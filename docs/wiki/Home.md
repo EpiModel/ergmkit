@@ -1,8 +1,8 @@
 # ergmkit wiki
 
 ergmkit simulates exponential-family random graph models (ERGMs) and their separable temporal version
-(STERGMs). It does what statnet's `simulate()` does for the terms it supports, without R, from one seed to the
-same chain on Linux, macOS and Windows. It is a library with one way in: a model is a spec (data, JSON), which a binding
+(STERGMs). It does what statnet's `simulate()` does for the terms it supports, without R: one seed gives one
+chain on one platform, and the same distributions on every platform. It is a library with one way in: a model is a spec (data, JSON), which a binding
 such as the R package builds from an ergm formula; the crate compiles it with its coefficients, the nodes'
 attributes and a network, and steps it.
 
@@ -24,7 +24,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | [Stopping rules](12-Stopping-rules.md) | how many proposals a step needs: a tutorial | tergm's rule, `PerNode`, `Fixed`; calibrating with `CompiledStergm::calibrate` |
 | [Exact draws](6-Exact-draws.md) | dyad-independent models without MCMC | `Mode::Exact`: thinning, draw by node types |
 | [Specs and bindings](7-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
-| [Reproducibility and tests](8-Reproducibility-and-tests.md) | the same chain from the same seed | what fixes a chain, golden digests, exact distributions |
+| [Reproducibility and tests](8-Reproducibility-and-tests.md) | the same chain from the same seed on one platform, the same distributions across platforms | what fixes a chain, golden digests as regression tests, exact distributions |
 | [Performance](10-Performance.md) | where the time goes | measurements at 100k and 1M nodes |
 
 ### For developers: how the crate works inside

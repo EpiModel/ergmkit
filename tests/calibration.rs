@@ -3,11 +3,12 @@
 //! of the reference match their exact expectation, and the model is left as
 //! it was; steps without proposals and invalid settings are refused.
 
-use ergmkit::SeedableRng;
 use ergmkit::{
-    Calibration, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelSpec, Network, Rng,
+    Calibration, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelInput, ModelSpec, Network,
     StopControl, TermSpec,
 };
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 const N: u32 = 400;
 const PERSIST: f64 = 2.0;
@@ -29,17 +30,17 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
         mode,
         ..Control::default()
     };
-    let form = (&formation, &coefs[..formation.terms.len()]);
+    let form = ModelInput::new(&formation, &coefs[..formation.terms.len()]);
     let mut model = CompiledStergm::new(
         form,
-        Some((&persistence, &[PERSIST])),
+        Some(ModelInput::new(&persistence, &[PERSIST])),
         N,
         vec![],
         [],
         control,
     )
     .unwrap();
-    let mut rng = Rng::seed_from_u64(3);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     for _ in 0..40 {
         model.step(&mut rng).unwrap();
     }
@@ -58,7 +59,7 @@ fn too_few_proposals_fall_short() {
         ..Calibration::default()
     };
     let report = model
-        .calibrate(&calibration, &mut Rng::seed_from_u64(4))
+        .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(4))
         .unwrap();
     assert_eq!(
         model.network().edges(),
@@ -103,7 +104,7 @@ fn only_steps_with_proposals_are_calibrated() {
         replicates: 2,
         ..Calibration::default()
     };
-    let mut rng = Rng::seed_from_u64(5);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(5);
     // the separable step draws a dyad-independent formation model exactly
     let separable = model(Mode::Separable, false);
     assert!(matches!(
@@ -120,7 +121,15 @@ fn only_steps_with_proposals_are_calibrated() {
         mode: Mode::Exact(Draw::Thinning),
         ..Control::default()
     };
-    let exact = CompiledStergm::new((&formation, &[-6.0]), None, N, vec![], [], control).unwrap();
+    let exact = CompiledStergm::new(
+        ModelInput::new(&formation, &[-6.0]),
+        None,
+        N,
+        vec![],
+        [],
+        control,
+    )
+    .unwrap();
     assert!(matches!(
         exact.calibrate(&calibration, &mut rng),
         Err(Error::Unsupported(_))
@@ -202,7 +211,7 @@ fn counted_flows(y0: &Network, y1: &Network) -> [f64; 3] {
 }
 
 /// A step at `per_node` from the model's state, with `rng`: its flows.
-fn step_flows(per_node: f64, rng: &mut Rng) -> [f64; 3] {
+fn step_flows(per_node: f64, rng: &mut Xoshiro256StarStar) -> [f64; 3] {
     let mut m = model(Mode::Chain, true);
     let mut control = m.control();
     control.stop = StopControl::PerNode(per_node);
@@ -221,12 +230,12 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         ..Calibration::default()
     };
     let report = model(Mode::Chain, true)
-        .calibrate(&calibration, &mut Rng::seed_from_u64(9))
+        .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(9))
         .unwrap();
     // the replicates take the random numbers in turn, each the reference's
     // step: a candidate's replicate is a step at its own number from the
     // same random numbers
-    let mut replay = Rng::seed_from_u64(9);
+    let mut replay = Xoshiro256StarStar::seed_from_u64(9);
     let first = replay.clone();
     let reference = [step_flows(4.0, &mut replay), step_flows(4.0, &mut replay)];
     let mean = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|k| f64::midpoint(a[k], b[k]));

@@ -44,6 +44,11 @@ use std::collections::HashMap;
 pub const SPEC_VERSION: u32 = 1;
 
 /// A model: its terms, the attributes they read, and its structural zeros.
+///
+/// With the `serde` feature, deserializing checks the format only (the fields,
+/// each term's own arguments), not the model: a spec read from JSON is
+/// validated when it is used ([`validate`](Self::validate), which every other
+/// method and [`CompiledStergm::new`](crate::CompiledStergm::new) call first).
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
     feature = "serde",
@@ -95,18 +100,20 @@ pub struct AttrSpec {
 
 impl AttrSpec {
     /// A categorical attribute with these levels, in code order.
-    pub fn categorical(name: &str, levels: &[&str]) -> Self {
+    #[must_use]
+    pub fn categorical(name: impl Into<String>, levels: &[impl AsRef<str>]) -> Self {
         Self {
-            name: name.to_owned(),
-            levels: levels.iter().map(|&l| l.to_owned()).collect(),
+            name: name.into(),
+            levels: levels.iter().map(|l| l.as_ref().to_owned()).collect(),
             numeric: false,
         }
     }
 
     /// A numeric attribute.
-    pub fn numeric(name: &str) -> Self {
+    #[must_use]
+    pub fn numeric(name: impl Into<String>) -> Self {
         Self {
-            name: name.to_owned(),
+            name: name.into(),
             levels: Vec::new(),
             numeric: true,
         }
@@ -115,12 +122,17 @@ impl AttrSpec {
 
 /// A term, every level kept. Its statistics are those of the ergm term in the
 /// comment, in ergm's order.
+///
+/// The terms with arguments have a constructor each
+/// ([`nodematch`](Self::nodematch), [`absdiff`](Self::absdiff), ...). More
+/// terms may come: match with a wildcard arm.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
     feature = "serde",
     derive(Serialize, Deserialize),
     serde(try_from = "RawTerm", into = "RawTerm")
 )]
+#[non_exhaustive]
 pub enum TermSpec {
     /// `edges`.
     Edges,
@@ -166,6 +178,72 @@ pub enum TermSpec {
     },
     /// `isolates`.
     Isolates,
+}
+
+impl TermSpec {
+    /// `nodematch(attr)`: one statistic, the matches on any level.
+    #[must_use]
+    pub fn nodematch(attr: impl Into<String>) -> Self {
+        Self::NodeMatch {
+            attr: attr.into(),
+            diff: false,
+            levels: None,
+        }
+    }
+
+    /// `nodematch(attr, diff = TRUE)`: one statistic per level.
+    #[must_use]
+    pub fn nodematch_diff(attr: impl Into<String>) -> Self {
+        Self::NodeMatch {
+            attr: attr.into(),
+            diff: true,
+            levels: None,
+        }
+    }
+
+    /// `nodematch(attr, levels = <levels>)`: one statistic, the matches on
+    /// those levels (labels).
+    #[must_use]
+    pub fn nodematch_among(attr: impl Into<String>, levels: &[impl AsRef<str>]) -> Self {
+        Self::NodeMatch {
+            attr: attr.into(),
+            diff: false,
+            levels: Some(levels.iter().map(|l| l.as_ref().to_owned()).collect()),
+        }
+    }
+
+    /// `nodefactor(attr)`, every level kept.
+    #[must_use]
+    pub fn nodefactor(attr: impl Into<String>) -> Self {
+        Self::NodeFactor { attr: attr.into() }
+    }
+
+    /// `nodemix(attr)`, every pair of levels kept.
+    #[must_use]
+    pub fn nodemix(attr: impl Into<String>) -> Self {
+        Self::NodeMix { attr: attr.into() }
+    }
+
+    /// `nodecov(attr)`.
+    #[must_use]
+    pub fn nodecov(attr: impl Into<String>) -> Self {
+        Self::NodeCov { attr: attr.into() }
+    }
+
+    /// `absdiff(attr, pow)`; `pow` is 1 for ergm's default.
+    #[must_use]
+    pub fn absdiff(attr: impl Into<String>, pow: f64) -> Self {
+        Self::AbsDiff {
+            attr: attr.into(),
+            pow,
+        }
+    }
+
+    /// `degrange(from)`, with `to = Inf`; `from` at least 1.
+    #[must_use]
+    pub fn degrange(from: u32) -> Self {
+        Self::DegRange { from }
+    }
 }
 
 /// A term as JSON writes it: `{"term": "nodematch", "attr": "race", "diff": true}`.
@@ -395,9 +473,11 @@ impl ModelSpec {
                             )));
                         }
                         let codes = self.codes(attr, levels)?;
-                        if codes.iter().any(|&c| c >= 64) {
+                        if let Some(k) = codes.iter().position(|&c| c >= 64) {
                             return Err(invalid(format!(
-                                "nodematch(`{attr}`): levels: 64 at most"
+                                "nodematch(`{attr}`): level `{}` is not among the attribute's \
+                                 first 64 levels, where the chosen levels must be",
+                                levels[k]
                             )));
                         }
                     }
@@ -419,7 +499,9 @@ impl ModelSpec {
                 }
                 TermSpec::DegRange { from } => {
                     if *from == 0 {
-                        return Err(invalid("degrange(from = 0) is constant".to_owned()));
+                        return Err(invalid(
+                            "degrange(from = 0) is constant: use from >= 1".to_owned(),
+                        ));
                     }
                 }
             }
@@ -540,13 +622,36 @@ impl ModelSpec {
         Ok(names)
     }
 
+    /// The number of statistics of `term`, the number of names
+    /// [`names`](Self::names) gives it.
+    fn n_stats_of(&self, term: &TermSpec) -> Result<usize, Error> {
+        Ok(match term {
+            TermSpec::NodeMatch {
+                attr, diff: true, ..
+            }
+            | TermSpec::NodeFactor { attr } => self.categorical(attr)?.len(),
+            TermSpec::NodeMix { attr } => {
+                let k = self.categorical(attr)?.len();
+                k * (k + 1) / 2
+            }
+            TermSpec::Edges
+            | TermSpec::NodeMatch { diff: false, .. }
+            | TermSpec::NodeCov { .. }
+            | TermSpec::AbsDiff { .. }
+            | TermSpec::Concurrent
+            | TermSpec::DegRange { .. }
+            | TermSpec::Isolates => 1,
+        })
+    }
+
     /// The number of statistics.
     ///
     /// # Errors
     ///
     /// If the spec is invalid.
     pub fn n_stats(&self) -> Result<usize, Error> {
-        Ok(self.names()?.len())
+        self.validate()?;
+        self.terms.iter().map(|t| self.n_stats_of(t)).sum()
     }
 
     /// The position among the spec's statistics of each coefficient name of a
@@ -556,43 +661,10 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// If the spec is invalid, or a name matches no statistic, several, or is
-    /// given twice.
-    pub fn coef_index(&self, coef_names: &[&str]) -> Result<Vec<usize>, Error> {
-        let names = self.names()?;
-        let mut position: HashMap<&str, Option<usize>> = HashMap::new();
-        for (i, name) in names.iter().enumerate() {
-            position
-                .entry(name.as_str())
-                .and_modify(|p| *p = None)
-                .or_insert(Some(i));
-        }
-        let mut index: Vec<usize> = Vec::with_capacity(coef_names.len());
-        for &given in coef_names {
-            let name = given
-                .strip_prefix("offset(")
-                .and_then(|s| s.strip_suffix(')'))
-                .unwrap_or(given);
-            let i = match position.get(name) {
-                Some(Some(i)) => *i,
-                Some(None) => {
-                    return Err(invalid(format!(
-                        "coefficient `{given}` matches several statistics"
-                    )));
-                }
-                None => {
-                    return Err(invalid(format!(
-                        "coefficient `{given}` matches no statistic of the model ({})",
-                        names.join(", ")
-                    )));
-                }
-            };
-            if index.contains(&i) {
-                return Err(invalid(format!("coefficient `{given}` given twice")));
-            }
-            index.push(i);
-        }
-        Ok(index)
+    /// If the spec is invalid; or [`Error::CoefNames`] if a name matches no
+    /// statistic, several, or is given twice.
+    pub fn coef_index(&self, coef_names: &[impl AsRef<str>]) -> Result<Vec<usize>, Error> {
+        index_among(&self.names()?, coef_names)
     }
 
     /// The coefficient vector of the spec's statistics from a fit's named
@@ -600,18 +672,23 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// As [`coef_index`](Self::coef_index), or if names and values differ in
-    /// number.
-    pub fn coefs_by_name(&self, coef_names: &[&str], values: &[f64]) -> Result<Vec<f64>, Error> {
+    /// As [`coef_index`](Self::coef_index), or [`Error::CoefNames`] if names
+    /// and values differ in number.
+    pub fn coefs_by_name(
+        &self,
+        coef_names: &[impl AsRef<str>],
+        values: &[f64],
+    ) -> Result<Vec<f64>, Error> {
         if coef_names.len() != values.len() {
-            return Err(invalid(format!(
-                "{} coefficient names for {} values",
+            return Err(Error::CoefNames(format!(
+                "{} names for {} values",
                 coef_names.len(),
                 values.len()
             )));
         }
-        let index = self.coef_index(coef_names)?;
-        let mut out = vec![0.0; self.n_stats()?];
+        let names = self.names()?;
+        let index = index_among(&names, coef_names)?;
+        let mut out = vec![0.0; names.len()];
         for (&i, &v) in index.iter().zip(values) {
             out[i] = v;
         }
@@ -626,7 +703,8 @@ impl ModelSpec {
     /// # Errors
     ///
     /// If the spec is invalid; as [`CompiledStergm::new`](crate::CompiledStergm::new)
-    /// for the attributes and edges; or a dyad outside the network.
+    /// for the attributes and edges; or a dyad outside the network
+    /// ([`Error::InvalidNode`]) or from a node to itself ([`Error::SelfLoop`]).
     pub fn change_stats(
         &self,
         n_nodes: u32,
@@ -638,11 +716,13 @@ impl ModelSpec {
         let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
         let model = self.build(&attrs)?;
         let mut nw = Network::checked(n_nodes, edges.iter().copied())?;
-        if let Some(d) = dyads
-            .iter()
-            .find(|d| d.high() >= n_nodes || d.low() == d.high())
-        {
-            return Err(Error::InvalidNode(d.high()));
+        for d in dyads {
+            if d.low() == d.high() {
+                return Err(Error::SelfLoop(d.high()));
+            }
+            if d.high() >= n_nodes {
+                return Err(Error::InvalidNode(d.high()));
+            }
         }
         nw.track_degrees();
         let ctx = Context {
@@ -703,7 +783,7 @@ impl ModelSpec {
                     model.with(AbsDiff::new(attrs.get_numeric(attr)?, *pow))
                 }
                 TermSpec::Concurrent => model.with(DegRange::concurrent()),
-                TermSpec::DegRange { from } => model.with(DegRange::from(*from)),
+                TermSpec::DegRange { from } => model.with(DegRange::at_least(*from)),
                 TermSpec::Isolates => model.with(Isolates),
             };
         }
@@ -788,8 +868,10 @@ impl ModelSpec {
 /// # Errors
 ///
 /// If a spec is invalid; two specs differ on an attribute; a column is given
-/// twice, is missing ([`Error::MissingAttribute`]), is not read by the specs
-/// ([`Error::UnknownAttribute`]), or has the wrong kind; or as
+/// twice ([`Error::DuplicateAttribute`]), is missing
+/// ([`Error::MissingAttribute`]), is not read by the specs
+/// ([`Error::UnknownAttribute`]), or has the wrong kind
+/// ([`Error::AttributeKind`]); or as
 /// `Attributes::insert_categorical` and `Attributes::insert_numeric`
 /// (lengths, codes out of range, values not finite).
 pub(crate) fn attribute_table(
@@ -813,32 +895,132 @@ pub(crate) fn attribute_table(
             }
         }
     }
-    let mut given: HashMap<String, AttrColumn> = HashMap::with_capacity(columns.len());
-    for (name, column) in columns {
-        if !declared.iter().any(|a| a.name == name) {
-            return Err(Error::UnknownAttribute(name));
-        }
-        if given.insert(name.clone(), column).is_some() {
-            return Err(invalid(format!("attribute `{name}` given twice")));
-        }
-    }
+    let mut given = Given::new(columns, |name| declared.iter().any(|a| a.name == name))?;
     let mut attrs = Attributes::new(n_nodes);
     for a in declared {
-        match given.remove(&a.name) {
-            Some(AttrColumn::Codes(codes)) if !a.numeric => {
-                attrs.insert_categorical(&a.name, a.levels.len() as u32, codes)?;
-            }
-            Some(AttrColumn::Values(values)) if a.numeric => {
-                attrs.insert_numeric(&a.name, values)?;
-            }
-            Some(_) => {
-                let kind = if a.numeric { "values" } else { "codes" };
-                return Err(invalid(format!("attribute `{}`: expected {kind}", a.name)));
-            }
-            None => return Err(Error::MissingAttribute(a.name.clone())),
+        if a.numeric {
+            attrs.insert_numeric(&a.name, given.values(&a.name, false)?)?;
+        } else {
+            attrs.insert_categorical(
+                &a.name,
+                a.levels.len() as u32,
+                given.codes(&a.name, false)?,
+            )?;
         }
     }
     Ok(attrs)
+}
+
+/// Columns given by name, each taken once by the attribute that reads it: the
+/// one intake of [`Columns`], for a population and for arrivals.
+pub(crate) struct Given(HashMap<String, AttrColumn>);
+
+impl Given {
+    /// `columns` by name, each an attribute that `known` says is read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownAttribute`] for a column that is not read,
+    /// [`Error::DuplicateAttribute`] for one given twice.
+    pub(crate) fn new(columns: Columns, known: impl Fn(&str) -> bool) -> Result<Self, Error> {
+        let mut given = HashMap::with_capacity(columns.len());
+        for (name, column) in columns {
+            if !known(&name) {
+                return Err(Error::UnknownAttribute(name));
+            }
+            if given.contains_key(&name) {
+                return Err(Error::DuplicateAttribute(name));
+            }
+            given.insert(name, column);
+        }
+        Ok(Self(given))
+    }
+
+    /// The column of attribute `name`; an empty one made by `empty` if it
+    /// was not given and is `optional` (no node to describe).
+    fn take(
+        &mut self,
+        name: &str,
+        optional: bool,
+        empty: fn() -> AttrColumn,
+    ) -> Result<AttrColumn, Error> {
+        match self.0.remove(name) {
+            Some(column) => Ok(column),
+            None if optional => Ok(empty()),
+            None => Err(Error::MissingAttribute(name.to_owned())),
+        }
+    }
+
+    /// The codes of the categorical attribute `name`; none if the column was
+    /// not given and is `optional`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for values.
+    pub(crate) fn codes(&mut self, name: &str, optional: bool) -> Result<Vec<u32>, Error> {
+        match self.take(name, optional, || AttrColumn::Codes(Vec::new()))? {
+            AttrColumn::Codes(codes) => Ok(codes),
+            AttrColumn::Values(_) => Err(Error::AttributeKind {
+                name: name.to_owned(),
+                expected: "codes",
+            }),
+        }
+    }
+
+    /// The values of the numeric attribute `name`; none if the column was not
+    /// given and is `optional`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for codes.
+    pub(crate) fn values(&mut self, name: &str, optional: bool) -> Result<Vec<f64>, Error> {
+        match self.take(name, optional, || AttrColumn::Values(Vec::new()))? {
+            AttrColumn::Values(values) => Ok(values),
+            AttrColumn::Codes(_) => Err(Error::AttributeKind {
+                name: name.to_owned(),
+                expected: "values",
+            }),
+        }
+    }
+}
+
+/// The positions among the statistics `names` of the coefficient names
+/// `coef_names` ([`ModelSpec::coef_index`]).
+fn index_among(names: &[String], coef_names: &[impl AsRef<str>]) -> Result<Vec<usize>, Error> {
+    let mut position: HashMap<&str, Option<usize>> = HashMap::new();
+    for (i, name) in names.iter().enumerate() {
+        position
+            .entry(name.as_str())
+            .and_modify(|p| *p = None)
+            .or_insert(Some(i));
+    }
+    let mut index: Vec<usize> = Vec::with_capacity(coef_names.len());
+    for given in coef_names {
+        let given = given.as_ref();
+        let name = given
+            .strip_prefix("offset(")
+            .and_then(|s| s.strip_suffix(')'))
+            .unwrap_or(given);
+        let i = match position.get(name) {
+            Some(Some(i)) => *i,
+            Some(None) => {
+                return Err(Error::CoefNames(format!(
+                    "`{given}` matches several statistics"
+                )));
+            }
+            None => {
+                return Err(Error::CoefNames(format!(
+                    "`{given}` matches no statistic of the model ({})",
+                    names.join(", ")
+                )));
+            }
+        };
+        if index.contains(&i) {
+            return Err(Error::CoefNames(format!("`{given}` given twice")));
+        }
+        index.push(i);
+    }
+    Ok(index)
 }
 
 /// A number as R's `as.character()` writes it (15 significant digits, `%g`

@@ -3,16 +3,17 @@
 //! parts against the per-term linear predictor.
 
 use super::tergm;
-use crate::SeedableRng;
 use crate::compile::parts::{MAX_TYPES, Part, Plan};
-use crate::compile::term::{DegRange, Edges, NodeCov, NodeFactor, NodeMatch};
+use crate::compile::term::{Context, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, Term};
 use crate::engine::DiscordTnt;
 use crate::{
-    Attributes, Coefs, Dyad, DynNet, Model, Parts, Rng, StergmModel, StergmParts, TergmControl,
+    Attributes, Coefs, Dyad, DynNet, Model, Parts, StergmModel, StergmParts, TergmControl,
 };
 #[cfg(feature = "serde")]
 use crate::{ModelSpec, compile::parts::TableAttr};
 use rand::RngExt;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 /// The crate's reference spec: every term, a numeric attribute, `blocks()`.
 #[cfg(feature = "serde")]
@@ -70,10 +71,36 @@ fn too_many_types_go_to_the_remainder() {
     assert_eq!(plan.n_types(), 0);
 }
 
+/// `nodematch` on the first 64 levels of 65 is not `nodematch` on every level:
+/// a match on the last level does not count.
+#[test]
+fn nodematch_among_64_levels_of_65() {
+    let mut attrs = Attributes::new(4);
+    let a = attrs
+        .insert_categorical("a", 65, vec![63, 63, 64, 64])
+        .unwrap();
+    let levels: Vec<u32> = (0..64).collect();
+    let term = NodeMatch::among(a, &levels);
+    let ctx = Context {
+        degrees: &[0; 4],
+        attrs: &attrs,
+    };
+    let change = |term: NodeMatch, i, j| {
+        let mut out = vec![0.0];
+        term.add_change(&ctx, Dyad::new(i, j), false, &mut out);
+        out
+    };
+    assert_eq!(change(term, 0, 1), [1.0]);
+    assert_eq!(change(term, 2, 3), [0.0]);
+    assert_eq!(change(term, 1, 2), [0.0]);
+    // every level
+    assert_eq!(change(NodeMatch::new(a), 2, 3), [1.0]);
+}
+
 /// A population of `n` with an age group (5), a race (3), a degree class (3)
 /// and a numeric age.
 fn population(n: u32) -> Attributes {
-    let mut rng = Rng::seed_from_u64(11);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(11);
     let mut attrs = Attributes::new(n as usize);
     for (name, levels) in [("age.grp", 5), ("race", 3), ("deg", 3)] {
         attrs
@@ -136,7 +163,7 @@ fn chain(
         attrs.n_nodes() as u32,
         (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)),
     );
-    let mut rng = Rng::seed_from_u64(3);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     (0..steps)
         .map(|_| {
             let k = dn.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);

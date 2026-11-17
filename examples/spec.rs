@@ -3,9 +3,10 @@
 //!
 //! `cargo run --example spec --features serde`
 
-use ergmkit::SeedableRng;
-use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
 use rand::RngExt;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 fn main() {
     let text = std::fs::read_to_string(concat!(
@@ -36,7 +37,7 @@ fn main() {
 
     // a population: codes into each categorical attribute's levels, values of the numeric one
     let n = 500u32;
-    let mut rng = Rng::seed_from_u64(1);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     let columns: Columns = formation
         .attributes
         .iter()
@@ -55,8 +56,8 @@ fn main() {
         .collect();
 
     let mut model = CompiledStergm::new(
-        (&formation, &form_coefs),
-        Some((&persistence, &[19f64.ln()])),
+        ModelInput::new(&formation, &form_coefs),
+        Some(ModelInput::new(&persistence, &[19f64.ln()])),
         n,
         columns,
         [],

@@ -11,7 +11,7 @@ mod index;
 
 use crate::{Dyad, Error};
 use index::EdgeIndex;
-use rand::RngExt;
+use rand::{Rng, RngExt};
 
 /// An undirected network without self-loops (an edge joins two distinct
 /// nodes), on nodes `0..n_nodes`.
@@ -54,8 +54,10 @@ impl Network {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidNode`] for a node outside the network (or a self-loop),
-    /// [`Error::DuplicateEdge`] for an edge given twice.
+    /// [`Error::InvalidNode`] for a node outside the network,
+    /// [`Error::SelfLoop`] for a dyad of one node (which only a release build
+    /// can make: see [`Dyad::new`]), [`Error::DuplicateEdge`] for an edge given
+    /// twice.
     pub(crate) fn checked(
         n_nodes: u32,
         edges: impl IntoIterator<Item = Dyad>,
@@ -63,7 +65,10 @@ impl Network {
         let edges = edges.into_iter();
         let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
         for dyad in edges {
-            if dyad.high() >= n_nodes || dyad.low() == dyad.high() {
+            if dyad.low() == dyad.high() {
+                return Err(Error::SelfLoop(dyad.high()));
+            }
+            if dyad.high() >= n_nodes {
                 return Err(Error::InvalidNode(dyad.high()));
             }
             if nw.contains(dyad) {
@@ -116,9 +121,9 @@ impl Network {
             dyad.high() < self.n_nodes,
             "{dyad:?} is outside the network"
         );
+        let position = u32::try_from(self.edges.len()).expect("fewer than 2^32 edges");
         self.edges.push(dyad);
-        self.index
-            .insert(dyad.key(), (self.edges.len() - 1) as u32, self.edges.len());
+        self.index.insert(dyad.key(), position);
         if let Some(degrees) = &mut self.degrees {
             degrees[dyad.low() as usize] += 1;
             degrees[dyad.high() as usize] += 1;
@@ -159,7 +164,9 @@ impl Network {
 
     /// A uniform dyad (two distinct uniform nodes). Needs 2 nodes or more,
     /// which `CompiledStergm` guarantees: with fewer, this would never return.
-    pub(crate) fn random_dyad(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
+    /// The draws are in a fixed order: the recorded chains
+    /// (src/tests/golden.rs) depend on it.
+    pub(crate) fn random_dyad(&self, rng: &mut (impl Rng + ?Sized)) -> Dyad {
         debug_assert!(self.n_nodes >= 2, "a dyad needs 2 nodes");
         loop {
             let i = rng.random_range(0..self.n_nodes);
@@ -171,7 +178,7 @@ impl Network {
     }
 
     /// A uniform edge. Needs at least one edge.
-    pub(crate) fn random_edge(&self, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
+    pub(crate) fn random_edge(&self, rng: &mut (impl Rng + ?Sized)) -> Dyad {
         self.edges[rng.random_range(0..self.edges.len())]
     }
 
@@ -185,8 +192,16 @@ impl Network {
     }
 
     /// Adds `n_add` nodes without edges, ids `n_nodes..n_nodes + n_add`.
+    ///
+    /// # Panics
+    ///
+    /// If the network would have 2^32 nodes or more: `CompiledStergm` checks
+    /// it first ([`Error::TooManyNodes`]).
     pub(crate) fn add_nodes(&mut self, n_add: u32) {
-        self.n_nodes += n_add;
+        self.n_nodes = self
+            .n_nodes
+            .checked_add(n_add)
+            .expect("fewer than 2^32 nodes");
         if let Some(degrees) = &mut self.degrees {
             degrees.resize(self.n_nodes as usize, 0);
         }
@@ -249,7 +264,8 @@ impl Degrees {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Rng, SeedableRng};
+    use rand::SeedableRng;
+    use rand_xoshiro::Xoshiro256StarStar;
     use std::collections::HashSet;
 
     #[test]
@@ -258,7 +274,7 @@ mod tests {
         let mut nw = Network::new(n);
         nw.track_degrees();
         let mut set = HashSet::new();
-        let mut rng = Rng::seed_from_u64(3);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(3);
         for _ in 0..20_000 {
             let dyad = nw.random_dyad(&mut rng);
             let is_edge = set.contains(&dyad);

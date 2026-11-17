@@ -1,11 +1,12 @@
 //! Model specs: ergm's names, coefficients by name, change statistics,
 //! blocks, validation and JSON.
 
-use ergmkit::SeedableRng;
 use ergmkit::{
     AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
-    ModelSpec, Rng, TermSpec,
+    ModelInput, ModelSpec, TermSpec,
 };
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 fn race_age() -> Vec<AttrSpec> {
     vec![
@@ -79,6 +80,7 @@ fn names_follow_ergm() {
         "isolates",
     ];
     assert_eq!(spec.names().unwrap(), expected);
+    assert_eq!(spec.n_stats().unwrap(), expected.len());
     let n = 30;
     let columns = vec![
         (
@@ -131,20 +133,85 @@ fn coefficients_by_name() {
     let coefs = spec.coefs_by_name(&names, &values).unwrap();
     assert_eq!(coefs, [-5.0, 0.0, 0.2, 0.3, f64::NEG_INFINITY, 0.0, 0.7]);
     assert_eq!(spec.coef_index(&names).unwrap(), [0, 2, 3, 4, 6]);
+    // owned names too, as a binding holds them
+    let owned: Vec<String> = names.iter().map(|&s| s.to_owned()).collect();
+    assert_eq!(spec.coef_index(&owned).unwrap(), [0, 2, 3, 4, 6]);
+    assert_eq!(spec.coefs_by_name(&owned, &values).unwrap(), coefs);
     assert!(matches!(
         spec.coef_index(&["nodefactor.race.X"]),
-        Err(Error::InvalidSpec(_))
+        Err(Error::CoefNames(_))
     ));
     assert!(matches!(
         spec.coef_index(&["edges", "offset(edges)"]),
-        Err(Error::InvalidSpec(_))
+        Err(Error::CoefNames(_))
+    ));
+    assert!(matches!(
+        spec.coefs_by_name(&names[..2], &values),
+        Err(Error::CoefNames(_))
     ));
     // the same name twice in the spec cannot be matched
     let twice = ModelSpec::new(race_age(), vec![TermSpec::Edges, TermSpec::Edges]);
-    assert!(matches!(
-        twice.coef_index(&["edges"]),
-        Err(Error::InvalidSpec(_))
-    ));
+    let e = twice.coef_index(&["edges"]).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "coefficient names: `edges` matches several statistics"
+    );
+}
+
+#[test]
+fn constructors_make_the_variants() {
+    assert_eq!(
+        AttrSpec::categorical(String::from("race"), &[String::from("B"), "H".into()]),
+        AttrSpec::categorical("race", &["B", "H"])
+    );
+    assert_eq!(
+        TermSpec::nodematch("race"),
+        TermSpec::NodeMatch {
+            attr: "race".into(),
+            diff: false,
+            levels: None,
+        }
+    );
+    assert_eq!(
+        TermSpec::nodematch_diff("race"),
+        TermSpec::NodeMatch {
+            attr: "race".into(),
+            diff: true,
+            levels: None,
+        }
+    );
+    assert_eq!(
+        TermSpec::nodematch_among("race", &["B", "W"]),
+        TermSpec::NodeMatch {
+            attr: "race".into(),
+            diff: false,
+            levels: Some(vec!["B".into(), "W".into()]),
+        }
+    );
+    assert_eq!(
+        TermSpec::nodefactor("race"),
+        TermSpec::NodeFactor {
+            attr: "race".into()
+        }
+    );
+    assert_eq!(
+        TermSpec::nodemix("race"),
+        TermSpec::NodeMix {
+            attr: "race".into()
+        }
+    );
+    assert_eq!(
+        TermSpec::nodecov("age"),
+        TermSpec::NodeCov { attr: "age".into() }
+    );
+    assert_eq!(
+        TermSpec::absdiff("age", 2.0),
+        TermSpec::AbsDiff {
+            attr: "age".into(),
+            pow: 2.0
+        }
+    );
+    assert_eq!(TermSpec::degrange(3), TermSpec::DegRange { from: 3 });
 }
 
 #[test]
@@ -158,17 +225,25 @@ fn blocks_are_structural_zeros() {
         pairs: vec![["F".into(), "F".into()], ["M".into(), "M".into()]],
     }];
     assert_eq!(spec.n_stats().unwrap(), 3);
+    assert_eq!(spec.names().unwrap().len(), 3);
     let n = 400;
     let codes: Vec<u32> = (0..n).map(|v| v % 2).collect();
-    let mut rng = Rng::seed_from_u64(1);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     for draw in [Draw::Types, Draw::Thinning] {
         let columns: Columns = vec![("sex".to_owned(), AttrColumn::Codes(codes.clone()))];
         let control = Control {
             mode: Mode::Exact(draw),
             ..Control::default()
         };
-        let mut model =
-            CompiledStergm::new((&spec, &[-4.0, 0.0, 0.0]), None, n, columns, [], control).unwrap();
+        let mut model = CompiledStergm::new(
+            ModelInput::new(&spec, &[-4.0, 0.0, 0.0]),
+            None,
+            n,
+            columns,
+            [],
+            control,
+        )
+        .unwrap();
         assert_eq!(model.step(&mut rng).unwrap(), 0);
         let e = model.network().edges();
         assert!(e.len() > 100);
@@ -210,6 +285,28 @@ fn invalid_specs_are_refused() {
         pow: -0.5,
     }]);
     bad(vec![TermSpec::DegRange { from: 0 }]);
+    let e = ModelSpec::new(race_age(), vec![TermSpec::degrange(0)])
+        .validate()
+        .unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "invalid model spec: degrange(from = 0) is constant: use from >= 1"
+    );
+    // nodematch's chosen levels are among the attribute's first 64
+    let levels: Vec<String> = (0..70).map(|l| l.to_string()).collect();
+    let many = |chosen: &[&str]| {
+        ModelSpec::new(
+            vec![AttrSpec::categorical("grp", &levels)],
+            vec![TermSpec::nodematch_among("grp", chosen)],
+        )
+        .validate()
+    };
+    assert!(many(&["0", "63"]).is_ok());
+    assert_eq!(
+        many(&["0", "64"]).unwrap_err().to_string(),
+        "invalid model spec: nodematch(`grp`): level `64` is not among the attribute's first 64 \
+         levels, where the chosen levels must be"
+    );
     let twice = ModelSpec::new(
         vec![AttrSpec::categorical("race", &["B", "B"])],
         vec![TermSpec::Edges],
@@ -227,7 +324,17 @@ fn invalid_specs_are_refused() {
     assert!(stats(vec![(name("race"), codes()), (name("age"), values())]).is_ok());
     assert!(matches!(
         stats(vec![(name("race"), values()), (name("age"), values())]),
-        Err(Error::InvalidSpec(_))
+        Err(Error::AttributeKind {
+            expected: "codes",
+            ..
+        })
+    ));
+    assert!(matches!(
+        stats(vec![(name("race"), codes()), (name("age"), codes())]),
+        Err(Error::AttributeKind {
+            expected: "values",
+            ..
+        })
     ));
     assert!(matches!(
         stats(vec![(name("race"), codes())]),
@@ -244,7 +351,7 @@ fn invalid_specs_are_refused() {
         (name("age"), values()),
         (name("race"), codes()),
     ];
-    assert!(matches!(stats(twice), Err(Error::InvalidSpec(_))));
+    assert!(matches!(stats(twice), Err(Error::DuplicateAttribute(_))));
 }
 
 #[cfg(feature = "serde")]
@@ -268,6 +375,7 @@ fn json_round_trip() {
         }
     );
     assert_eq!(spec.n_stats().unwrap(), 1 + 3 + 1 + 3 + 1 + 1 + 1 + 1);
+    assert_eq!(spec.names().unwrap().len(), spec.n_stats().unwrap());
     let back: ModelSpec = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
     assert_eq!(back, spec);
     // unknown fields and terms are errors
@@ -322,6 +430,7 @@ fn example_spec_file() {
         .map(str::to_owned),
     );
     assert_eq!(spec.names().unwrap(), expected);
+    assert_eq!(spec.n_stats().unwrap(), expected.len());
     assert_eq!(
         spec.blocks[0].pairs,
         [

@@ -7,11 +7,11 @@ use std::ops::Range;
 /// An ERGM's statistics: its terms, in order. A spec builds it
 /// ([`ModelSpec::build`](crate::ModelSpec::build)); tests build one by hand:
 /// `Model::new().with(Edges).with(NodeFactor::new(race))`.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Model {
-    pub(crate) terms: Vec<AnyTerm>,
+    terms: Vec<AnyTerm>,
     // where each term's statistics are
-    pub(crate) ranges: Vec<Range<usize>>,
+    ranges: Vec<Range<usize>>,
     len: usize,
 }
 
@@ -41,6 +41,11 @@ impl Model {
         self.len
     }
 
+    /// Number of terms.
+    pub fn n_terms(&self) -> usize {
+        self.terms.len()
+    }
+
     /// The terms.
     pub fn terms(&self) -> impl Iterator<Item = &AnyTerm> {
         self.terms.iter()
@@ -54,6 +59,12 @@ impl Model {
             .map(|(t, r)| (t, r.clone()))
     }
 
+    /// Term `k` with the positions of its statistics.
+    #[inline]
+    pub(crate) fn term(&self, k: usize) -> (&AnyTerm, Range<usize>) {
+        (&self.terms[k], self.ranges[k].clone())
+    }
+
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
     #[inline]
     pub fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
@@ -64,25 +75,24 @@ impl Model {
 
     /// Whether every term is dyad-independent.
     pub fn is_dyad_independent(&self) -> bool {
-        self.terms
-            .iter()
-            .all(crate::compile::term::Term::is_dyad_independent)
+        self.terms.iter().all(Term::is_dyad_independent)
     }
 
     /// The attributes the terms read, in order of first use.
     pub fn attributes(&self) -> Vec<CatId> {
-        let mut ids = Vec::new();
-        for id in self
-            .terms
-            .iter()
-            .flat_map(crate::compile::term::Term::attributes)
-        {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-        ids
+        distinct(self.terms.iter().flat_map(Term::attributes))
     }
+}
+
+/// The distinct `ids`, in order of first use.
+pub(crate) fn distinct(ids: impl Iterator<Item = CatId>) -> Vec<CatId> {
+    let mut distinct = Vec::new();
+    for id in ids {
+        if !distinct.contains(&id) {
+            distinct.push(id);
+        }
+    }
+    distinct
 }
 
 /// The coefficients of a model, checked: one per statistic, finite or -Inf.
@@ -135,7 +145,7 @@ impl Coefs {
 
 /// A STERGM: a formation model and, unless the network has duration 1, a
 /// persistence model.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct StergmModel {
     /// Statistics of y | y0 (or of y, without persistence).
     pub formation: Model,

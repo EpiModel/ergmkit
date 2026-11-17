@@ -8,8 +8,8 @@ node attributes the terms read: categorical ones as codes into a list of levels,
 A user sees a compiled model's network read-only: `n_nodes`, `n_edges`, `edges` (in storage order),
 `degrees` and `contains`. Edges go in as `Dyad`s (an unordered pair of distinct nodes, `Dyad::new(i, j)` in
 either order, stored with the smaller id first: `low()`, `high()`, `nodes()`). They are checked when a model is
-compiled or rebuilt: a node outside the population or a self-loop is `Error::InvalidNode`, an edge given twice
-`Error::DuplicateEdge`.
+compiled or rebuilt: a node outside the population is `Error::InvalidNode`, a self-loop `Error::SelfLoop` (a
+debug build's `Dyad::new` panics on one first), an edge given twice `Error::DuplicateEdge`.
 
 Inside:
 - **An edge array plus an index.** The edges sit in an array, so a uniform random edge is one random index.
@@ -28,8 +28,9 @@ and the supported change statistics need only the degrees
 
 A user gives the nodes' attributes as **`Columns`**, a list of `(name, AttrColumn)`: `AttrColumn::Codes`, one
 `u32` per node into the spec's levels, for a categorical attribute; `AttrColumn::Values`, one finite `f64` per
-node, for a numeric one. Every attribute the specs read must be there (`Error::MissingAttribute`), and only
-those (`Error::UnknownAttribute`); lengths, code ranges and finiteness are checked (`AttributeLength`,
+node, for a numeric one. Every attribute the specs read must be there (`Error::MissingAttribute`), once
+(`Error::DuplicateAttribute`), of its kind (`Error::AttributeKind`), and only those
+(`Error::UnknownAttribute`); lengths, code ranges and finiteness are checked (`AttributeLength`,
 `CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and persistence specs read must be
 the same in both. Between steps a compiled model takes new codes (`set_codes`, every node; `update_codes`, some
 nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`, `rebuild`; none without arrivals),

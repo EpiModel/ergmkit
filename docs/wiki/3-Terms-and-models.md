@@ -42,7 +42,7 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `is_categorical()` | whether it reads only categorical attributes |
 | `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
 | `node_eta`, `add_node_etas` | a nodal term's value at one node, or at every node |
-| `eta_bound(attrs, coefs)` | an upper bound of a dyadic term's part of η, for thinning |
+| `eta_bound(attrs, coefs)` | for a term that can end in the remainder: an upper bound of its part of η, for thinning |
 
 `Context` gives the term the degrees of the network the statistics are evaluated on (y, y ∪ y₀ or y ∩ y₀) and
 the attributes.
@@ -61,7 +61,7 @@ A model is built at run time, so its terms are a list, and the hot loop calls ea
 - **Through `Box<dyn Term>` alone**, a one-off model of 8 terms ran 10–20% slower than a hand-written function,
   one virtual call per term.
 - **So `Model` holds `AnyTerm`**, an enum of the terms, dispatched by a `match` and inlined (the `built_in!`
-  macro writes the dispatch and the `From` impls).
+  macro writes the enum, the dispatch and the `From` impls).
 - **There are no custom terms.** A term is a term of the language: a new one is a `TermSpec`, an `AnyTerm`
   variant and a `Term` impl, inside the crate ([Extending](9-Extending.md)).
 

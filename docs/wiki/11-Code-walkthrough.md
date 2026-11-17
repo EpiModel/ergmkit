@@ -43,14 +43,15 @@ Everything after this point is the crate.
 
 ### `CompiledStergm::new` in *src/compiled.rs*
 
-`new(formation, persistence, n_nodes, columns, edges, control)`, with `formation = (&ModelSpec, &[f64])`:
+`new(formation, persistence, n_nodes, columns, edges, control)`, with `formation` a `ModelInput` (a `&ModelSpec` and its `&[f64]` coefficients):
 
 1. `spec::attribute_table(&specs, n_nodes, columns)` in *src/spec.rs*
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name: a missing one is `Error::MissingAttribute`, an extra one
-     `Error::UnknownAttribute`, a column of the wrong kind `Error::InvalidSpec`;
+   - matches the columns by name (`spec::Given`, which the arrivals of `add_nodes` and `rebuild` go through
+     too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
+     twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attrs.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
 2. `ModelSpec::build(&attrs)` in *src/spec.rs*, for each spec
@@ -63,8 +64,8 @@ Everything after this point is the crate.
      (−∞ on the blocked pairs, 0 elsewhere) appended;
    - `StergmModel::coefs` → `Coefs::new`: one per statistic of the model, no NaN or +∞.
 4. The network
-   - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range, no self-loop
-     (`Error::InvalidNode`), no edge twice (`Error::DuplicateEdge`);
+   - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range (`Error::InvalidNode`), no
+     self-loop (`Error::SelfLoop`), no edge twice (`Error::DuplicateEdge`);
    - `DynNet::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an empty
      discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both equal
      to y's between steps.
@@ -98,13 +99,14 @@ Everything after this point is the crate.
 ## 2. A step
 
 `compiled_step(model, nsteps, seed)` in *R/compiled.R* → `rs_compiled_step` in *src/rust/src/lib.rs*:
-`rng(seed)` makes an `Rng`, `CompiledStergm::step(&mut rng)` runs once per step, and `edgelist` returns the
-network sorted and 1-based, with the proposal counts. `CompiledStergm::step` dispatches on `control.mode`.
+`rng(seed)` makes a `Xoshiro256StarStar` (`rand_xoshiro`'s, a dependency of the binding: ergmkit takes any
+`rand::Rng`), `CompiledStergm::step(&mut rng)` runs once per step, and `edgelist` returns the network sorted and
+1-based, with the proposal counts. `CompiledStergm::step` dispatches on `control.mode`.
 
 ### `Mode::Chain`: tergm's chain
 
 - `DynNet::step_chain(model, parts, attrs, proposal, stop, rng)` in *src/engine/mod.rs*
-  - `PartsScorer::new` in *src/compile/parts.rs*: the models, the parts, the attributes, and a scratch vector
+  - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and a scratch vector
     for the remainder's change statistics;
   - `chain(scorer, proposal, stop, rng)`:
     - `Stop::start(n_nodes)`: resets tergm's sums, or fixes the count (`PerNode`: round(c × n), at least 1);
@@ -136,12 +138,13 @@ The returned count is the number of proposals.
 ### `Mode::Separable`
 
 - `DynNet::step_separable(model, parts, attrs, stop, rng)` in *src/engine/mod.rs*
-  1. **Formation.** If `thinning::can_draw(&model.formation)` (every term splits), an exact draw:
-     `thinning::draw_thinned` into a fresh `Network`, on the formation parts, and each drawn dyad that is not an
-     edge of y₀ is toggled in as formed. Otherwise the chain above with `FormationTnt` in
-     *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges (formed or not), half the time
-     a formed edge, with TNT's ratio on that subspace. The persistence model never scores a toggle here.
-  2. **Persistence.** For each edge of y₀ (an edge of y not in the discord set), `Parts::eta` of the
+  1. **Formation.** If `thinning::can_draw(&model.formation)` (every term splits), an exact draw
+     (`form_exactly`): `thinning::draw_thinned` into a `Network` kept for that, on the formation parts, and
+     each drawn dyad that is not an edge of y₀ is toggled in as formed. Otherwise (`form_by_chain`) the chain
+     above with `FormationTnt` in *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges
+     (formed or not), half the time a formed edge, with TNT's ratio on that subspace. The persistence model
+     never scores a toggle here. If y₀ has no non-edge, there is nothing to form and no proposal is made.
+  2. **Persistence** (`dissolve_exactly`). For each edge of y₀ (an edge of y not in the discord set), `Parts::eta` of the
      persistence model gives p = logistic(η); the edge dissolves if `!random_bool(p)`. One Bernoulli per edge, in
      edge order.
   3. `end_step`.
@@ -181,7 +184,7 @@ changed.
 | `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `Parts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
 | `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `Parts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`Parts::reads`) |
 | `update_codes(name, nodes, codes)` | `Attributes::set_codes_at`, then the same refresh on those nodes |
-| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `Parts::refresh_all` |
+| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `Parts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
 | `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynNet::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `Parts::renumber` |
 | `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynNet::add_nodes`; `Parts::renumber` computes the new nodes |
 | `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynNet` on it (`DynNet::of`) |
@@ -201,7 +204,7 @@ A calibration steps copies of the model many times from its current state and co
   package) → `rs_compiled_calibrate` in *src/rust/src/lib.rs*, which returns the report as vectors that the R
   side makes data frames.
 - `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*:
-  - `Calibration::check` in *src/calibration.rs*: the settings' ranges;
+  - `Calibration::validate` in *src/calibration.rs*: the settings' ranges;
   - refuses a mode without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
   - `Flows::of` in *src/calibration.rs*: the flows' names, `formation: <name>` for each statistic of the
@@ -245,8 +248,8 @@ A term is a term of the language: it goes in the spec and in the crate together.
    - `is_dyad_independent()`, `attributes()`, `is_categorical()`;
    - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
      the parts, both exact draws and the separable step then take it with no other change.
-3. **The enum**, in *src/compile/term/mod.rs*: an `AnyTerm` variant, and its name in the `built_in!` list,
-   which writes the static dispatch and the `From` impl.
+3. **The enum**, in *src/compile/term/mod.rs*: its name in the `built_in!` list, which writes the `AnyTerm`
+   variant, the static dispatch and the `From` impl.
 4. **The tests:**
    - a spec with the term against the same model built by hand (*src/tests/spec.rs*), and its names in
      *tests/spec.rs*;
@@ -258,7 +261,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
 
 | test | guards |
 |---|---|
-| *src/tests/golden.rs* | recorded digests: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
+| *src/tests/golden.rs* | recorded digests, regression tests on Linux x86-64: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
 | *tests/compiled.rs* | the same digests from specs, through `CompiledStergm`: the spec path builds the same models and the compiled model runs the same chains |
 | *src/tests/compiled.rs* | a compiled model against the per-term chain (`Plan::residual`, parts rebuilt every step), through every update, in both modes |
 | *src/tests/distribution.rs* | exact step distributions on a 4-node network: tergm's chain, the separable step, `WeightedTnt` |
@@ -266,5 +269,6 @@ A term is a term of the language: it goes in the spec and in the crate together.
 | *src/tests/calibration.rs*, *tests/calibration.rs* | the calibration's flows and decision; a calibration end to end |
 
 *src/tests/mod.rs* holds the helpers: `StepFresh`, a step on parts built for the call (the reference), and
-the stopping rules by name (`fixed`, `per_node`, `tergm`). A change meant to change a chain changes a digest;
-check the new chains statistically before recording it ([Reproducibility and tests](8-Reproducibility-and-tests.md)).
+the stopping rules by name (`fixed`, `per_node`, `tergm`). Any change to a chain changes a digest. A change
+meant to alter a chain is allowed once the statistical tests pass; its author then records the new digests on
+Linux x86-64 ([Reproducibility and tests](8-Reproducibility-and-tests.md)).

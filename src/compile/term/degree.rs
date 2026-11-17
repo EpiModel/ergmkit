@@ -27,6 +27,11 @@ impl Term for Isolates {
     fn is_dyad_independent(&self) -> bool {
         false
     }
+
+    // it reads no attribute at all
+    fn is_categorical(&self) -> bool {
+        true
+    }
 }
 
 /// ergm's `degrange(from)`: the number of nodes of degree `from` or more.
@@ -42,14 +47,14 @@ impl DegRange {
     /// # Panics
     ///
     /// If `from` is 0 (the statistic would be constant).
-    pub fn from(from: u32) -> Self {
+    pub fn at_least(from: u32) -> Self {
         assert!(from >= 1, "degrange(from = 0) is constant");
         Self { from }
     }
 
     /// ergm's `concurrent`: nodes of degree 2 or more.
     pub fn concurrent() -> Self {
-        Self::from(2)
+        Self::at_least(2)
     }
 }
 
@@ -73,5 +78,10 @@ impl Term for DegRange {
 
     fn is_dyad_independent(&self) -> bool {
         false
+    }
+
+    // it reads no attribute at all
+    fn is_categorical(&self) -> bool {
+        true
     }
 }

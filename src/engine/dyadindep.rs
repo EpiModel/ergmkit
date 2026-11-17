@@ -11,15 +11,17 @@
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
 //! step's `DynNet::draw_exact` passes the compiled model's cache to
 //! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
-//! `draw_dyadindep` draws without one). Cached or not, the draws are the same,
-//! draw for draw.
+//! `draw_dyadindep` draws without one). Given the same history of calls, the
+//! draws are the same, cached or not. After a shift of the coefficients, a
+//! cached predictor is the old one plus the shift, which can differ from a
+//! fresh one in its last bits: a cache made anew then may draw differently.
 
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
-use rand::RngExt;
+use rand::{Rng, RngExt};
 use rand_distr::Exp1;
 use std::collections::HashMap;
 
@@ -33,7 +35,8 @@ use std::collections::HashMap;
 pub(crate) struct Types {
     offsets: Vec<usize>,
     members: Vec<u32>,
-    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
+    // read by the tests' `WeightedTnt` only
+    #[cfg(test)]
     type_of: Vec<u32>,
     codes: Vec<u64>,
     radix: Vec<u64>,
@@ -41,16 +44,32 @@ pub(crate) struct Types {
 }
 
 impl Types {
-    pub(crate) fn of(attrs: &Attributes, model: &Model) -> Self {
+    /// Up to this many codes, the type of a code is looked up in a table over
+    /// the code space (8 MiB at most); above, in a hash map.
+    const MAX_TABLE_CODES: u64 = 1 << 20;
+
+    /// The types of the nodes of `attrs` for `model`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] if the code space does not fit in 64 bits.
+    pub(crate) fn of(attrs: &Attributes, model: &Model) -> Result<Self, Error> {
         let ids = model.attributes();
         let radix: Vec<u64> = ids
             .iter()
             .map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1)
             .collect();
-        let n_codes = radix.iter().product::<u64>();
+        let n_codes = radix
+            .iter()
+            .try_fold(1u64, |n, &r| n.checked_mul(r))
+            .ok_or(Error::Unsupported(
+                "draw by types: the attribute ranges multiply to more than 2^64 codes; \
+                 draw by thinning instead (Draw::Thinning)",
+            ))?;
         let mut node_codes = vec![0u64; attrs.n_nodes()];
         for (&id, &r) in ids.iter().zip(&radix) {
             for (code, &x) in node_codes.iter_mut().zip(attrs.codes(id)) {
+                // a code stays below n_codes: no overflow
                 *code = *code * r + u64::from(x);
             }
         }
@@ -64,7 +83,7 @@ impl Types {
             }
             *slot
         };
-        let type_of: Vec<usize> = if n_codes <= 1 << 20 {
+        let type_of: Vec<usize> = if n_codes <= Self::MAX_TABLE_CODES {
             let mut table = vec![usize::MAX; n_codes as usize];
             node_codes
                 .iter()
@@ -92,15 +111,15 @@ impl Types {
             members[next[t]] = v as u32;
             next[t] += 1;
         }
-        let type_of = type_of.into_iter().map(|t| t as u32).collect();
-        Self {
+        Ok(Self {
             offsets,
             members,
-            type_of,
+            #[cfg(test)]
+            type_of: type_of.into_iter().map(|t| t as u32).collect(),
             codes,
             radix,
             n_codes,
-        }
+        })
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -112,7 +131,7 @@ impl Types {
     }
 
     /// The type of each node.
-    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
+    #[cfg(test)]
     pub(crate) fn type_of(&self) -> &[u32] {
         &self.type_of
     }
@@ -123,7 +142,6 @@ impl Types {
     }
 
     /// The number of dyads between types `a` and `b` (within the type if equal).
-    #[cfg_attr(not(test), allow(dead_code))] // read by `WeightedTnt`
     pub(crate) fn pair_dyads(&self, a: usize, b: usize) -> u64 {
         let (size_a, size_b) = (self.members(a).len() as u64, self.members(b).len() as u64);
         if a == b {
@@ -204,6 +222,8 @@ impl HazardTable {
         Some(shift)
     }
 
+    /// Adds `shift` to the cached linear predictors: equal to fresh ones up
+    /// to rounding, not bit for bit.
     fn apply_shift(&mut self, shift: f64) {
         let n = self.n_codes;
         for i in 0..n {
@@ -220,6 +240,11 @@ impl HazardTable {
                 self.h[j * n + i] = h;
             }
         }
+    }
+
+    /// The cell of the pair of codes `a` and `b`, in that order.
+    fn cell(&self, a: u64, b: u64) -> usize {
+        a as usize * self.n_codes + b as usize
     }
 
     /// Records a newly evaluated pair's changes in the constant-term flags.
@@ -245,15 +270,16 @@ impl DrawCache {
         let same_bits =
             |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
         let keep = match &mut self.state {
-            Some(st)
-                if st.table.is_some() && st.coefs.len() == coefs.len() && st.radix == radix =>
-            {
-                let table = st.table.as_mut().expect("checked");
-                if same_bits(&st.coefs, coefs) {
+            Some(CacheState {
+                coefs: old,
+                radix: old_radix,
+                table: Some(table),
+            }) if old.len() == coefs.len() && *old_radix == radix => {
+                if same_bits(old, coefs) {
                     true
-                } else if let Some(shift) = table.shift(&st.coefs, coefs) {
+                } else if let Some(shift) = table.shift(old, coefs) {
                     table.apply_shift(shift);
-                    st.coefs.copy_from_slice(coefs);
+                    old.copy_from_slice(coefs);
                     true
                 } else {
                     false
@@ -309,14 +335,14 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// If `model` is not dyad-independent.
+/// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
 #[cfg(test)]
 pub(crate) fn draw_dyadindep(
     nw: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut (impl rand::Rng + ?Sized),
+    rng: &mut (impl Rng + ?Sized),
 ) -> Result<u32, Error> {
     draw(nw, model, coefs, attrs, rng, None)
 }
@@ -325,13 +351,14 @@ pub(crate) fn draw_dyadindep(
 ///
 /// # Errors
 ///
-/// If `model` is not dyad-independent.
+/// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
+/// `nw` is then left as it was.
 pub(crate) fn draw_dyadindep_cached(
     nw: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut (impl rand::Rng + ?Sized),
+    rng: &mut (impl Rng + ?Sized),
     cache: &mut DrawCache,
 ) -> Result<u32, Error> {
     draw(nw, model, coefs, attrs, rng, Some(cache))
@@ -343,12 +370,12 @@ fn draw(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut (impl rand::Rng + ?Sized),
+    rng: &mut (impl Rng + ?Sized),
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
     can_draw(model)?;
+    let types = Types::of(attrs, model)?;
     nw.clear();
-    let types = Types::of(attrs, model);
     let n_types = types.len();
     let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
@@ -357,9 +384,12 @@ fn draw(
     let mut pair = NodePair::new(attrs);
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
-        let ab = (types.codes[a] * types.n_codes + types.codes[b]) as usize;
-        if let Some(h) = table.as_ref().map(|t| t.h[ab]).filter(|h| !h.is_nan()) {
-            return h;
+        let (code_a, code_b) = (types.codes[a], types.codes[b]);
+        if let Some(t) = table.as_deref() {
+            let h = t.h[t.cell(code_a, code_b)];
+            if !h.is_nan() {
+                return h;
+            }
         }
         pair.set_node(0, attrs, types.representative(a));
         pair.set_node(1, attrs, types.representative(b));
@@ -368,7 +398,7 @@ fn draw(
         let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {
             t.note_changes(&changes);
-            let ba = (types.codes[b] * types.n_codes + types.codes[a]) as usize;
+            let (ab, ba) = (t.cell(code_a, code_b), t.cell(code_b, code_a));
             t.eta[ab] = eta;
             t.eta[ba] = eta;
             t.h[ab] = h;
@@ -390,11 +420,7 @@ fn draw(
         for b in a..n_types {
             let mem_b = types.members(b);
             let size_b = mem_b.len() as u64;
-            let n_dyads = if a == b {
-                size_a * (size_a - 1) / 2
-            } else {
-                size_a * size_b
-            };
+            let n_dyads = types.pair_dyads(a, b);
             if n_dyads == 0 {
                 continue;
             }
@@ -404,7 +430,8 @@ fn draw(
             }
             let mut k = 0;
             while e < (n_dyads - k) as f64 * h {
-                k += (e / h) as u64;
+                // at most the pair's last dyad, whatever the rounding of e / h
+                k += ((e / h) as u64).min(n_dyads - k - 1);
                 let dyad = if a == b {
                     let (r, c) = triangle_pair(k, size_a);
                     Dyad::new(mem_a[r as usize], mem_a[c as usize])

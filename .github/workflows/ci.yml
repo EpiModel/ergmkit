@@ -1,5 +1,6 @@
-# Tests on Linux, macOS and Windows (the golden digests check that the chains
-# are the same there), lints and docs, and the minimum supported Rust version.
+# Tests on Linux, macOS and Windows (the statistical tests run on all three;
+# the golden digests are recorded on Linux x86-64 and ignored elsewhere), lints,
+# docs and the package, and the minimum supported Rust version.
 # While the repository is private, only manual runs (Actions minutes cost
 # money there); once public, every push to main and every pull request.
 name: CI
@@ -21,29 +22,41 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --features serde
+      # without serde: on one system, to save minutes
+      - if: matrix.os == 'ubuntu-latest'
+        run: cargo test --no-default-features
 
   lint:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --features serde -- -D warnings
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
+      # what a release would upload builds on its own
+      - run: cargo package
 
   msrv:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.85
+      - uses: Swatinem/rust-cache@v2
       - run: cargo check --all-targets --features serde

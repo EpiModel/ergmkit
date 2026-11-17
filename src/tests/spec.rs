@@ -1,14 +1,13 @@
 //! Models built from specs are the models built by hand.
 
 use super::{StepFresh, tergm};
-use crate::SeedableRng;
 use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
 use crate::spec::attribute_table;
-use crate::{
-    AttrColumn, AttrSpec, DynNet, Model, ModelSpec, Rng, StergmModel, TergmControl, TermSpec,
-};
+use crate::{AttrColumn, AttrSpec, DynNet, Model, ModelSpec, StergmModel, TergmControl, TermSpec};
 use rand::RngExt;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 /// EpiModelHIV-p's main network as a spec: the same model as built from its
 /// terms by hand, so the same chain from the same seed.
@@ -71,7 +70,7 @@ fn spec_model_gives_the_hand_written_chain() {
         ],
     );
     let n = 1_000u32;
-    let mut pop = Rng::seed_from_u64(3);
+    let mut pop = Xoshiro256StarStar::seed_from_u64(3);
     let columns: Vec<Vec<u32>> = [5, 3, 4, 3]
         .iter()
         .map(|&k| (0..n).map(|_| pop.random_range(0..k)).collect())
@@ -110,14 +109,14 @@ fn spec_model_gives_the_hand_written_chain() {
             .with(NodeFactor::new(race))
             .with(NodeFactor::new(deg))
             .with(DegRange::concurrent())
-            .with(DegRange::from(3))
+            .with(DegRange::at_least(3))
             .with(NodeMatch::diff(role)),
         persistence: Some(Model::new().with(Edges).with(NodeMatch::diff(age))),
     };
     let mut edges = Vec::new();
     for model in [&built, &reference] {
         let coefs = model.coefs(&form, Some(&pers)).unwrap();
-        let mut rng = Rng::seed_from_u64(11);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(11);
         let mut dn = DynNet::new(n, []);
         let proposal = DiscordTnt::new(0.5).unwrap();
         let mut stop = tergm(TergmControl::default());

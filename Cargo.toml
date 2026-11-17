@@ -2,6 +2,7 @@
 name = "ergmkit"
 version = "0.1.0"
 description = "Simulation of ERGMs and separable temporal ERGMs (STERGMs): tergm's time step and exact draws from dyad-independent models"
+authors = ["Adrien Le Guillou <git@aleguillou.org>"]
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-only"
@@ -11,17 +12,20 @@ categories = ["science", "simulation"]
 exclude = [".github/"]
 
 [features]
-# Serialize and Deserialize for the model specs (`spec`), e.g. as JSON
+# Serialize and Deserialize for the model specs (`spec`), the controls and the
+# calibration's settings, e.g. as JSON; Serialize for its report
 serde = ["dep:serde"]
 
 [dependencies]
 libm = "0.2"
 rand = { version = "0.10", default-features = false }
 rand_distr = { version = "0.6", default-features = false, features = ["alloc"] }
-rand_xoshiro = "0.8"
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
+# the generator of the tests, examples and recorded digests; the library takes
+# any `rand::Rng`
+rand_xoshiro = "0.8"
 serde_json = "1"
 
 # docs.rs documents the serde support too
@@ -32,12 +36,11 @@ all-features = true
 name = "spec"
 required-features = ["serde"]
 
-[profile.release]
-codegen-units = 1
-lto = "fat"
-
-[profile.bench]
-inherits = "release"
+# The statistical tests draw many chains: optimized, they run about 7 times
+# faster (152 s unoptimized, 21 s in release), and debug assertions stay on.
+# The recorded digests are the same at every level.
+[profile.test]
+opt-level = 2
 
 [lints.rust]
 unsafe_code = "forbid"

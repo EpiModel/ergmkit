@@ -1,21 +1,24 @@
 # Changelog
 
 ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) may break the API or the model
-spec, and a patch version does not. A change to the recorded chains (`src/tests/golden.rs`) is listed here.
+spec, and a patch version does not. A change to the chains, which re-records the digests (`src/tests/golden.rs`
+and `tests/compiled.rs`), is listed here.
 
 ## 0.1.0 (unreleased)
 
 The first release.
 
 - **Models as data:** `ModelSpec` lists a model's terms and the attributes they read, every level kept. It is
-  JSON with the `serde` feature, format version 1.
+  JSON with the `serde` feature, format version 1 (`SPEC_VERSION`).
   - Terms: `edges`, `nodematch` (`diff`, `levels`), `nodefactor`, `nodemix`, `nodecov`, `absdiff` (`pow`),
-    `concurrent`, `degrange(from)` and `isolates`, in undirected networks.
+    `concurrent`, `degrange(from)` and `isolates`, in undirected networks. The terms with arguments have
+    constructors (`TermSpec::nodematch("race")`, `TermSpec::absdiff("age", 1.0)`).
   - Structural zeros, as -Inf coefficients or blocks.
   - ergm's names for the statistics, coefficients by name, and change statistics.
-- **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients,
-  the nodes' attributes and a network, then steps. Between steps it takes new coefficients, attributes,
-  departures, arrivals and networks.
+- **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients
+  (each a `ModelInput`: a spec and its coefficients, named fields rather than a tuple), the nodes' attributes and
+  a network, then steps. Between steps it takes new coefficients, attributes,
+  departures, arrivals and networks. It is `Clone`: replicates fork from one compiled state.
 - **Samplers** (`Control`):
   - tergm's chain, with discordTNT proposals;
   - the separable step;
@@ -23,17 +26,39 @@ The first release.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
 - **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
-  more), with paired equivalence tests: 31% less time than separate candidate steps, with the same
-  decisions.
-- **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. A draw by thinning (exact, or
-  a separable step's formation) whose rate of candidates overflows is an error, checked before any change: the
-  network stays as it was. It panicked before, and an exact draw had already cleared the network.
-- **`erfc` from the `libm` crate:** the stopping rule's `erfc` comes from the `libm` crate (pure Rust, no
-  dependencies of its own) instead of a binding to the platform's math library: the same bits on every
-  platform, and no `unsafe` (`unsafe_code` is now `forbid`). The recorded chains are unchanged.
-- **`rand`:** `Rng` is `rand_xoshiro::Xoshiro256StarStar`, seeded with `SeedableRng::seed_from_u64` (was
-  `Rng::seed_from`), the same stream as ergmkit's own xoshiro256\*\*. The draws are `rand`'s and `rand_distr`'s
-  (`random_range`, `random_bool`, `Exp1`, `WeightedAliasIndex`). Recorded chains: main and casual unchanged;
-  the one-off chain and the exact draws changed. `step` and `calibrate` take any `rand::Rng`.
-- **Refused inputs** (no silent behaviour): a population of fewer than 2 nodes, at compilation or after
-  departures (`Error::TooFewNodes`), and `absdiff` with a negative `pow`.
+  more), with paired equivalence tests. `Calibration::validate` checks the settings alone.
+- **Checked inputs, one `Error`:** inputs are checked when a model is compiled or changed, and nothing changes
+  when one is refused. Among the variants:
+  - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
+    numeric attribute, or the reverse), `AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`;
+  - coefficients: `CoefLength`, `InvalidCoef`, `CoefNames` (names that do not map onto the statistics);
+  - the population and its edges: `TooFewNodes` (fewer than 2 nodes, at compilation or after departures),
+    `TooManyNodes` (more than a `u32` counts), `InvalidNode`, `SelfLoop`, `DuplicateEdge`;
+  - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,
+    `Unsupported`, `NotDyadIndependent`, `NumericAttributes`.
+- **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain never fails. A
+  draw by thinning (exact, or a separable step's formation) whose rate of candidates overflows, or passes a
+  million per dyad, is an error; so is a draw by types whose code space passes 2^64. Both are checked before
+  any change: the network stays as it was.
+- **Room to grow:** `Error`, `TermSpec`, `Mode`, `Draw` and `StopControl` are non-exhaustive, as are the
+  calibration's report types (`CalibrationReport`, `Flow`, `Rung`): a new variant or field is not a breaking
+  change.
+- **Controls as data:** with the `serde` feature, `Control`, `Mode`, `Draw`, `StopControl`, `TergmControl` and
+  `Calibration` read and write (a field left out takes its default, an unknown one is an error), and a
+  calibration's report writes.
+- **Reproducible chains:** on one platform, the same seed, inputs, ergmkit version and dependency versions
+  give the same chain. Across platforms, versions and dependency updates, chains are statistically equivalent:
+  they sample the same distributions, which the statistical tests check on Linux, macOS and Windows. They are
+  not bit-identical there.
+  - `step` and `calibrate` take any `rand::Rng`: the crate does not pick a generator. `rand` is re-exported,
+    since the caller's generator must implement its major version's `Rng`. The draws are `rand`'s and
+    `rand_distr`'s.
+  - The golden digests are regression tests, recorded on Linux x86-64 with `rand_xoshiro`'s
+    `Xoshiro256StarStar` (a dev-dependency) and ignored on other platforms. A change meant to alter the chains
+    re-records them once the statistical tests pass, and is listed here.
+  - `exp`, `ln` and `powf` are std's, which call the platform's math library. `absdiff` with `pow` 1 or 2 makes
+    no call.
+  - `erfc`, for tergm's stopping rule, comes from the `libm` crate (pure Rust). It is the crate's only use of
+    `libm`, since std has no stable `erfc`.
+  - No `unsafe` (`unsafe_code` is `forbid`).
+- **Citing:** `CITATION.cff`, with the author (Adrien Le Guillou, ORCID) also in `Cargo.toml`.

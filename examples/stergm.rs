@@ -1,7 +1,8 @@
 //! A STERGM with an age-group mixing term, one year of weekly steps (the README's example).
 
-use ergmkit::SeedableRng;
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, TermSpec};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 fn main() {
     let n = 1_000;
@@ -13,14 +14,8 @@ fn main() {
         vec![age],
         vec![
             TermSpec::Edges,
-            TermSpec::NodeMatch {
-                attr: "age.grp".into(),
-                diff: false,
-                levels: None,
-            },
-            TermSpec::NodeFactor {
-                attr: "age.grp".into(),
-            },
+            TermSpec::nodematch("age.grp"),
+            TermSpec::nodefactor("age.grp"),
             TermSpec::Concurrent,
         ],
     );
@@ -30,15 +25,15 @@ fn main() {
 
     let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
     let mut model = CompiledStergm::new(
-        (&formation, &form_coefs),
-        Some((&persistence, &[3.0])),
+        ModelInput::new(&formation, &form_coefs),
+        Some(ModelInput::new(&persistence, &[3.0])),
         n,
         vec![("age.grp".into(), codes)],
         [],
         Control::default(),
     )
     .expect("a valid model");
-    let mut rng = Rng::seed_from_u64(1);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     for _ in 0..52 {
         model.step(&mut rng).expect("a step");
     }

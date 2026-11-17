@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use ergmkit, please cite it as below."
+title: "ergmkit"
+type: software
+abstract: "Simulation of ERGMs and separable temporal ERGMs (STERGMs): tergm's time step and exact draws from dyad-independent models"
+authors:
+  - given-names: Adrien
+    family-names: Le Guillou
+    orcid: "https://orcid.org/0000-0002-4791-418X"
+    affiliation: "Rollins School of Public Health, Emory University"
+version: "0.1.0"
+license: GPL-3.0-only
+repository-code: "https://github.com/EpiModel/ergmkit"
+keywords:
+  - ergm
+  - stergm
+  - network
+  - mcmc
+  - epidemiology

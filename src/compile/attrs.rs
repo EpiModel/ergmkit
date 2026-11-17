@@ -20,16 +20,16 @@ pub(crate) struct Categorical {
     pub levels: u32,
 }
 
+/// Position of a numeric column in an [`Attributes`] table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct NumId(usize);
+
 /// A numeric attribute: its column among the numeric ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Numeric {
     /// The column.
     pub id: NumId,
 }
-
-/// Position of a numeric column in an [`Attributes`] table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NumId(usize);
 
 /// A categorical attribute: its name, its number of levels, one code per node.
 #[derive(Clone, Debug)]
@@ -102,10 +102,11 @@ impl Attributes {
     pub fn get_categorical(&self, name: &str) -> Result<Categorical, Error> {
         self.categorical
             .iter()
-            .position(|c| c.name == name)
-            .map(|i| Categorical {
+            .enumerate()
+            .find(|(_, c)| c.name == name)
+            .map(|(i, c)| Categorical {
                 id: CatId(i),
-                levels: self.categorical[i].levels,
+                levels: c.levels,
             })
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
@@ -235,19 +236,23 @@ impl Attributes {
     ///
     /// # Errors
     ///
-    /// If the columns differ in number from the table's, or a column's length
-    /// from `n_new`, or a code or value is out of range (then nothing changes).
+    /// If a column's length differs from `n_new`, or a code or value is out of
+    /// range (then nothing changes).
+    ///
+    /// # Panics
+    ///
+    /// If the columns differ in number from the table's: the caller takes
+    /// them from the table's own names (`CompiledStergm::arrivals`).
     pub fn push_nodes(
         &mut self,
         n_new: usize,
         codes: &[Vec<u32>],
         values: &[Vec<f64>],
     ) -> Result<(), Error> {
-        if codes.len() != self.categorical.len() || values.len() != self.numeric.len() {
-            return Err(Error::InvalidInput(
-                "new nodes: one column per attribute of the table",
-            ));
-        }
+        assert!(
+            codes.len() == self.categorical.len() && values.len() == self.numeric.len(),
+            "new nodes: one column per attribute of the table"
+        );
         for (column, new) in self.categorical.iter().zip(codes) {
             check_codes(&column.name, column.levels, new, n_new, self.n_nodes)?;
         }
@@ -301,6 +306,8 @@ impl Attributes {
     /// Node `node` takes the codes and values of `from_node` of `from`, a
     /// table with the same columns.
     pub(crate) fn copy_node(&mut self, node: usize, from: &Self, from_node: usize) {
+        debug_assert_eq!(self.categorical.len(), from.categorical.len());
+        debug_assert_eq!(self.numeric.len(), from.numeric.len());
         for (column, from) in self.categorical.iter_mut().zip(&from.categorical) {
             column.codes[node] = from.codes[from_node];
         }
@@ -392,7 +399,7 @@ fn check_values(
 
 /// Replaces the column of `columns` with `column`'s name, or appends it: its
 /// position.
-fn upsert<T>(columns: &mut Vec<T>, column: T, name: impl Fn(&T) -> &String) -> usize {
+fn upsert<T>(columns: &mut Vec<T>, column: T, name: impl Fn(&T) -> &str) -> usize {
     if let Some(i) = columns.iter().position(|c| name(c) == name(&column)) {
         columns[i] = column;
         i

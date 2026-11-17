@@ -8,22 +8,38 @@
 
 use std::fmt;
 
-/// An invalid input to one of the checked constructors.
+/// An input that is refused: by compiling a model, by one of its setters, by
+/// [`step`](crate::CompiledStergm::step) or
+/// [`calibrate`](crate::CompiledStergm::calibrate), or by a spec's methods.
+///
+/// More variants may come: match with a wildcard arm.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Error {
     /// No attribute of that name, or one the model does not read.
     UnknownAttribute(String),
     /// An attribute the model reads that was not given.
     MissingAttribute(String),
+    /// An attribute's column given twice.
+    DuplicateAttribute(String),
+    /// An attribute's column of the wrong kind: codes for a numeric
+    /// attribute, or values for a categorical one.
+    AttributeKind {
+        /// Attribute name.
+        name: String,
+        /// What the attribute takes: `"codes"` or `"values"`.
+        expected: &'static str,
+    },
     /// An edge given twice.
     DuplicateEdge(crate::Dyad),
-    /// An attribute's codes do not cover the population.
+    /// An attribute's codes or values are not one per node: of the
+    /// population, of the arrivals, or of the nodes an update names.
     AttributeLength {
         /// Attribute name.
         name: String,
         /// Number of nodes.
         expected: usize,
-        /// Number of codes given.
+        /// Number of codes or values given.
         found: usize,
     },
     /// An attribute code at or above its number of levels.
@@ -51,18 +67,23 @@ pub enum Error {
         /// Its value.
         value: f64,
     },
+    /// Coefficient names that do not map onto a spec's statistics
+    /// (`spec::ModelSpec::coef_index`): what is wrong.
+    CoefNames(String),
     /// Persistence coefficients for a model without persistence, or the reverse.
     PersistenceMismatch,
     /// An exact draw needs a dyad-independent model.
     NotDyadIndependent,
     /// A control setting out of its range.
     InvalidControl(&'static str),
-    /// Inputs that do not fit together: what is wrong.
-    InvalidInput(&'static str),
     /// A model or setting this method cannot handle: why.
     Unsupported(&'static str),
     /// A node id outside the network, or repeated.
     InvalidNode(u32),
+    /// A dyad from a node (its id) to itself: a network has no self-loop.
+    SelfLoop(u32),
+    /// A population of more nodes (the number asked) than a `u32` counts.
+    TooManyNodes(u64),
     /// A population of fewer than 2 nodes (the number given): it has no dyad,
     /// so there is no network to simulate.
     TooFewNodes(u32),
@@ -84,19 +105,17 @@ impl fmt::Display for Error {
         match self {
             Self::UnknownAttribute(name) => write!(f, "unknown attribute `{name}`"),
             Self::MissingAttribute(name) => write!(f, "attribute `{name}` is missing"),
-            Self::DuplicateEdge(d) => {
-                let (i, j) = d.nodes();
-                write!(f, "edge ({i}, {j}) given twice")
+            Self::DuplicateAttribute(name) => write!(f, "attribute `{name}` given twice"),
+            Self::AttributeKind { name, expected } => {
+                write!(f, "attribute `{name}`: expected {expected}")
             }
+            Self::DuplicateEdge(d) => write!(f, "edge {d} given twice"),
             Self::AttributeLength {
                 name,
                 expected,
                 found,
             } => {
-                write!(
-                    f,
-                    "attribute `{name}` has {found} codes for {expected} nodes"
-                )
+                write!(f, "attribute `{name}`: {found} values for {expected} nodes")
             }
             Self::CodeOutOfRange {
                 name,
@@ -116,6 +135,7 @@ impl fmt::Display for Error {
                 f,
                 "coefficient {index} is {value}: coefficients are finite or -Inf (structural zeros)"
             ),
+            Self::CoefNames(message) => write!(f, "coefficient names: {message}"),
             Self::PersistenceMismatch => {
                 write!(
                     f,
@@ -124,9 +144,12 @@ impl fmt::Display for Error {
             }
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
-            Self::InvalidInput(what) => write!(f, "invalid input: {what}"),
             Self::Unsupported(why) => write!(f, "unsupported: {why}"),
             Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
+            Self::SelfLoop(node) => write!(f, "self-loop at node {node}: a dyad joins two nodes"),
+            Self::TooManyNodes(n) => {
+                write!(f, "{n} nodes: a model has at most {} (a u32)", u32::MAX)
+            }
             Self::TooFewNodes(n) => write!(
                 f,
                 "{n} nodes: a model needs at least 2 (a dyad) to have a network"

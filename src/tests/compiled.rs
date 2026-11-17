@@ -5,15 +5,17 @@
 //! updated in place, the reference rebuilt).
 
 use super::tergm;
-use crate::SeedableRng;
 use crate::compile::parts::Plan;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
     AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
-    Model, ModelSpec, Parts, Rng, StergmModel, StergmParts, StopControl, TergmControl, TermSpec,
+    Model, ModelInput, ModelSpec, Parts, StergmModel, StergmParts, StopControl, TergmControl,
+    TermSpec,
 };
 use rand::RngExt;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 const LEVELS: [(&str, u32); 5] = [
     ("age.grp", 5),
@@ -26,12 +28,12 @@ const LEVELS: [(&str, u32); 5] = [
 struct Population {
     codes: Vec<Vec<u32>>,
     age: Vec<f64>,
-    rng: Rng,
+    rng: Xoshiro256StarStar,
 }
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from_u64(seed);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
             .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
@@ -137,7 +139,7 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
         .with(NodeMix::new(race))
         .with(NodeFactor::new(deg))
         .with(DegRange::concurrent())
-        .with(DegRange::from(3))
+        .with(DegRange::at_least(3))
         .with(NodeCov::new(x))
         .with(AbsDiff::new(x, 0.5))
         .with(NodeMatch::diff(role));
@@ -237,7 +239,7 @@ fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
 /// nodefactor(deg) 18-21, concurrent 22, deg3+ 23, nodecov 24, absdiff 25,
 /// nodematch(role, diff) 26-28): a degree cap of 2, two role classes that
 /// cannot pair.
-fn form_coefs(rng: &mut Rng, big: bool) -> Vec<f64> {
+fn form_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
     let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     c[0] = -7.0;
     c[22] = -1.0;
@@ -269,7 +271,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         add: 1.0,
     };
     let mut pop = Population::new(1_500, 4);
-    let mut coef_rng = Rng::seed_from_u64(5);
+    let mut coef_rng = Xoshiro256StarStar::seed_from_u64(5);
     let mut form = form_coefs(&mut coef_rng, big);
     let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let pers = persistence.then_some(&pers[..]);
@@ -299,16 +301,16 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         mode,
     };
     let mut compiled = CompiledStergm::new(
-        (&form_spec, &form),
-        pers.map(|p| (&pers_spec, p)),
+        ModelInput::new(&form_spec, &form),
+        pers.map(|p| ModelInput::new(&pers_spec, p)),
         pop.n(),
         pop.columns(big),
         [],
         ctl,
     )
     .unwrap();
-    let mut rng_ref = Rng::seed_from_u64(9);
-    let mut rng_comp = Rng::seed_from_u64(9);
+    let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
+    let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
     let proposal = DiscordTnt::new(df).unwrap();
     let mut stop = tergm(control);
     for t in 0..16 {
@@ -407,11 +409,11 @@ fn same_chains_without_a_table() {
 #[test]
 fn structural_zeros_are_fixed() {
     let pop = Population::new(50, 1);
-    let form = form_coefs(&mut Rng::seed_from_u64(5), false);
+    let form = form_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
     let (form_spec, pers_spec) = specs(false);
     let mut c = CompiledStergm::new(
-        (&form_spec, &form),
-        Some((&pers_spec, &[3.0; 6])),
+        ModelInput::new(&form_spec, &form),
+        Some(ModelInput::new(&pers_spec, &[3.0; 6])),
         pop.n(),
         pop.columns(false),
         [Dyad::new(0, 1)],
@@ -437,11 +439,64 @@ fn arrivals_without_attributes() {
         discordance_fraction: 0.0,
         ..Control::default()
     };
-    let mut c = CompiledStergm::new((&spec, &[-1.0]), None, 10, Vec::new(), [], control).unwrap();
+    let mut c = CompiledStergm::new(
+        ModelInput::new(&spec, &[-1.0]),
+        None,
+        10,
+        Vec::new(),
+        [],
+        control,
+    )
+    .unwrap();
     c.add_nodes(3, Vec::new()).unwrap();
     assert_eq!(c.network().n_nodes(), 13);
     c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
-    c.step(&mut Rng::seed_from_u64(1)).unwrap();
+    c.step(&mut Xoshiro256StarStar::seed_from_u64(1)).unwrap();
+}
+
+/// A separable step from a complete network, formation by MCMC: y0 has no
+/// non-edge, so the formation chain makes no proposal and the step only
+/// dissolves. With a -Inf persistence coefficient (every edge dissolves), the
+/// acceptance of a proposal there was once NaN, a panic.
+#[test]
+fn a_separable_step_from_a_complete_network_only_dissolves() {
+    let formation = ModelSpec::new(Vec::new(), vec![TermSpec::Edges, TermSpec::Concurrent]);
+    let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let n = 5;
+    let complete: Vec<Dyad> = (0..n)
+        .flat_map(|i| (i + 1..n).map(move |j| Dyad::new(i, j)))
+        .collect();
+    let control = Control {
+        mode: Mode::Separable,
+        ..Control::default()
+    };
+    for (coef, seed) in [(1.0, 1), (1.0, 2), (f64::NEG_INFINITY, 3)] {
+        let mut c = CompiledStergm::new(
+            ModelInput::new(&formation, &[0.0, 0.0]),
+            Some(ModelInput::new(&persistence, &[coef])),
+            n,
+            Vec::new(),
+            complete.clone(),
+            control,
+        )
+        .unwrap();
+        let n_mh = c
+            .step(&mut Xoshiro256StarStar::seed_from_u64(seed))
+            .unwrap();
+        assert_eq!(n_mh, 0);
+        let left = c.network().n_edges();
+        if coef == f64::NEG_INFINITY {
+            assert_eq!(left, 0);
+        } else {
+            assert!((1..complete.len()).contains(&left), "{left} edges left");
+        }
+        // the next step has non-edges, and proposes
+        assert!(
+            c.step(&mut Xoshiro256StarStar::seed_from_u64(seed))
+                .unwrap()
+                > 0
+        );
+    }
 }

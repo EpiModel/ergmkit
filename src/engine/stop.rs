@@ -2,17 +2,30 @@
 
 use crate::Error;
 use crate::math::{normal_upper_quantile, normal_upper_tail};
-use rand::RngExt;
+use rand::{Rng, RngExt};
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
 
 /// How many Metropolis-Hastings proposals a time step makes: tergm's chain,
 /// and the formation chain of the separable step.
+///
+/// More rules may come: match with a wildcard arm. As data (the `serde`
+/// feature): `{"tergm": {"min_proposals": 1000, ...}}`, `{"per_node": 2.0}`,
+/// `{"fixed": 5000}`.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(rename_all = "snake_case")
+)]
+#[non_exhaustive]
 pub enum StopControl {
     /// tergm's adaptive rule ([`TergmControl`]): fewer proposals per node as
     /// the population grows. The rule for parity with tergm.
     Tergm(TergmControl),
     /// A fixed number of proposals per node of the network at the start of
-    /// each step, rounded (at least one): the work grows with the population.
+    /// each step, rounded (at least one, and `u32::MAX` at most: a larger
+    /// product saturates there): the work grows with the population.
     /// The rule outside parity, with the number from
     /// [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate).
     PerNode(f64),
@@ -65,6 +78,7 @@ impl Stop {
                 }
                 Self::Count {
                     per_node: Some(k),
+                    // a placeholder: `start` sets it from the step's nodes
                     proposals: 1,
                 }
             }
@@ -83,7 +97,7 @@ impl Stop {
     }
 
     /// Called before the first proposal of a step, on a network of `n_nodes`
-    /// nodes.
+    /// nodes. A count per node saturates at `u32::MAX` proposals.
     pub(crate) fn start(&mut self, n_nodes: u32) {
         match self {
             Self::Tergm(s) => s.start(),
@@ -105,7 +119,7 @@ impl Stop {
         &mut self,
         proposal: u32,
         increment: f64,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> bool {
         match self {
             Self::Tergm(s) => s.after(proposal, increment, rng),
@@ -116,6 +130,11 @@ impl Stop {
 
 /// tergm's `control.simulate.formula.tergm()` settings of the stopping rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(default, deny_unknown_fields)
+)]
 pub struct TergmControl {
     /// `MCMC.burnin.min`: the test starts after this many proposals; it also
     /// sets the decay.
@@ -159,6 +178,10 @@ pub(crate) struct TergmStop {
 }
 
 impl TergmStop {
+    /// How close to `z_crit` a z is compared through the tail itself rather
+    /// than with `z_crit`: far above the bisection's error on `z_crit`.
+    const Z_CRIT_MARGIN: f64 = 1e-6;
+
     /// The rule with `control`.
     ///
     /// # Errors
@@ -193,9 +216,7 @@ impl TergmStop {
             extra_proposals: 0,
         })
     }
-}
 
-impl TergmStop {
     fn start(&mut self) {
         self.si = 0.0;
         self.si2 = 0.0;
@@ -205,12 +226,7 @@ impl TergmStop {
         self.extra_proposals = 0;
     }
 
-    fn after(
-        &mut self,
-        proposal: u32,
-        increment: f64,
-        rng: &mut (impl rand::Rng + ?Sized),
-    ) -> bool {
+    fn after(&mut self, proposal: u32, increment: f64, rng: &mut (impl Rng + ?Sized)) -> bool {
         let d = self.decay;
         self.sw *= d;
         self.si *= d;
@@ -223,8 +239,9 @@ impl TergmStop {
 
         if proposal >= self.control.min_proposals && self.finished == 0 {
             let z = self.z();
-            // NaN (0 / 0) never passes
-            let pass = if (z - self.z_crit).abs() > 1e-6 {
+            // NaN (0 / 0) never passes: it takes the `else` branch, where
+            // the tail of NaN is NaN, above no pval
+            let pass = if (z - self.z_crit).abs() > Self::Z_CRIT_MARGIN {
                 z < self.z_crit
             } else {
                 normal_upper_tail(z) > self.control.pval
@@ -241,9 +258,7 @@ impl TergmStop {
         }
         proposal + 1 >= self.control.max_proposals || self.finished > self.extra_proposals
     }
-}
 
-impl TergmStop {
     /// The mean increment over its standard error, from the decayed sums.
     fn z(&self) -> f64 {
         let mi = self.si / self.sw;

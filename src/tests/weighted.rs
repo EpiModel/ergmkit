@@ -18,15 +18,15 @@
 //! the propensities, most pairs expect far less than one edge, and an edge in
 //! such a pair is proposed for removal only when its pair is drawn.
 
-use super::DynNet;
-use super::proposal::{Proposal, Toggle};
+use crate::DynNet;
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::engine::dyadindep::Types;
+use crate::engine::{Proposal, Toggle};
 use crate::math::{eta_from, logistic};
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
-use rand::RngExt;
+use rand::{Rng, RngExt};
 use rand_distr::Distribution;
 use rand_distr::weighted::WeightedAliasIndex;
 
@@ -53,7 +53,8 @@ impl WeightedTnt {
     ///
     /// # Errors
     ///
-    /// If `uniform` is not in (0, 1], or no pair of types has a positive weight.
+    /// If `uniform` is not in (0, 1], no pair of types has a positive weight,
+    /// or as [`Types::of`].
     pub fn new(
         model: &Model,
         coefs: &Coefs,
@@ -63,7 +64,7 @@ impl WeightedTnt {
         if !(uniform > 0.0 && uniform <= 1.0) {
             return Err(Error::InvalidControl("uniform must be in (0, 1]"));
         }
-        let types = Types::of(attrs, model);
+        let types = Types::of(attrs, model)?;
         let n_types = types.len();
         let mut pair = NodePair::new(attrs);
         let mut changes = vec![0.0; model.len()];
@@ -131,7 +132,7 @@ impl WeightedTnt {
         self.uniform / self.n_dyads + self.q_dyad[pair]
     }
 
-    fn sample(&self, nw: &Network, rng: &mut (impl rand::Rng + ?Sized)) -> Dyad {
+    fn sample(&self, nw: &Network, rng: &mut (impl Rng + ?Sized)) -> Dyad {
         if rng.random_bool(self.uniform) {
             return nw.random_dyad(rng);
         }
@@ -156,8 +157,8 @@ impl WeightedTnt {
 }
 
 impl Proposal for WeightedTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
-        let nw = &dn.y;
+    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
+        let nw = dn.network();
         let edges = nw.n_edges() as f64;
         let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
             let dyad = self.sample(nw, rng);
@@ -180,7 +181,7 @@ impl Proposal for WeightedTnt {
         Toggle {
             dyad,
             in_network,
-            in_discord: dn.discord.contains(dyad),
+            in_discord: dn.discord().contains(dyad),
             logratio: (backward / forward).ln(),
         }
     }

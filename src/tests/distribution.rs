@@ -7,12 +7,14 @@
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 
+use super::weighted::WeightedTnt;
 use super::{StepFresh, fixed, per_node};
-use crate::SeedableRng;
 use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
-use crate::engine::{DiscordTnt, WeightedTnt};
+use crate::engine::DiscordTnt;
 use crate::network::Network;
-use crate::{Attributes, Dyad, DynNet, Model, Rng, StergmModel};
+use crate::{Attributes, Dyad, DynNet, Model, StergmModel};
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 const N: u32 = 4;
 const DYADS: [(u32, u32); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
@@ -92,7 +94,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
         .collect();
 
     let proposal = DiscordTnt::new(discordance_fraction).unwrap();
-    let mut rng = Rng::seed_from_u64(42);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(42);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(Y0));
@@ -149,7 +151,7 @@ fn structural_zero() {
         })
         .collect();
     let proposal = DiscordTnt::new(0.5).unwrap();
-    let mut rng = Rng::seed_from_u64(7);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(7);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dn = DynNet::new(N, edges_of(y0));
@@ -190,7 +192,7 @@ fn weighted_tnt_formation() {
     let form_coefs = crate::Coefs::new(&model.formation, &form).unwrap();
     let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
-        let mut rng = Rng::seed_from_u64(7);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(start));
@@ -235,7 +237,7 @@ fn separable_step() {
                 (form[0] * eu + c + pers[0] * ex).exp()
             })
             .collect();
-        let mut rng = Rng::seed_from_u64(17);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(17);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dn = DynNet::new(N, edges_of(Y0));
@@ -261,7 +263,7 @@ fn proposals_per_node() {
     };
     let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
     let mut dn = DynNet::new(40, []);
-    let mut rng = Rng::seed_from_u64(1);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
     assert_eq!(

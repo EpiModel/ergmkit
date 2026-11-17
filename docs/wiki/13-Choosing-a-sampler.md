@@ -161,5 +161,6 @@ Only tergm's chain uses `discordance_fraction`:
 
 - **The target:** every sampler aims at the step's distribution. They differ in how close they get within a
   step, and at what cost.
-- **Reproducibility:** every sampler gives the same chain from the same seed on Linux, macOS and Windows
+- **Reproducibility:** every sampler gives the same chain from the same seed on one platform, with the same
+  versions, and the same distributions across platforms and versions
   ([Reproducibility and tests](8-Reproducibility-and-tests.md)).

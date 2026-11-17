@@ -1,0 +1,69 @@
+//! The score of a proposed toggle, from a STERGM's parts.
+
+use super::{DynNet, Toggle};
+use crate::compile::parts::StergmParts;
+use crate::compile::term::Context;
+use crate::{Attributes, Model, StergmModel};
+
+/// The log acceptance odds of a toggle, before its proposal ratio, from a
+/// STERGM's parts: the linear predictor of its change statistics, on y & y0
+/// with the persistence model for a dyad of y0, on y | y0 with the formation
+/// model otherwise (on y without persistence), negated when it removes an
+/// edge.
+pub(crate) struct PartsScorer<'a> {
+    model: &'a StergmModel,
+    parts: &'a StergmParts,
+    attrs: &'a Attributes,
+    // zero between calls
+    scratch: Vec<f64>,
+}
+
+impl<'a> PartsScorer<'a> {
+    /// The scorer of `model` with its `parts`, on the population of `attrs`:
+    /// made for a step, it borrows them.
+    pub(crate) fn new(
+        model: &'a StergmModel,
+        parts: &'a StergmParts,
+        attrs: &'a Attributes,
+    ) -> Self {
+        let len = model
+            .formation
+            .len()
+            .max(model.persistence.as_ref().map_or(0, Model::len));
+        Self {
+            model,
+            parts,
+            attrs,
+            scratch: vec![0.0; len],
+        }
+    }
+
+    /// The log odds of `toggle` on `dn`.
+    #[inline]
+    pub(crate) fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
+        let formation = (&self.model.formation, self.parts.formation());
+        let ((model, parts), degrees) = match (&self.model.persistence, self.parts.persistence()) {
+            (Some(m), Some(p)) => {
+                if toggle.in_y0() {
+                    ((m, p), dn.persistence_degrees())
+                } else {
+                    (formation, dn.formation_degrees())
+                }
+            }
+            (None, None) => (formation, dn.network().degrees().expect("degrees tracked")),
+            _ => unreachable!("StergmParts::new pairs them"),
+        };
+        let ctx = Context {
+            degrees,
+            attrs: self.attrs,
+        };
+        let ip = parts.eta(
+            model,
+            &ctx,
+            toggle.dyad,
+            toggle.in_network,
+            &mut self.scratch[..model.len()],
+        );
+        if toggle.in_network { -ip } else { ip }
+    }
+}

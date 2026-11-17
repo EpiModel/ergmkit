@@ -27,7 +27,7 @@ classDiagram
     Model *-- AnyTerm : terms
     Parts *-- Plan : plan
     Parts *-- Coefs : coefs
-    DynNet *-- Network : y, discord
+    DynNet *-- Network : y, discord, drawn
     DynNet *-- Degrees : form, pers
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
@@ -42,17 +42,17 @@ classDiagram
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts`, `PartsScorer` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
-| `DynNet` | a step's state: y, the discord set, two degree sequences | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
+| `DynNet` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
 | `Toggle`, `DiscordTnt`, `FormationTnt` | a proposed toggle; the proposals | [`src/engine/proposal.rs`](../../src/engine/proposal.rs) |
+| `PartsScorer` | a toggle's score, from the parts | [`src/engine/scorer.rs`](../../src/engine/scorer.rs) |
 | `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
 | `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
-| `Rng` (public) | `rand_xoshiro`'s xoshiro256\*\* | [`src/rng.rs`](../../src/rng.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -187,7 +187,7 @@ classDiagram
     }
     class AbsDiff {
         attr: Numeric
-        pow: f64
+        pow: Pow
     }
     class DegRange {
         from: u32
@@ -293,10 +293,10 @@ table     t × t f64, row by row       t node types, at most 1,024
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.
 - **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
-- **`StergmParts`** holds the formation and persistence parts. **`PartsScorer`**, made for a step, borrows the
-  model, the parts and the attributes, and keeps a scratch vector (zero between calls) for the remainder's
-  change statistics. It scores a toggle with the persistence parts for a dyad of y₀ and the formation parts
-  otherwise.
+- **`StergmParts`** holds the formation and persistence parts. **`PartsScorer`**
+  ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
+  the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It
+  scores a toggle with the persistence parts for a dyad of y₀ and the formation parts otherwise.
 
 ## Network and dyads
 
@@ -338,6 +338,8 @@ DynNet                                   y₀, the network at the start of the s
   discord  Network                       y xor y₀: the dyads toggled an odd number of times in the step
   form     Degrees                       one degree per node of y ∪ y₀, which formation statistics read
   pers     Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
+  drawn    Network                       scratch: where the separable step draws its exact formation; kept
+                                         between steps for its allocation, its edges mean nothing
 ```
 
 **`Degrees` is not a network.** It is a `Vec<u32>`, one degree per node, for a network whose edges are never
@@ -497,11 +499,13 @@ Each replicate steps a clone of the model's `DynNet`, so the compiled model does
 replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one for the
 reference.
 
-## `Rng` and `Error` (public)
+## The generator and `Error` (public)
 
-- **`Rng`** ([`src/rng.rs`](../../src/rng.rs)) is `rand_xoshiro`'s xoshiro256\*\*: its state, four `u64`,
-  seeded by splitmix64 (`SeedableRng::seed_from_u64`). The draws on it are `rand`'s and `rand_distr`'s. It is passed explicitly to every call that draws: a clone repeats the original's draws, and independent streams
-  are independent `Rng`s.
+- **The generator** is the caller's: any `rand::Rng` (the major version `ergmkit::rand` re-exports). The crate
+  defines and exports none; its tests and examples use `rand_xoshiro`'s `Xoshiro256StarStar`, a
+  dev-dependency. The draws on it are `rand`'s and `rand_distr`'s. It is passed explicitly to every call that
+  draws: a clone of the generator repeats the original's draws, and independent streams are independent
+  generators.
 - **`Error`** ([`src/error.rs`](../../src/error.rs)) is one enum for every invalid input. Inputs are checked
   once, when a model is compiled or changed, so the structures above hold valid data and the step does not
   check them.

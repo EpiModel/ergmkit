@@ -15,7 +15,16 @@ struct Slot {
 pub(crate) struct EdgeIndex {
     slots: Vec<Slot>,
     mask: usize,
+    /// The number of keys.
+    len: usize,
 }
+
+/// The fewest slots of an index: small networks never grow it.
+const MIN_SLOTS: usize = 16;
+
+/// Slots per key, at least: a load factor of at most 1/2 keeps the probe
+/// runs short.
+const SLOTS_PER_KEY: usize = 2;
 
 /// The murmur3 finalizer's first half: enough to spread dyad keys.
 fn home(key: u64, mask: usize) -> usize {
@@ -29,10 +38,13 @@ fn home(key: u64, mask: usize) -> usize {
 impl EdgeIndex {
     /// An index sized for `capacity` edges without growing.
     pub(crate) fn with_capacity(capacity: usize) -> Self {
-        let n = (2 * capacity).next_power_of_two().max(16);
+        let n = (SLOTS_PER_KEY * capacity)
+            .next_power_of_two()
+            .max(MIN_SLOTS);
         Self {
             slots: vec![Slot::default(); n],
             mask: n - 1,
+            len: 0,
         }
     }
 
@@ -60,10 +72,11 @@ impl EdgeIndex {
         slots[i] = Slot { key, position };
     }
 
-    /// Adds `key` (not present) at `position`; `n_keys` is the number of
-    /// keys once added, to keep the load factor at most 1/2.
-    pub(crate) fn insert(&mut self, key: u64, position: u32, n_keys: usize) {
-        if 2 * n_keys > self.slots.len() {
+    /// Adds `key` (not present) at `position`, growing first if the key
+    /// would take the load factor above 1/2.
+    pub(crate) fn insert(&mut self, key: u64, position: u32) {
+        self.len += 1;
+        if SLOTS_PER_KEY * self.len > self.slots.len() {
             self.grow();
         }
         Self::insert_raw(&mut self.slots, self.mask, key, position);
@@ -99,6 +112,7 @@ impl EdgeIndex {
             j = (j + 1) & self.mask;
         }
         self.slots[i].key = 0;
+        self.len -= 1;
         Some(position)
     }
 
@@ -110,5 +124,6 @@ impl EdgeIndex {
 
     pub(crate) fn clear(&mut self) {
         self.slots.fill(Slot::default());
+        self.len = 0;
     }
 }

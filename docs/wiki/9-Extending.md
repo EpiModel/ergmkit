@@ -12,16 +12,22 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
 1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
    `is_dyad_independent() → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and
    `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the parts, both exact draws and
-   the separable step.
-2. **The enum:** one `AnyTerm` variant, and its name in the `built_in!` list, so that it is dispatched
-   statically (the macro writes the dispatch and the `From` impl).
-3. **The spec,** in `src/spec.rs`: a `TermSpec` variant; its JSON form (`RawTerm`'s fields, `TryFrom<RawTerm>`
-   and `From<TermSpec>`); its checks (`validate`); its statistics' names, as ergm writes them (`names`); and its
-   construction (`build`).
+   the separable step. `attributes()` must list every categorical column the term reads: the parts follow it,
+   so a missing one gives a stale table, and a stale `reads()` (the parts are not refreshed when that column
+   changes).
+2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
+   `AnyTerm` variant, the dispatch and the `From` impl).
+3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments
+   (`TermSpec::nodematch`); its JSON form (`RawTerm`'s fields, `TryFrom<RawTerm>` and `From<TermSpec>`); its
+   checks (`validate`); its statistics' names, as ergm writes them (`names`), and their number (`n_stats_of`,
+   which counts without writing the names); and its construction (`build`). `TermSpec` is non-exhaustive, so
+   a new variant breaks no caller.
 4. **The binding:** the formula parser (ergmkit-R's `compile_term()` in `R/spec.R`) maps ergm's arguments to the
    spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
-   against ergm's, and its exact draw's probabilities.
+   against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
+   `Plan::residual`, every term evaluated at every toggle) is the test that catches a wrong `split`, `node_eta`
+   or `attributes`: add the term to its models.
 
 **A degree term** (`degree(k)`, `gwdegree`): `Context::degrees` already holds what it needs. `split()` stays
 `None`, so it goes to the remainder.
@@ -30,7 +36,8 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
 column type in `Attributes` with a handle, a kind in the spec (`AttrSpec`, an `AttrColumn` variant, and its
-place in `spec::attribute_table` and in `CompiledStergm`'s arrivals), and the terms that read it. The parts
+place in `spec::Given`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s arrivals
+share), and the terms that read it. The parts
 work unchanged if the terms say their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)

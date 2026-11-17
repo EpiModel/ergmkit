@@ -25,11 +25,12 @@
 //! different orders, so they could in principle differ in the last bit; no
 //! test or benchmark chain ever has.
 
+use crate::compile::model::distinct;
 use crate::compile::pair::NodePair;
-use crate::compile::term::{Context, Split, Term};
-use crate::engine::Toggle;
+use crate::compile::term::{AnyTerm, Context, Split, Term};
 use crate::math::eta_from;
-use crate::{Attributes, CatId, Coefs, Dyad, DynNet, Error, Model, StergmCoefs, StergmModel};
+use crate::{Attributes, CatId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
+use std::ops::Range;
 
 /// The most node types of a table: beyond, the table terms go to the remainder
 /// (a table has `MAX_TYPES^2` cells).
@@ -39,7 +40,8 @@ pub(crate) const MAX_TYPES: usize = 1024;
 ///
 /// It follows from the term's [`Split`], which is the term's alone: a
 /// [`Split::Dyadic`] term goes to the [`Table`](Part::Table) if categorical,
-/// to the [`Residual`](Part::Residual) if not (`absdiff`).
+/// to the [`Residual`](Part::Residual) if not (`absdiff`), or if it names no
+/// attribute to make node types from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
     /// The same for every dyad (`c`).
@@ -78,35 +80,29 @@ impl Plan {
     pub fn new(model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
         let values = coefs.values();
         let mut parts: Vec<Part> = model
-            .terms
-            .iter()
-            .zip(&model.ranges)
+            .terms_with_ranges()
             .map(|(term, range)| match term.split() {
                 Some(Split::Constant) => Part::Constant,
                 // a numeric nodal term at -Inf would give -Inf * 0 at a node of value 0
                 Some(Split::Nodal)
-                    if term.is_categorical()
-                        || values[range.clone()].iter().all(|v| v.is_finite()) =>
+                    if term.is_categorical() || values[range].iter().all(|v| v.is_finite()) =>
                 {
                     Part::Nodal
                 }
-                Some(Split::Dyadic) if term.is_categorical() => Part::Table,
+                // without attributes there are no node types: the general case
+                Some(Split::Dyadic) if term.is_categorical() && !term.attributes().is_empty() => {
+                    Part::Table
+                }
                 _ => Part::Residual,
             })
             .collect();
-        let mut ids: Vec<CatId> = Vec::new();
-        for (term, _) in model
-            .terms
-            .iter()
-            .zip(&parts)
-            .filter(|(_, p)| **p == Part::Table)
-        {
-            for id in term.attributes() {
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-        }
+        let mut ids = distinct(
+            model
+                .terms()
+                .zip(&parts)
+                .filter(|(_, p)| **p == Part::Table)
+                .flat_map(|(term, _)| term.attributes()),
+        );
         let n_types = ids
             .iter()
             .try_fold(1usize, |n, &id| n.checked_mul(attrs.levels(id) as usize))
@@ -133,7 +129,7 @@ impl Plan {
     #[cfg(test)]
     pub fn residual(model: &Model) -> Self {
         Self {
-            parts: vec![Part::Residual; model.terms.len()],
+            parts: vec![Part::Residual; model.n_terms()],
             table: Vec::new(),
         }
     }
@@ -173,6 +169,10 @@ pub(crate) struct Parts {
     plan: Plan,
     // the plan's table attributes in the population's table
     ids: Vec<CatId>,
+    // the plan's number of node types
+    n_types: usize,
+    // the remainder's terms: their positions in the model, in its order
+    residual: Vec<usize>,
     coefs: Coefs,
     constant: f64,
     nodal: Vec<f64>,
@@ -191,18 +191,33 @@ impl Parts {
     ///
     /// # Panics
     ///
-    /// If `plan` does not have one part per term of `model`, or names an
-    /// attribute `attrs` lacks.
+    /// If `plan` does not have one part per term of `model`, has more than
+    /// [`MAX_TYPES`] node types, or names an attribute `attrs` lacks.
     pub fn with_plan(plan: Plan, model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
         assert_eq!(
             plan.parts.len(),
-            model.terms.len(),
+            model.n_terms(),
             "the plan has one part per term"
         );
+        let n_types = plan.n_types();
+        // a node's type is kept as a u16
+        assert!(
+            n_types <= MAX_TYPES,
+            "the plan has {MAX_TYPES} node types at most"
+        );
         let ids = table_ids(&plan, attrs).expect("the table's attributes");
+        let residual = plan
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| **p == Part::Residual)
+            .map(|(k, _)| k)
+            .collect();
         let mut parts = Self {
             plan,
             ids,
+            n_types,
+            residual,
             coefs: coefs.clone(),
             constant: 0.0,
             nodal: Vec::new(),
@@ -242,7 +257,7 @@ impl Parts {
         &'m self,
         model: &'m Model,
         part: Part,
-    ) -> impl Iterator<Item = (&'m crate::compile::term::AnyTerm, std::ops::Range<usize>)> {
+    ) -> impl Iterator<Item = (&'m AnyTerm, Range<usize>)> {
         model
             .terms_with_ranges()
             .zip(&self.plan.parts)
@@ -272,7 +287,7 @@ impl Parts {
     /// `T`: for each pair of types, the table terms' linear predictor at a
     /// dyad between two nodes of these types.
     fn compute_table(&self, model: &Model, attrs: &Attributes) -> Vec<f64> {
-        let t = self.plan.n_types();
+        let t = self.n_types;
         let codes: Vec<Vec<u32>> = (0..t).map(|k| self.plan.codes_of_type(k)).collect();
         let mut pair = NodePair::new(attrs);
         let mut table = vec![0.0; t * t];
@@ -346,28 +361,32 @@ impl Parts {
     /// New coefficients (of the same model): the parts whose coefficients
     /// changed are recomputed.
     pub(crate) fn set_coefs(&mut self, model: &Model, attrs: &Attributes, coefs: &Coefs) {
-        let mut changed = [false; 4];
-        for (range, part) in model.ranges.iter().zip(&self.plan.parts) {
-            if self.coefs.values()[range.clone()] != coefs.values()[range.clone()] {
-                changed[*part as usize] = true;
-            }
-        }
+        let (old, new) = (self.coefs.values(), coefs.values());
+        let changed = |part| {
+            self.terms_of(model, part)
+                .any(|(_, range)| old[range.clone()] != new[range])
+        };
+        let (constant, table, nodal) = (
+            changed(Part::Constant),
+            changed(Part::Table),
+            changed(Part::Nodal),
+        );
         self.coefs = coefs.clone();
-        if changed[Part::Constant as usize] {
+        if constant {
             self.constant = self.compute_constant(model, attrs);
         }
-        if changed[Part::Table as usize] {
+        if table {
             self.table = self.compute_table(model, attrs);
         }
-        if changed[Part::Nodal as usize] {
+        if nodal {
             self.nodal = self.all_nodal(model, attrs);
         }
     }
 
-    /// The nodal values and types of every node, after attributes changed.
-    pub(crate) fn refresh_all(&mut self, model: &Model, attrs: &Attributes) {
+    /// The nodal values of every node, after a numeric attribute changed: the
+    /// node types read categorical attributes only, so they stay.
+    pub(crate) fn refresh_nodal(&mut self, model: &Model, attrs: &Attributes) {
         self.nodal = self.all_nodal(model, attrs);
-        self.types = self.all_types(attrs);
     }
 
     /// The nodal values and types of `nodes`, after their attributes changed.
@@ -408,10 +427,11 @@ impl Parts {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
         if self.plan.has_table() {
-            let t = self.plan.n_types();
+            let t = self.n_types;
             eta += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
         }
-        for (term, range) in self.terms_of(model, Part::Residual) {
+        for &k in &self.residual {
+            let (term, range) = model.term(k);
             let out = &mut scratch[range.clone()];
             term.add_change(ctx, dyad, is_edge, out);
             eta += eta_from(0.0, out, &self.coefs.values()[range]);
@@ -441,7 +461,8 @@ impl StergmParts {
     pub fn new(model: &StergmModel, coefs: &StergmCoefs, attrs: &Attributes) -> Self {
         let persistence = match (&model.persistence, coefs.persistence()) {
             (Some(m), Some(c)) => Some(Parts::new(m, attrs, c)),
-            _ => None,
+            (None, None) => None,
+            _ => unreachable!("StergmModel::coefs pairs them"),
         };
         Self {
             formation: Parts::new(&model.formation, attrs, coefs.formation()),
@@ -477,69 +498,5 @@ impl StergmParts {
         std::iter::once(&mut self.formation)
             .chain(self.persistence.as_mut())
             .zip(model.models())
-    }
-}
-
-/// The log acceptance odds of a toggle, before its proposal ratio, from a
-/// STERGM's parts: the linear predictor of its change statistics, on y & y0
-/// with the persistence model for a dyad of y0, on y | y0 with the formation
-/// model otherwise (on y without persistence), negated when it removes an
-/// edge.
-pub(crate) struct PartsScorer<'a> {
-    model: &'a StergmModel,
-    parts: &'a StergmParts,
-    attrs: &'a Attributes,
-    // zero between calls
-    scratch: Vec<f64>,
-}
-
-impl<'a> PartsScorer<'a> {
-    pub(crate) fn new(
-        model: &'a StergmModel,
-        parts: &'a StergmParts,
-        attrs: &'a Attributes,
-    ) -> Self {
-        let len = model
-            .formation
-            .len()
-            .max(model.persistence.as_ref().map_or(0, Model::len));
-        Self {
-            model,
-            parts,
-            attrs,
-            scratch: vec![0.0; len],
-        }
-    }
-}
-
-impl PartsScorer<'_> {
-    /// The log odds of `toggle` on `dn`.
-    #[inline]
-    pub(crate) fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
-        let (model, parts, degrees) = match (&self.model.persistence, &self.parts.persistence) {
-            (Some(m), Some(p)) if toggle.in_y0() => (m, p, dn.persistence_degrees()),
-            (Some(_), Some(_)) => (
-                &self.model.formation,
-                &self.parts.formation,
-                dn.formation_degrees(),
-            ),
-            _ => (
-                &self.model.formation,
-                &self.parts.formation,
-                dn.network().degrees().expect("degrees tracked"),
-            ),
-        };
-        let ctx = Context {
-            degrees,
-            attrs: self.attrs,
-        };
-        let ip = parts.eta(
-            model,
-            &ctx,
-            toggle.dyad,
-            toggle.in_network,
-            &mut self.scratch[..model.len()],
-        );
-        if toggle.in_network { -ip } else { ip }
     }
 }

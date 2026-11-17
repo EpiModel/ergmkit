@@ -21,6 +21,10 @@ impl Term for Edges {
         true
     }
 
+    fn is_categorical(&self) -> bool {
+        true
+    }
+
     fn split(&self) -> Option<Split> {
         Some(Split::Constant)
     }
@@ -32,8 +36,9 @@ impl Term for Edges {
 pub(crate) struct NodeMatch {
     attr: Categorical,
     diff: bool,
-    /// the levels whose matches count (bit l for level l), for `diff = FALSE`
-    keep: u64,
+    /// the levels whose matches count (bit l for level l), for `diff = FALSE`;
+    /// `None` for every level
+    keep: Option<u64>,
 }
 
 impl NodeMatch {
@@ -42,7 +47,7 @@ impl NodeMatch {
         Self {
             attr,
             diff: false,
-            keep: u64::MAX,
+            keep: None,
         }
     }
 
@@ -51,7 +56,7 @@ impl NodeMatch {
         Self {
             attr,
             diff: true,
-            keep: u64::MAX,
+            keep: None,
         }
     }
 
@@ -69,7 +74,7 @@ impl NodeMatch {
         Self {
             attr,
             diff: false,
-            keep,
+            keep: Some(keep),
         }
     }
 }
@@ -86,14 +91,16 @@ impl Term for NodeMatch {
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         let a = codes[dyad.low() as usize];
-        if a == codes[dyad.high() as usize]
-            && (self.keep == u64::MAX || (a < 64 && self.keep >> a & 1 == 1))
-        {
+        if a == codes[dyad.high() as usize] && self.keep.is_none_or(|m| a < 64 && m >> a & 1 == 1) {
             out[if self.diff { a as usize } else { 0 }] += 1.0;
         }
     }
 
     fn is_dyad_independent(&self) -> bool {
+        true
+    }
+
+    fn is_categorical(&self) -> bool {
         true
     }
 
@@ -145,6 +152,10 @@ impl Term for NodeMix {
         true
     }
 
+    fn is_categorical(&self) -> bool {
+        true
+    }
+
     fn attributes(&self) -> Vec<CatId> {
         vec![self.attr.id]
     }
@@ -184,6 +195,10 @@ impl Term for NodeFactor {
     }
 
     fn is_dyad_independent(&self) -> bool {
+        true
+    }
+
+    fn is_categorical(&self) -> bool {
         true
     }
 

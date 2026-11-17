@@ -13,8 +13,8 @@
 //! Terms see the network through a [`Context`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
-//! triangles) would extend the context with a neighbourhood view; see the
-//! crate's `DESIGN.md`.
+//! triangles) would extend the context with a neighbourhood view; see
+//! `docs/wiki/9-Extending.md`.
 
 mod degree;
 mod dyadic;
@@ -67,16 +67,15 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// of its two nodes. Exact draws need every term to be.
     fn is_dyad_independent(&self) -> bool;
 
-    /// The attributes the term reads.
+    /// The categorical attributes the term reads: the parts follow them, a
+    /// table's node types and what to recompute when a column changes.
     fn attributes(&self) -> Vec<CatId> {
         Vec::new()
     }
 
     /// Whether the change statistics read categorical attributes only. The
     /// exact draw by node types needs that; numeric terms say no.
-    fn is_categorical(&self) -> bool {
-        true
-    }
+    fn is_categorical(&self) -> bool;
 
     /// The term's [`Split`]; `None` for a dyad-dependent term, which goes to
     /// the remainder and cannot be drawn by thinning.
@@ -87,7 +86,7 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// For a [`Split::Nodal`] term: the part of eta of `node`, with the term's
     /// coefficients `coefs` (its slice of the model's).
     fn node_eta(&self, _attrs: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
-        0.0
+        unreachable!("a Split::Nodal term implements node_eta")
     }
 
     /// For a [`Split::Nodal`] term: adds the part of eta of every node to
@@ -98,8 +97,8 @@ pub(crate) trait Term: Debug + Send + Sync {
         }
     }
 
-    /// For a [`Split::Dyadic`] term: an upper bound of its part of eta over
-    /// every dyad, 0 or more, with the term's coefficients `coefs`.
+    /// For a term that can end in the remainder: an upper bound of its part of
+    /// eta over every dyad, 0 or more, with the term's coefficients `coefs`.
     fn eta_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
         f64::INFINITY
     }
@@ -115,30 +114,20 @@ pub(crate) fn largest_coef(coefs: &[f64]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// A term of a [`Model`](crate::Model), dispatched statically. The terms
-/// convert into it (`Model::new().with(Edges)`).
-#[derive(Debug)]
-pub(crate) enum AnyTerm {
-    /// [`Edges`].
-    Edges(Edges),
-    /// [`NodeMatch`].
-    NodeMatch(NodeMatch),
-    /// [`NodeFactor`].
-    NodeFactor(NodeFactor),
-    /// [`DegRange`].
-    DegRange(DegRange),
-    /// [`Isolates`].
-    Isolates(Isolates),
-    /// [`NodeMix`].
-    NodeMix(NodeMix),
-    /// [`NodeCov`].
-    NodeCov(NodeCov),
-    /// [`AbsDiff`].
-    AbsDiff(AbsDiff),
-}
-
+/// The built-in terms, each named once: writes [`AnyTerm`] (one variant per
+/// term), the `From` impls and the `dispatch!` macro.
 macro_rules! built_in {
     ($($variant:ident),*) => {
+        /// A term of a [`Model`](crate::Model), dispatched statically. The
+        /// terms convert into it (`Model::new().with(Edges)`).
+        #[derive(Clone, Debug)]
+        pub(crate) enum AnyTerm {
+            $(
+                #[doc = concat!("[`", stringify!($variant), "`].")]
+                $variant($variant),
+            )*
+        }
+
         $(impl From<$variant> for AnyTerm {
             fn from(term: $variant) -> Self {
                 Self::$variant(term)

@@ -52,6 +52,8 @@ ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
 their levels in code order. It is the language-agnostic description bindings build, JSON with the `serde`
 feature (see [The model spec](#the-model-spec-json) below). It gives ergm's names of its statistics, so a fit's
 coefficients map onto it by name (`coefs_by_name`), and its change statistics on a network (`change_stats`).
+The `Control` and the calibration's settings are data too with that feature, and its report writes, so a
+binding can save how a run was made.
 
 **The R package** is [ergmkit-R](https://github.com/EpiModel/ergmkit-R) (package `ergmkit`): ergm
 formulas and fits become specs, and compiled models take and return edgelists. It stops at statnet:
@@ -61,17 +63,24 @@ applications built on it live elsewhere.
 at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
 models, the network steps then run 8 to 9 times faster than with tergm.
 
-**Reproducible chains.** The same seed gives the same chain on Linux, macOS and Windows: the same random
-numbers, the same floating-point operations and the same edge order. `src/tests/golden.rs` records digests of
-tergm's step and of the draw by types, so a change to their chains fails the tests, and `tests/compiled.rs` gets
-the same digests through the public API, from specs. The other draws have exact-distribution tests.
+**Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
+the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
+fixed order. Across platforms, ergmkit versions and dependency updates, chains are statistically equivalent, not
+bit-identical: they sample the same distributions. Logarithms, exponentials and powers are std's, which call the
+platform's math library, and a new `rand` or `rand_distr` may change the values of its draws. The statistical
+tests (exact distributions on small networks, the exact draws' edge probabilities) check the distributions on
+Linux, macOS and Windows.
 
-CI runs the digests on Linux (x86-64), macOS (arm64) and Windows (x86-64). Logarithms, exponentials and powers
-come from the platform's math library, so a platform whose library rounds differently could give other chains.
-`erfc`, which std lacks, comes from the `libm` crate: the same code on every platform.
+`src/tests/golden.rs` and `tests/compiled.rs` record digests of tergm's step and of the draw by types, on Linux
+x86-64. They are regression tests: a refactor meant to leave the chains alone is checked by equality, and a
+change meant to alter them records new digests once the statistical tests pass
+([CONTRIBUTING.md](CONTRIBUTING.md)). Other platforms skip them.
 
-Four dependencies, `rand_xoshiro` (the generator), `rand` and `rand_distr` (the draws), which bring
-`rand_core` and `num-traits`, and `libm` (for `erfc`); `serde` optional. No `unsafe`.
+`erfc`, which std has no stable version of, comes from the `libm` crate. `libm` serves for nothing else: its
+README advises depending on it only for what std lacks.
+
+Three dependencies, `rand` and `rand_distr` (the draws), which bring `rand_core` and `num-traits`, and `libm`
+(for `erfc`); `serde` optional. The generator is the caller's: any `rand::Rng`. No `unsafe`.
 
 ```sh
 cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
@@ -80,14 +89,18 @@ cargo doc --open                                 # the public API
 cargo doc --open --document-private-items        # with the internals
 ```
 
-Use `-j1` on small machines.
+Use `-j1` on small machines. [CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs, and what a change
+to the recorded chains needs.
 
 ## Example
 
-`examples/stergm.rs`, one year of weekly steps:
+`examples/stergm.rs`, one year of weekly steps. Any `rand::Rng` works; the example uses `rand_xoshiro`'s
+generator, which you add as a dependency:
 
 ```rust
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelSpec, Rng, SeedableRng, TermSpec};
+use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 let n = 1_000;
 let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
@@ -98,8 +111,8 @@ let formation = ModelSpec::new(
     vec![age],
     vec![
         TermSpec::Edges,
-        TermSpec::NodeMatch { attr: "age.grp".into(), diff: false, levels: None },
-        TermSpec::NodeFactor { attr: "age.grp".into() },
+        TermSpec::nodematch("age.grp"),
+        TermSpec::nodefactor("age.grp"),
         TermSpec::Concurrent,
     ],
 );
@@ -109,15 +122,15 @@ let form_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
 let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
 let mut model = CompiledStergm::new(
-    (&formation, &form_coefs),
-    Some((&persistence, &[3.0])),
+    ModelInput::new(&formation, &form_coefs),
+    Some(ModelInput::new(&persistence, &[3.0])),
     n,
     vec![("age.grp".into(), codes)],
     [],
     Control::default(),
 )
 .expect("a valid model");
-let mut rng = Rng::seed_from_u64(1);
+let mut rng = Xoshiro256StarStar::seed_from_u64(1);
 for _ in 0..52 {
     model.step(&mut rng).expect("a step");
 }
@@ -195,16 +208,15 @@ file, maps coefficients by name and simulates a year of steps (`cargo run --exam
 
 ## Layout
 
-```
+```text
 src/
   lib.rs          crate docs, the public API (re-exports)
   spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
                   names, coefficients by name, change statistics, JSON with `serde`; the attribute table
-                  from named columns
-  compiled.rs     CompiledStergm, the one entry point, and its Control, Mode and Draw
+                  from named columns (Given: the one intake of columns)
+  compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
-  rng.rs          Rng (rand_xoshiro's xoshiro256**, splitmix64 seeding), a value passed explicitly
   dyad.rs         Dyad (unordered pair, smaller id first)
   network/        Network (+ index.rs, the edge index), read-only outside the crate; Degrees, one degree
                   per node of a step's y | y0 and y & y0, whose edges are not stored
@@ -215,18 +227,19 @@ src/
                     degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
     model.rs        Model (a list of terms), Coefs (with structural zeros), StergmModel, StergmCoefs
     pair.rs         NodePair: two nodes without edges, a term's change statistics for given attributes
-    parts.rs        Plan and Parts: the linear predictor's precomputed parts, and the scorer on them
+    parts.rs        Plan and Parts: the linear predictor's precomputed parts
   engine/         the algorithms that run on it (crate-private):
     mod.rs          DynNet: tergm's chain, the separable step, the exact draw in place of a step
     proposal.rs     DiscordTnt, FormationTnt (the separable step's formation chain)
+    scorer.rs       PartsScorer: a toggle's score, from the parts
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop
     thinning.rs     the exact draw by Poisson thinning, on the parts
     dyadindep.rs    the exact draw by node types, and its DrawCache
-    weighted.rs     WeightedTnt (experiment, test-only)
   tests/          tests of the internals:
     golden.rs       reference chains, as digests
     distribution.rs exact distributions on a 4-node network: tergm's step, the separable step,
                     WeightedTnt, a structural zero; proposals per node
+    weighted.rs     WeightedTnt (experiment): TNT with non-edges drawn by propensity
     thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
                     numeric structural zero
     parts.rs        plans from specs; the chain on parts = the per-term chain
@@ -236,7 +249,7 @@ src/
     calibration.rs  the flows against the statistics' changes; the decision on made-up replicates
 tests/            tests of the public API:
   compiled.rs     specs give the recorded reference chains; controls and inputs that are refused; exact
-                  draws across population changes
+                  draws across population changes; clones; the controls as JSON
   spec.rs         specs: names, coefficients by name, change statistics, blocks, validation, JSON, the
                   example file
   calibration.rs  a calibration on a small network; the steps and settings it refuses
@@ -264,9 +277,15 @@ examples/
 - **R:** the package ergmkit, in its own repository (ergmkit-R).
 - **Changes** between versions: `CHANGELOG.md`.
 
+## Citing
+
+Cite ergmkit with `CITATION.cff` (GitHub's "Cite this repository" button reads it).
+
 ## License
 
 GPL-3.0 (`LICENSE`), as ergm and tergm.
+
+Copyright (C) 2026 Adrien Le Guillou
 
 ergmkit is written from scratch. It reimplements simulations of statnet's ergm and tergm (statnet.org) and is
 tested against them: their terms and change statistics, and tergm's time step (discordTNT proposals and tergm's

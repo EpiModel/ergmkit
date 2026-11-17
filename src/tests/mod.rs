@@ -10,12 +10,13 @@ mod golden;
 mod parts;
 mod spec;
 mod thinning;
+mod weighted;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynNet, Error, Rng, StergmCoefs, StergmModel, StergmParts, StopControl,
-    TergmControl,
+    Attributes, DynNet, Error, StergmCoefs, StergmModel, StergmParts, StopControl, TergmControl,
 };
+use rand_xoshiro::Xoshiro256StarStar;
 
 /// The engine's steps on parts built for the call, from a model and its
 /// coefficients: what the tests compare the compiled model with.
@@ -28,7 +29,7 @@ pub(crate) trait StepFresh {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut Xoshiro256StarStar,
     ) -> u32;
 
     /// One separable step.
@@ -38,7 +39,7 @@ pub(crate) trait StepFresh {
         coefs: &StergmCoefs,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut Xoshiro256StarStar,
     ) -> u32;
 }
 
@@ -50,7 +51,7 @@ impl StepFresh for DynNet {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut Xoshiro256StarStar,
     ) -> u32 {
         let parts = StergmParts::new(model, coefs, attrs);
         self.step_chain(model, &parts, attrs, proposal, stop, rng)
@@ -62,7 +63,7 @@ impl StepFresh for DynNet {
         coefs: &StergmCoefs,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut Rng,
+        rng: &mut Xoshiro256StarStar,
     ) -> u32 {
         let parts = StergmParts::new(model, coefs, attrs);
         self.step_separable(model, &parts, attrs, stop, rng)

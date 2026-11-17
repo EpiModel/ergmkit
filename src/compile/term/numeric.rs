@@ -44,6 +44,12 @@ impl Term for NodeCov {
         coefs[0] * attrs.values(self.attr.id)[node as usize]
     }
 
+    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
+            *o += coefs[0] * x;
+        }
+    }
+
     /// The part is 0 or -Inf with a -Inf coefficient (the only case where
     /// it is not a nodal value: see [`Plan`](crate::compile::parts::Plan)).
     fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
@@ -53,10 +59,37 @@ impl Term for NodeCov {
             f64::INFINITY
         }
     }
+}
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
-            *o += coefs[0] * x;
+/// The exponent of an [`AbsDiff`], told apart when the term is made: 1 and 2
+/// are exact and need no call; any other is std's `powf`, as `exp` and `ln`
+/// are elsewhere (see `math.rs`).
+#[derive(Clone, Copy, Debug)]
+enum Pow {
+    One,
+    Two,
+    Other(f64),
+}
+
+impl Pow {
+    fn new(pow: f64) -> Self {
+        // exactly 1 or 2, by their bits: any other value takes the general case
+        if pow.to_bits() == 1f64.to_bits() {
+            Self::One
+        } else if pow.to_bits() == 2f64.to_bits() {
+            Self::Two
+        } else {
+            Self::Other(pow)
+        }
+    }
+
+    /// `d` to the exponent, for `d >= 0`.
+    #[inline]
+    fn of(self, d: f64) -> f64 {
+        match self {
+            Self::One => d,
+            Self::Two => d * d,
+            Self::Other(p) => d.powf(p),
         }
     }
 }
@@ -65,13 +98,16 @@ impl Term for NodeCov {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AbsDiff {
     attr: Numeric,
-    pow: f64,
+    pow: Pow,
 }
 
 impl AbsDiff {
     /// `absdiff(attr, pow)`; ergm's default `pow` is 1.
     pub fn new(attr: Numeric, pow: f64) -> Self {
-        Self { attr, pow }
+        Self {
+            attr,
+            pow: Pow::new(pow),
+        }
     }
 }
 
@@ -82,9 +118,9 @@ impl Term for AbsDiff {
 
     fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let x = ctx.attrs.values(self.attr.id);
-        out[0] += (x[dyad.low() as usize] - x[dyad.high() as usize])
-            .abs()
-            .powf(self.pow);
+        out[0] += self
+            .pow
+            .of((x[dyad.low() as usize] - x[dyad.high() as usize]).abs());
     }
 
     fn is_dyad_independent(&self) -> bool {
@@ -111,6 +147,6 @@ impl Term for AbsDiff {
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
                 (lo.min(v), hi.max(v))
             });
-        coefs[0] * (hi - lo).max(0.0).powf(self.pow)
+        coefs[0] * self.pow.of((hi - lo).max(0.0))
     }
 }

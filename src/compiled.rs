@@ -16,14 +16,29 @@ use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
-use crate::spec::attribute_table;
+use crate::spec::{Given, attribute_table};
+use rand::Rng;
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
+
 use crate::{
-    AttrColumn, Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmModel,
-    StergmParts, StopControl,
+    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmModel, StergmParts,
+    StopControl,
 };
 
 /// How a compiled STERGM steps.
+///
+/// With the `serde` feature it reads and writes as data, a field left out
+/// taking its default: `{"mode": "separable", "stop": {"per_node": 2.0}}`.
+/// Reading does not check the settings:
+/// [`CompiledStergm::new`](CompiledStergm::new) and
+/// [`set_control`](CompiledStergm::set_control) do.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(default, deny_unknown_fields)
+)]
 pub struct Control {
     /// How many Metropolis-Hastings proposals a step makes: tergm's chain, and
     /// the formation chain of the separable step.
@@ -48,7 +63,16 @@ impl Default for Control {
 }
 
 /// How a time step is drawn.
+///
+/// More modes may come: match with a wildcard arm. As data (the `serde`
+/// feature): `"chain"`, `"separable"`, `{"exact": "thinning"}`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(rename_all = "snake_case")
+)]
+#[non_exhaustive]
 pub enum Mode {
     /// tergm's single chain over formation and persistence (discordTNT), or
     /// over the formation model alone on the current network without a
@@ -70,9 +94,18 @@ pub enum Mode {
     Exact(Draw),
 }
 
-/// How an exact draw from a dyad-independent model is made. Both give every
+/// How an exact draw from a dyad-independent model is made. Each gives every
 /// dyad its probability, independently.
+///
+/// More draws may come: match with a wildcard arm. As data (the `serde`
+/// feature): `"thinning"`, `"types"`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(rename_all = "snake_case")
+)]
+#[non_exhaustive]
 pub enum Draw {
     /// By Poisson thinning over node pairs: any attributes, no kept state.
     #[default]
@@ -84,9 +117,33 @@ pub enum Draw {
     Types,
 }
 
+/// A model spec and its coefficients, in the spec's statistic order: the
+/// formation or the persistence model of [`CompiledStergm::new`].
+///
+/// It borrows both: compiling copies what it keeps.
+#[derive(Clone, Copy, Debug)]
+pub struct ModelInput<'a> {
+    /// The model's spec.
+    pub spec: &'a ModelSpec,
+    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]):
+    /// -Inf for a structural zero.
+    pub coefs: &'a [f64],
+}
+
+impl<'a> ModelInput<'a> {
+    /// The spec `spec` with the coefficients `coefs`.
+    #[must_use]
+    pub fn new(spec: &'a ModelSpec, coefs: &'a [f64]) -> Self {
+        Self { spec, coefs }
+    }
+}
+
 /// A STERGM compiled for a simulation: its specs and models, their parts, the
 /// attributes, the network and the step's controls, kept from step to step.
-#[derive(Debug)]
+///
+/// A clone is an independent copy of the whole state: replicates fork from
+/// one compiled model, each stepped with its own generator.
+#[derive(Clone, Debug)]
 pub struct CompiledStergm {
     formation: ModelSpec,
     persistence: Option<ModelSpec>,
@@ -103,9 +160,7 @@ pub struct CompiledStergm {
 impl CompiledStergm {
     /// Compiles a STERGM on the network of `edges` (distinct dyads) on
     /// `n_nodes` nodes:
-    /// - `formation`: the formation model's spec and its coefficients, one per
-    ///   statistic of the spec ([`ModelSpec::n_stats`]; -Inf for a structural
-    ///   zero);
+    /// - `formation`: the formation model's spec and its coefficients;
     /// - `persistence`: the same for the persistence model, or `None` for a
     ///   duration-1 network (the formation model alone);
     /// - `columns`: the nodes' attributes by name, every attribute of the
@@ -121,8 +176,8 @@ impl CompiledStergm {
     /// or `control` is invalid or does not fit the model (see
     /// [`set_control`](Self::set_control)).
     pub fn new(
-        formation: (&ModelSpec, &[f64]),
-        persistence: Option<(&ModelSpec, &[f64])>,
+        formation: ModelInput<'_>,
+        persistence: Option<ModelInput<'_>>,
         n_nodes: u32,
         columns: Columns,
         edges: impl IntoIterator<Item = Dyad>,
@@ -131,27 +186,25 @@ impl CompiledStergm {
         if n_nodes < 2 {
             return Err(Error::TooFewNodes(n_nodes));
         }
-        let (form_spec, form_values) = formation;
-        let specs: Vec<&ModelSpec> = std::iter::once(form_spec)
-            .chain(persistence.map(|p| p.0))
+        let specs: Vec<&ModelSpec> = std::iter::once(formation.spec)
+            .chain(persistence.map(|p| p.spec))
             .collect();
         let attrs = attribute_table(&specs, n_nodes as usize, columns)?;
         let model = StergmModel {
-            formation: form_spec.build(&attrs)?,
-            persistence: persistence
-                .map(|(spec, _)| spec.build(&attrs))
-                .transpose()?,
+            formation: formation.spec.build(&attrs)?,
+            persistence: persistence.map(|p| p.spec.build(&attrs)).transpose()?,
         };
         let pers_values = persistence
-            .map(|(spec, values)| spec.model_coefs(values))
+            .map(|p| p.spec.model_coefs(p.coefs))
             .transpose()?;
-        let coefs = model.coefs(&form_spec.model_coefs(form_values)?, pers_values.as_deref())?;
+        let form_values = formation.spec.model_coefs(formation.coefs)?;
+        let coefs = model.coefs(&form_values, pers_values.as_deref())?;
         let dn = DynNet::of(Network::checked(n_nodes, edges)?);
         let parts = StergmParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
-            formation: form_spec.clone(),
-            persistence: persistence.map(|p| p.0.clone()),
+            formation: formation.spec.clone(),
+            persistence: persistence.map(|p| p.spec.clone()),
             model,
             parts,
             attrs,
@@ -247,15 +300,12 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Updates the parts after the attributes changed at `nodes` (every node
-    /// if `None`); only the parts that read `attr`, if given.
-    fn refresh(&mut self, attr: Option<CatId>, nodes: Option<&[u32]>) {
+    /// Updates the parts that read the categorical attribute `attr`, after
+    /// it changed at `nodes`.
+    fn refresh(&mut self, attr: CatId, nodes: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
-            if attr.is_none_or(|id| p.reads(m, id)) {
-                match nodes {
-                    Some(nodes) => p.refresh(m, &self.attrs, nodes),
-                    None => p.refresh_all(m, &self.attrs),
-                }
+            if p.reads(m, attr) {
+                p.refresh(m, &self.attrs, nodes);
             }
         }
     }
@@ -285,7 +335,7 @@ impl CompiledStergm {
             .map(|v| v as u32)
             .collect();
         if !changed.is_empty() {
-            self.refresh(Some(attr.id), Some(&changed));
+            self.refresh(attr.id, &changed);
         }
         Ok(())
     }
@@ -302,7 +352,7 @@ impl CompiledStergm {
     pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
         let attr = self.attrs.get_categorical(name)?;
         self.attrs.set_codes_at(attr, nodes, codes)?;
-        self.refresh(Some(attr.id), Some(nodes));
+        self.refresh(attr.id, nodes);
         Ok(())
     }
 
@@ -319,7 +369,10 @@ impl CompiledStergm {
             return Ok(());
         }
         self.attrs.insert_numeric(name, values)?;
-        self.refresh(None, None);
+        // the nodal values only: a numeric attribute makes no node type
+        for (p, m) in self.parts.each_with(&self.model) {
+            p.refresh_nodal(m, &self.attrs);
+        }
         Ok(())
     }
 
@@ -349,9 +402,11 @@ impl CompiledStergm {
     /// # Errors
     ///
     /// If a column is missing, unknown, of the wrong kind or length, or has a
-    /// code or value out of range (then nothing changes).
+    /// code or value out of range, or the population would pass `u32::MAX`
+    /// nodes ([`Error::TooManyNodes`]); then nothing changes.
     pub fn add_nodes(&mut self, n_new: u32, columns: Columns) -> Result<(), Error> {
-        let (codes, values) = self.arrivals(columns, n_new)?;
+        check_n_nodes(self.attrs.n_nodes(), n_new)?;
+        let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
         let kept: Vec<u32> = (0..self.attrs.n_nodes() as u32).collect();
         self.attrs.push_nodes(n_new as usize, &codes, &values)?;
         self.dn.add_nodes(n_new);
@@ -378,7 +433,8 @@ impl CompiledStergm {
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<(), Error> {
         let kept = kept_nodes(self.attrs.n_nodes(), deleted)?;
-        let (codes, values) = self.arrivals(columns, n_new)?;
+        check_n_nodes(kept.len(), n_new)?;
+        let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
         let mut attrs = self.attrs.subset(&kept);
         attrs.push_nodes(n_new as usize, &codes, &values)?;
         if attrs.n_nodes() < 2 {
@@ -394,65 +450,47 @@ impl CompiledStergm {
     /// The columns of `n_new` arrivals in the table's order: the categorical
     /// ones (codes), then the numeric ones (values). Without arrivals, the
     /// columns may be left out.
-    #[allow(clippy::type_complexity)]
-    fn arrivals(
-        &self,
-        columns: Columns,
-        n_new: u32,
-    ) -> Result<(Vec<Vec<u32>>, Vec<Vec<f64>>), Error> {
-        let mut given: std::collections::HashMap<String, AttrColumn> =
-            std::collections::HashMap::new();
-        for (name, column) in columns {
-            let known = self.attrs.categorical_names().contains(&name.as_str())
-                || self.attrs.numeric_names().contains(&name.as_str());
-            if !known {
-                return Err(Error::UnknownAttribute(name));
-            }
-            if given.insert(name.clone(), column).is_some() {
-                return Err(Error::InvalidSpec(format!(
-                    "attribute `{name}` given twice"
-                )));
-            }
-        }
-        let mut take = |name: &str, empty: AttrColumn| match given.remove(name) {
-            Some(column) => Ok(column),
-            None if n_new == 0 => Ok(empty),
-            None => Err(Error::MissingAttribute(name.to_owned())),
-        };
-        let wrong_kind = |name: &str, kind: &str| {
-            Error::InvalidSpec(format!("attribute `{name}`: expected {kind}"))
-        };
-        let mut codes = Vec::new();
-        for name in self.attrs.categorical_names() {
-            match take(name, AttrColumn::Codes(Vec::new()))? {
-                AttrColumn::Codes(c) => codes.push(c),
-                AttrColumn::Values(_) => return Err(wrong_kind(name, "codes")),
-            }
-        }
-        let mut values = Vec::new();
-        for name in self.attrs.numeric_names() {
-            match take(name, AttrColumn::Values(Vec::new()))? {
-                AttrColumn::Values(v) => values.push(v),
-                AttrColumn::Codes(_) => return Err(wrong_kind(name, "values")),
-            }
-        }
-        Ok((codes, values))
+    fn arrivals(&self, columns: Columns, n_new: u32) -> Result<Arrivals, Error> {
+        let (categorical, numeric) = (self.attrs.categorical_names(), self.attrs.numeric_names());
+        let mut given = Given::new(columns, |name| {
+            categorical.contains(&name) || numeric.contains(&name)
+        })?;
+        let optional = n_new == 0;
+        Ok(Arrivals {
+            codes: categorical
+                .iter()
+                .map(|name| given.codes(name, optional))
+                .collect::<Result<_, _>>()?,
+            values: numeric
+                .iter()
+                .map(|name| given.values(name, optional))
+                .collect::<Result<_, _>>()?,
+        })
     }
 
     /// One time step: returns the number of MH proposals (of formation, for a
-    /// separable step; 0 for an exact draw). `rng` is any `rand` generator;
-    /// the recorded chains use [`Rng`](crate::Rng).
+    /// separable step; 0 for an exact draw). `rng` is any [`rand::Rng`]: the
+    /// caller picks the generator and seeds it.
+    ///
+    /// [`StopControl::PerNode`] makes at most `u32::MAX` proposals (its number
+    /// saturates there). A separable step whose formation is a chain makes 0
+    /// proposals from a complete network, which has no dyad left to form.
     ///
     /// # Errors
     ///
-    /// If a draw by thinning (an exact draw by thinning, or a separable step's
-    /// formation drawn exactly) finds its rate of candidates overflows: the
-    /// coefficients, with the nodal values, are too large. The error comes
-    /// before any change, so the network is left as it was. Nothing else
-    /// fails: [`set_control`](Self::set_control) checks that the model can be
-    /// stepped this way, but the rate depends on the coefficients and the
-    /// nodes, which change after it.
-    pub fn step(&mut self, rng: &mut (impl rand::Rng + ?Sized)) -> Result<u32, Error> {
+    /// tergm's chain ([`Mode::Chain`]) never fails. The others can, on what
+    /// [`set_control`](Self::set_control) cannot check because it depends on
+    /// the coefficients and the nodes, which change after it; the error comes
+    /// before any change, so the network is left as it was:
+    /// - a draw by thinning (`Exact(Draw::Thinning)`, or a separable step's
+    ///   formation drawn exactly) whose rate of candidates overflows, or is
+    ///   far too large for the draw to end (a million per dyad), or whose node
+    ///   weights are not valid: the coefficients, with the nodal values, are
+    ///   too large ([`Error::Unsupported`]);
+    /// - a draw by types (`Exact(Draw::Types)`) whose attributes' ranges of
+    ///   codes multiply to more than 2^64 ([`Error::Unsupported`]): draw by
+    ///   thinning instead.
+    pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {
         match self.control.mode {
             Mode::Chain => Ok(self.dn.step_chain(
                 &self.model,
@@ -496,9 +534,9 @@ impl CompiledStergm {
     pub fn calibrate(
         &self,
         calibration: &Calibration,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
-        calibration.check()?;
+        calibration.validate()?;
         let separable = match self.control.mode {
             Mode::Chain => false,
             Mode::Separable if !thinning::can_draw(&self.model.formation) => true,
@@ -548,4 +586,23 @@ impl CompiledStergm {
             self.parts.persistence().map_or(0, |p| p.plan().n_types()),
         )
     }
+}
+
+/// The attributes of arriving nodes, one column per attribute of the table,
+/// in its order.
+struct Arrivals {
+    /// The codes of each categorical attribute.
+    codes: Vec<Vec<u32>>,
+    /// The values of each numeric attribute.
+    values: Vec<Vec<f64>>,
+}
+
+/// Checks that `n_nodes` nodes and `n_new` arrivals are a population a `u32`
+/// counts.
+fn check_n_nodes(n_nodes: usize, n_new: u32) -> Result<(), Error> {
+    let total = n_nodes as u64 + u64::from(n_new);
+    if total > u64::from(u32::MAX) {
+        return Err(Error::TooManyNodes(total));
+    }
+    Ok(())
 }

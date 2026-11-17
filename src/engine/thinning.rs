@@ -30,9 +30,18 @@ use crate::compile::term::{Context, Term};
 use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::{Attributes, Dyad, Error, Model};
-use rand::RngExt;
+use rand::{Rng, RngExt};
 use rand_distr::weighted::WeightedAliasIndex;
 use rand_distr::{Distribution, Exp1};
+
+/// The most candidates per dyad a draw may expect. The rate is the expected
+/// number of candidates, one loop turn each, so a finite but huge rate would
+/// never end. Per dyad, it is about exp of eta's upper bound: 1e6 is a bound
+/// near 14, where every dyad is an edge but a few in a million, or looser
+/// than the model by as much; the draw then costs a million passes over the
+/// dyads. The tests' models stay below 4. A large network is slow well below
+/// this: it only refuses what cannot be meant.
+const MAX_CANDIDATES_PER_DYAD: f64 = 1e6;
 
 /// Whether every term of `model` splits into parts (constant, nodal, table or
 /// a bounded remainder), so that it can be drawn by thinning: every
@@ -54,7 +63,7 @@ pub(crate) fn draw_dyadindep_thinned(
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
-    rng: &mut (impl rand::Rng + ?Sized),
+    rng: &mut (impl Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
@@ -70,14 +79,15 @@ pub(crate) fn draw_dyadindep_thinned(
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
-/// overflows. `nw` is then left as it was.
+/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `nw` is then
+/// left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
     nw: &mut Network,
     model: &Model,
     parts: &Parts,
     attrs: &Attributes,
-    rng: &mut (impl rand::Rng + ?Sized),
+    rng: &mut (impl Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
@@ -110,17 +120,18 @@ pub(crate) fn draw_thinned(
     let log_c = constant + bound;
     let rate = log_c.exp() * total * total / 2.0;
     // before the network is cleared: the error leaves it as it was
-    if !rate.is_finite() {
+    let n_dyads = f64::from(n) * (f64::from(n) - 1.0) / 2.0;
+    if !rate.is_finite() || rate > MAX_CANDIDATES_PER_DYAD * n_dyads {
         return Err(Error::Unsupported(
-            "thinning: the candidate rate overflows (coefficients too large)",
+            "thinning: the candidate rate overflows or is too large (coefficients too large)",
         ));
     }
     let alias = WeightedAliasIndex::new(w)
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     nw.clear();
-    let zero_degrees = vec![0; n as usize];
+    // no degrees: the terms that read them have no split, so never get here
     let ctx = Context {
-        degrees: &zero_degrees,
+        degrees: &[],
         attrs,
     };
     let mut scratch = vec![0.0; model.len()];

@@ -1,22 +1,30 @@
-//! Reference chains, as recorded digests.
+//! Regression tests: reference chains, as recorded digests.
 //!
 //! From fixed seeds and inputs: STERGM steps of three networks with the edges coefficient moving and nodes
-//! deleted and added, and exact draws through every path of the hazard cache. Each test folds into a digest the MH proposal counts and the edges, in storage order, after every
-//! step or draw. A change to any draw, any floating-point operation that decides an acceptance, or the order
-//! of the edge array changes the digest. The main and casual chains were checked draw for draw against an
-//! independent reference implementation. The one-off chain and the exact draws were recorded again when the
-//! draws moved to `rand` and `rand_distr` (their values hold for the versions in `Cargo.lock`), checked by the
-//! distribution and thinning tests only.
+//! deleted and added, and exact draws through every path of the hazard cache. Each test folds into a digest
+//! the MH proposal counts and the edges, in storage order, after every step or draw. A change to any draw,
+//! any floating-point operation that decides an acceptance, or the order of the edge array changes the
+//! digest, so a refactor meant to leave the chains alone is checked by equality. The digests show that
+//! nothing changed, not that the chains are right: the distribution and thinning tests check that. The main
+//! and casual chains were also checked draw for draw against an independent reference implementation when
+//! first recorded.
 //!
-//! If a change is meant to change the chains, check the new chains (statistically, or against a reference)
-//! before recording new digests: a test fails with the digest it got.
+//! The digests are recorded on Linux x86-64, and the tests are ignored elsewhere: std's `exp`, `ln` and
+//! `powf` call the platform's math library, which may differ in the last bits, and one flipped acceptance
+//! changes the rest of the chain.
+//!
+//! A change that alters the chains is allowed when it is meant and the statistical tests pass. Its author
+//! records the new digests (a test fails with the digest it got) and notes the change in `CHANGELOG.md`.
+//! `tests/compiled.rs` carries a copy of the digest helper and three of the digests (it gets them from
+//! specs, through the public API): a meant change updates both files.
 
 use super::{StepFresh, tergm};
-use crate::SeedableRng;
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
-use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, Rng, StergmModel, TergmControl};
+use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, StergmModel, TergmControl};
 use rand::RngExt;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 /// The models of the scenarios: an EpiModel HIV model's three networks (main,
 /// casual and one-off partnerships).
@@ -41,7 +49,7 @@ mod emhiv {
             .with(NodeFactor::new(race))
             .with(NodeFactor::new(degree))
             .with(DegRange::concurrent())
-            .with(DegRange::from(from))
+            .with(DegRange::at_least(from))
             .with(NodeMatch::diff(role)))
     }
 
@@ -169,7 +177,7 @@ fn draw_types(
     coefs: &Coefs,
     attrs: &Attributes,
     cache: &mut DrawCache,
-    rng: &mut Rng,
+    rng: &mut Xoshiro256StarStar,
 ) -> u64 {
     dn.draw_exact(
         model,
@@ -196,12 +204,12 @@ const LEVELS: [(&str, u32); 7] = [
 /// additions, and drawn with its own generator.
 struct Population {
     codes: Vec<Vec<u32>>,
-    rng: Rng,
+    rng: Xoshiro256StarStar,
 }
 
 impl Population {
     fn new(n: u32, seed: u64) -> Self {
-        let mut rng = Rng::seed_from_u64(seed);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(seed);
         let codes = LEVELS
             .iter()
             .map(|&(_, l)| (0..n).map(|_| rng.random_range(0..l)).collect())
@@ -243,7 +251,7 @@ impl Population {
         ids
     }
 
-    fn redraw(&mut self, name: &str, rng: &mut Rng) {
+    fn redraw(&mut self, name: &str, rng: &mut Xoshiro256StarStar) {
         let k = LEVELS.iter().position(|&(n, _)| n == name).unwrap();
         for code in &mut self.codes[k] {
             *code = rng.random_range(0..LEVELS[k].1);
@@ -260,7 +268,7 @@ struct Spec {
     discordance_fraction: f64,
 }
 
-fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64> {
+fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Xoshiro256StarStar) -> Vec<f64> {
     let mut coefs: Vec<f64> = (0..n_stats)
         .map(|_| 0.4 * (rng.random::<f64>() - 0.5))
         .collect();
@@ -274,7 +282,7 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Rng) -> Vec<f64
 }
 
 fn specs() -> Vec<Spec> {
-    let mut rng = Rng::seed_from_u64(7);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(7);
     let pers: Vec<f64> = (0..6)
         .map(|i| {
             if i == 0 {
@@ -326,6 +334,10 @@ fn one_off_values() -> Vec<f64> {
 /// steps (like EpiModel's edges correction) and nodes deleted and added every
 /// 4 steps.
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "digests are recorded on Linux x86-64; other platforms may differ in the last bits"
+)]
 fn steps() {
     let expected = [
         ("main", 1151, 9_969_091_448_756_764_238),
@@ -342,7 +354,7 @@ fn steps() {
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
         let mut dn = DynNet::new(pop.n(), []);
-        let mut rng = Rng::seed_from_u64(1_000 + k as u64);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
         let mut stop = tergm(control);
         let mut form = spec.form.clone();
@@ -370,6 +382,10 @@ fn steps() {
 
 /// Exact draws of the one-off model on one network, from 5 seeds.
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "digests are recorded on Linux x86-64; other platforms may differ in the last bits"
+)]
 fn exact_draws() {
     let pop = Population::new(3_000, 5);
     let attrs = pop.attributes();
@@ -379,7 +395,7 @@ fn exact_draws() {
     let mut cache = DrawCache::default();
     let mut h = Digest::new();
     for seed in 0..5 {
-        let mut rng = Rng::seed_from_u64(seed);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(seed);
         h.word(draw_types(
             &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
         ));
@@ -397,13 +413,17 @@ fn exact_draws() {
 /// moving (shift), another coefficient changing (reset), the attributes
 /// changing (deg.tot redrawn) and nodes deleted and added.
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "digests are recorded on Linux x86-64; other platforms may differ in the last bits"
+)]
 fn cached_exact_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
     let mut dn = DynNet::new(pop.n(), []);
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from_u64(3);
-    let mut redraw = Rng::seed_from_u64(4);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(3);
+    let mut redraw = Xoshiro256StarStar::seed_from_u64(4);
     let mut h = Digest::new();
     for t in 0..12 {
         match t % 4 {
@@ -436,12 +456,16 @@ fn cached_exact_draws() {
 /// A cache kept by the caller across networks rebuilt at every draw (the
 /// EpiModel module), while coefficients, attributes and the population change.
 #[test]
+#[cfg_attr(
+    not(all(target_os = "linux", target_arch = "x86_64")),
+    ignore = "digests are recorded on Linux x86-64; other platforms may differ in the last bits"
+)]
 fn kept_cache_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
     let mut cache = DrawCache::default();
-    let mut rng = Rng::seed_from_u64(5);
-    let mut redraw = Rng::seed_from_u64(6);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(5);
+    let mut redraw = Xoshiro256StarStar::seed_from_u64(6);
     let mut h = Digest::new();
     let mut n_edges = 0;
     for t in 0..12 {
@@ -469,4 +493,22 @@ fn kept_cache_draws() {
         (18_661, 13_070_045_846_261_895_300),
         "(edges, digest) = {got:?}"
     );
+}
+
+/// The generator the digests are recorded with, `rand_xoshiro`'s
+/// xoshiro256\*\* seeded by splitmix64, gives the reference stream: the first
+/// three draws from seed 0 of the public-domain reference implementations
+/// (<https://prng.di.unimi.it>). It does not depend on the platform, so when a
+/// digest moves after a dependency update and this test still passes, the
+/// generator is not the cause.
+#[test]
+fn the_generator_gives_the_reference_stream() {
+    const SEED_ZERO: [u64; 3] = [
+        0x99ec_5f36_cb75_f2b4,
+        0xbf6e_1f78_4956_452a,
+        0x1a5f_849d_4933_e6e0,
+    ];
+    let mut rng = Xoshiro256StarStar::seed_from_u64(0);
+    let first: [u64; 3] = std::array::from_fn(|_| rand::Rng::next_u64(&mut rng));
+    assert_eq!(first, SEED_ZERO);
 }

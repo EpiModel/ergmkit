@@ -2,7 +2,7 @@
 
 use super::DynNet;
 use crate::{Dyad, Error};
-use rand::RngExt;
+use rand::{Rng, RngExt};
 
 /// A proposed toggle and its proposal ratio.
 #[derive(Clone, Copy, Debug)]
@@ -28,7 +28,7 @@ impl Toggle {
 /// A Metropolis-Hastings proposal for the within-step chain.
 pub(crate) trait Proposal {
     /// Proposes a toggle of `dn`'s current network.
-    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle;
+    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle;
 }
 
 /// TNT's probabilities of proposing a toggle forward and back, on `n_dyads`
@@ -85,7 +85,7 @@ impl DiscordTnt {
 impl Proposal for DiscordTnt {
     // The draws and the arithmetic are in a fixed order: the recorded chains
     // (src/tests/golden.rs) depend on it.
-    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
+    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
         let nddyads = discord.n_edges() as f64;
@@ -135,23 +135,22 @@ impl Proposal for DiscordTnt {
 /// ([`DynNet::step_separable`]), which runs before any persistence draw, so
 /// that the discord set is the edges formed in the step. Half the time a formed
 /// edge, half the time a dyad drawn uniformly among the non-edges of y0 (formed
-/// or not); the ratio is TNT's, on that subspace.
+/// or not); the ratio is TNT's, on that subspace. y0 must have a non-edge:
+/// the step runs no chain otherwise.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct FormationTnt;
 
 impl Proposal for FormationTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut (impl rand::Rng + ?Sized)) -> Toggle {
+    // The draws and the arithmetic are in a fixed order, as `DiscordTnt`'s:
+    // the same seed gives the same chain.
+    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
         let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
-        if ndyads < 1.0 {
-            // every dyad is an edge of y0: nothing to form
-            return Toggle {
-                dyad: nw.random_dyad(rng),
-                in_network: true,
-                in_discord: false,
-                logratio: f64::NEG_INFINITY,
-            };
-        }
+        debug_assert!(
+            ndyads >= 1.0,
+            "every dyad is an edge of y0: nothing to form"
+        );
         let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
             loop {
                 let dyad = nw.random_dyad(rng);

@@ -109,11 +109,15 @@ equilibrium, and used at every step.
 
 Compile the model on its fit's network, in the mode the simulation will use, then calibrate it:
 
+Any `rand::Rng` works; this uses `rand_xoshiro`'s generator, which you add as a dependency.
+
 ```rust
-use ergmkit::{Calibration, Control, Rng, SeedableRng, StopControl};
+use ergmkit::{Calibration, Control, StopControl};
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro256StarStar;
 
 // `model`: a CompiledStergm on the fit's network
-let report = model.calibrate(&Calibration::default(), &mut Rng::seed_from_u64(1))?;
+let report = model.calibrate(&Calibration::default(), &mut Xoshiro256StarStar::seed_from_u64(1))?;
 if let Some(c) = report.per_node {
     model.set_control(Control { stop: StopControl::PerNode(c), ..model.control() })?;
 }

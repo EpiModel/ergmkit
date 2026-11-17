@@ -39,12 +39,12 @@
 //! A flow is tested only if the replicates can resolve it: its mean must not
 //! be 0, and the confidence interval of an equivalent candidate must take at
 //! most a third of the margin on either side, for independent steps (the
-//! paired interval is narrower, so this is conservative). A candidate as good as the
-//! reference then fails a tested flow by chance with probability about 0.1%
-//! (at `alpha` = 0.05), so that even with tens of tested flows the decision is
-//! rarely moved by chance. The other flows, rare levels for instance, are
-//! reported but left out of the decision; [`Flow::needed`] says how many
-//! replicates would test them.
+//! paired interval is narrower, so this is conservative). A candidate as good
+//! as the reference then fails a tested flow by chance with probability about
+//! 0.1% (at `alpha` = 0.05), so that even with tens of tested flows the
+//! decision is rarely moved by chance. The other flows, rare levels for
+//! instance, are reported but left out of the decision; [`Flow::needed`] says
+//! how many replicates would test them.
 //!
 //! Why the smallest equivalent candidate, even when one above it is not: the
 //! TOST bounds the chance that a candidate too small passes (at most `alpha`
@@ -56,19 +56,32 @@
 //!
 //! The code follows these stages.
 //! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
-//! its mode makes proposals and calls `Calibration::run`, which takes the flows of a step (`Flows`), makes
-//! the replicates (`Steps::replicate`: one step, read at every candidate on the
-//! way to the reference), accumulates their moments (`Tally`), and decides
-//! (`Calibration::report`).
+//! its mode makes proposals and calls `Calibration::run`, which takes the
+//! flows of a step (`Flows`), makes the replicates (`Steps::replicate`: one
+//! step, read at every candidate on the way to the reference), accumulates
+//! their moments (`Tally`), and decides (`Calibration::report`).
+//!
+//! With the `serde` feature, the settings read and write as data (JSON, for
+//! instance; reading does not check them, [`Calibration::validate`] does) and
+//! the report writes. A report is not read back: its NaN bounds, of a flow
+//! whose mean is 0, have no JSON number (`serde_json` writes them `null`).
 
 use crate::compile::term::Context;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
 use crate::{Attributes, DynNet, Error, Model, ModelSpec, StergmModel, StergmParts, StopControl};
+use rand::Rng;
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
 
 /// The settings of a calibration.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(default, deny_unknown_fields)
+)]
 pub struct Calibration {
     /// The candidate numbers of proposals per node, increasing, below the
     /// reference.
@@ -106,6 +119,9 @@ impl Default for Calibration {
 
 /// What a calibration found.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[non_exhaustive]
+#[must_use]
 pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
@@ -121,6 +137,8 @@ pub struct CalibrationReport {
 
 /// A flow of the step, and its distribution under the reference.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[non_exhaustive]
 pub struct Flow {
     /// `formation: <statistic>` or `dissolution: <statistic>`, with ergm's
     /// name of the statistic.
@@ -139,6 +157,8 @@ pub struct Flow {
 
 /// A candidate, and how its flows compare with the reference's.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+#[non_exhaustive]
 pub struct Rung {
     /// The candidate's number of proposals per node.
     pub per_node: f64,
@@ -157,12 +177,14 @@ pub struct Rung {
 }
 
 impl Calibration {
-    /// Checks the settings.
+    /// Checks the settings, as
+    /// [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) does
+    /// first.
     ///
     /// # Errors
     ///
     /// [`Error::InvalidControl`] saying which one is out of range.
-    pub(crate) fn check(&self) -> Result<(), Error> {
+    pub fn validate(&self) -> Result<(), Error> {
         let positive = |x: f64| x.is_finite() && x > 0.0;
         if self.ladder.is_empty() || !self.ladder.iter().all(|&c| positive(c)) {
             return Err(Error::InvalidControl(
@@ -297,7 +319,7 @@ impl Calibration {
         &self,
         steps: &Steps<'_>,
         flows: Flows<'_>,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         // the proposals of a step at c per node, as `StopControl::PerNode(c)`
         // makes them: a step with fewer proposals is the start of one with
@@ -392,7 +414,7 @@ impl Steps<'_> {
         flows: &Flows<'_>,
         checkpoints: &[u32],
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
         rows: &mut [Vec<f64>],
         last: &mut [f64],
     ) {

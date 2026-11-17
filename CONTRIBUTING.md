@@ -1,0 +1,51 @@
+# Contributing to ergmkit
+
+## Checks
+
+CI (`.github/workflows/ci.yml`) runs these, and a change passes them all:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets --features serde -- -D warnings   # pedantic lints
+cargo clippy --all-targets -- -D warnings                    # without serde
+cargo test --features serde                                  # internal, distribution, digest and public-API tests
+cargo test --no-default-features
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+cargo package                                                # what a release would upload builds on its own
+```
+
+Add `-j1` on small machines. The tests are compiled with optimizations (`[profile.test]` in `Cargo.toml`) and
+run in about 15 seconds once built. The minimum supported Rust version is 1.85 (`cargo check --all-targets --features serde`
+with that toolchain).
+
+Lints are not silenced to pass: an `#[allow]` needs a reason, written beside it.
+
+## Recorded chains
+
+`src/tests/golden.rs` records digests of reference chains, and `tests/compiled.rs` carries a copy of the
+digest helper and of three of the digests, which it gets through the public API. They are regression tests:
+they catch any change to the chains, so a refactor meant to leave them alone is checked by equality. A change
+that keeps the order of the random draws and of the floating-point operations leaves them as they are.
+
+Only statistical equivalence is promised across platforms and versions, so a change that alters the chains is
+allowed when it is meant and the statistical tests pass. It must:
+- say so, in its description and in `CHANGELOG.md`;
+- record the new digests (a failing test prints the one it got) in both files.
+
+The digests are recorded on Linux x86-64: std's `exp`, `ln` and `powf` call the platform's math library, so
+other platforms may differ in the last bits, and the digest tests are ignored there. Re-record them on Linux
+x86-64. The statistical tests run on Linux, macOS and Windows.
+
+[Reproducibility and tests](docs/wiki/8-Reproducibility-and-tests.md) says what fixes a chain and what each
+test file covers.
+
+## Adding a term
+
+[Extending](docs/wiki/9-Extending.md) lists the steps: the term and its change statistics, the enum, the spec
+(variant, JSON, checks, names), the binding and the tests. It also says what a new kind of attribute, a
+proposal or a sampler would need. [Code walkthrough](docs/wiki/11-Code-walkthrough.md) follows a model from
+its spec to a step.
+
+## License
+
+ergmkit is licensed under GPL-3.0-only (`LICENSE`). Contributions are made under the same license.

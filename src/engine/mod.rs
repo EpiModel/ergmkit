@@ -23,25 +23,23 @@
 
 pub(crate) mod dyadindep;
 mod proposal;
+mod scorer;
 mod stop;
 pub(crate) mod thinning;
-#[cfg(test)]
-mod weighted;
 
 pub(crate) use proposal::{DiscordTnt, FormationTnt, Proposal, Toggle};
 pub(crate) use stop::Stop;
 pub use stop::{StopControl, TergmControl};
-#[cfg(test)]
-pub(crate) use weighted::WeightedTnt;
 
 use crate::Draw;
-use crate::compile::parts::{PartsScorer, StergmParts};
+use crate::compile::parts::StergmParts;
 use crate::compile::term::Context;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
 use crate::{Attributes, Dyad, Error, Model, Parts, StergmModel};
 use dyadindep::{DrawCache, draw_dyadindep_cached};
-use rand::RngExt;
+use rand::{Rng, RngExt};
+use scorer::PartsScorer;
 
 /// A network evolving in discrete time (see the module documentation).
 #[derive(Clone, Debug)]
@@ -50,6 +48,9 @@ pub(crate) struct DynNet {
     discord: Network,
     form: Degrees,
     pers: Degrees,
+    /// Where the separable step draws its exact formation: kept between
+    /// steps for its allocation, its edges mean nothing.
+    drawn: Network,
 }
 
 impl DynNet {
@@ -66,6 +67,7 @@ impl DynNet {
         let pers = Degrees::of(&y);
         Self {
             discord: Network::new(y.n_nodes()),
+            drawn: Network::new(y.n_nodes()),
             y,
             form,
             pers,
@@ -85,6 +87,12 @@ impl DynNet {
     /// The current network.
     pub(crate) fn network(&self) -> &Network {
         &self.y
+    }
+
+    /// The discord set y xor y0.
+    #[cfg(test)]
+    pub(crate) fn discord(&self) -> &Network {
+        &self.discord
     }
 
     /// Number of nodes.
@@ -131,6 +139,7 @@ impl DynNet {
     pub(crate) fn add_nodes(&mut self, n_add: u32) {
         self.y.add_nodes(n_add);
         self.discord.add_nodes(n_add);
+        self.drawn.add_nodes(n_add);
         self.form.add_nodes(n_add);
         self.pers.add_nodes(n_add);
     }
@@ -156,7 +165,7 @@ impl DynNet {
         attrs: &Attributes,
         draw: Draw,
         cache: &mut DrawCache,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> Result<u64, Error> {
         let n = match draw {
             Draw::Types => {
@@ -177,7 +186,7 @@ impl DynNet {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> u32 {
         self.step_chain_observed(model, parts, attrs, proposal, stop, rng, |_, _| {})
     }
@@ -193,7 +202,7 @@ impl DynNet {
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> u32 {
         let n_proposals = self.chain(
@@ -223,21 +232,21 @@ impl DynNet {
     ///
     /// # Errors
     ///
-    /// If the exact formation draw's rate of candidates overflows (see
+    /// If the exact formation draw's rate of candidates is too large (see
     /// [`thinning::draw_thinned`]): it draws into a network of its own, so the
     /// step is then left undone.
     ///
     /// # Panics
     ///
-    /// If the model has no persistence model, or a dyad-dependent one: see
-    /// [`can_step_separably`].
+    /// If the model has no persistence model; in a debug build, if it has a
+    /// dyad-dependent one. [`can_step_separably`] checks both.
     pub(crate) fn step_separable(
         &mut self,
         model: &StergmModel,
         parts: &StergmParts,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
     ) -> Result<u32, Error> {
         self.step_separable_observed(model, parts, attrs, stop, rng, |_, _| {})
     }
@@ -251,60 +260,104 @@ impl DynNet {
         parts: &StergmParts,
         attrs: &Attributes,
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> Result<u32, Error> {
         let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
             panic!("a separable step needs a persistence model");
         };
+        debug_assert!(
+            pm.is_dyad_independent(),
+            "a separable step needs a dyad-independent persistence model"
+        );
         let n_mh = if thinning::can_draw(&model.formation) {
-            let mut draw = Network::new(self.n_nodes());
-            thinning::draw_thinned(&mut draw, &model.formation, parts.formation(), attrs, rng)?;
-            for &dyad in draw.edges() {
-                if !self.y.contains(dyad) {
-                    self.toggle(&Toggle {
-                        dyad,
-                        in_network: false,
-                        in_discord: false,
-                        logratio: 0.0,
-                    });
-                }
-            }
+            self.form_exactly(&model.formation, parts.formation(), attrs, rng)?;
             0
         } else {
-            self.chain(
-                &mut PartsScorer::new(model, parts, attrs),
-                &FormationTnt,
-                stop,
-                rng,
-                &mut observe,
-            )
+            self.form_by_chain(model, parts, attrs, stop, rng, &mut observe)
         };
-        // the edges of y0 are those of y not formed in this step
+        self.dissolve_exactly(pm, pp, attrs, rng);
+        self.end_step();
+        Ok(n_mh)
+    }
+
+    /// The formation of a separable step, drawn exactly by thinning: the
+    /// drawn dyads that are not edges of y0 are formed.
+    fn form_exactly(
+        &mut self,
+        formation: &Model,
+        parts: &Parts,
+        attrs: &Attributes,
+        rng: &mut (impl Rng + ?Sized),
+    ) -> Result<(), Error> {
+        thinning::draw_thinned(&mut self.drawn, formation, parts, attrs, rng)?;
+        for k in 0..self.drawn.n_edges() {
+            let dyad = self.drawn.edges()[k];
+            if !self.y.contains(dyad) {
+                self.toggle_dyad(dyad, false, false);
+            }
+        }
+        Ok(())
+    }
+
+    /// The formation of a separable step by MCMC over the non-edges of y0,
+    /// for as long as `stop` says: returns the number of proposals. None if
+    /// y0 has no non-edge: there is nothing to form, and [`FormationTnt`]
+    /// would have no dyad to propose.
+    fn form_by_chain(
+        &mut self,
+        model: &StergmModel,
+        parts: &StergmParts,
+        attrs: &Attributes,
+        stop: &mut Stop,
+        rng: &mut (impl Rng + ?Sized),
+        observe: &mut impl FnMut(u32, &Self),
+    ) -> u32 {
+        let n = u64::from(self.n_nodes());
+        if self.y.n_edges() as u64 == n * (n - 1) / 2 {
+            return 0;
+        }
+        self.chain(
+            &mut PartsScorer::new(model, parts, attrs),
+            &FormationTnt,
+            stop,
+            rng,
+            observe,
+        )
+    }
+
+    /// The persistence of a separable step, drawn exactly: each edge of y0
+    /// (an edge of y not formed in this step) persists with probability
+    /// logistic(eta), one Bernoulli per edge, in y's order.
+    fn dissolve_exactly(
+        &mut self,
+        persistence: &Model,
+        parts: &Parts,
+        attrs: &Attributes,
+        rng: &mut (impl Rng + ?Sized),
+    ) {
         let ctx = Context {
             degrees: self.pers.degrees(),
             attrs,
         };
-        let mut scratch = vec![0.0; pm.len()];
+        let mut scratch = vec![0.0; persistence.len()];
         let kept: Vec<(Dyad, f64)> = self
             .y
             .edges()
             .iter()
             .filter(|&&d| !self.discord.contains(d))
-            .map(|&d| (d, logistic(pp.eta(pm, &ctx, d, true, &mut scratch))))
+            .map(|&d| {
+                (
+                    d,
+                    logistic(parts.eta(persistence, &ctx, d, true, &mut scratch)),
+                )
+            })
             .collect();
         for (dyad, p) in kept {
             if !rng.random_bool(p) {
-                self.toggle(&Toggle {
-                    dyad,
-                    in_network: true,
-                    in_discord: false,
-                    logratio: 0.0,
-                });
+                self.toggle_dyad(dyad, true, false);
             }
         }
-        self.end_step();
-        Ok(n_mh)
     }
 
     /// The within-step chain, without the end of the step, calling
@@ -314,7 +367,7 @@ impl DynNet {
         scorer: &mut PartsScorer<'_>,
         proposal: &impl Proposal,
         stop: &mut Stop,
-        rng: &mut (impl rand::Rng + ?Sized),
+        rng: &mut (impl Rng + ?Sized),
         observe: &mut impl FnMut(u32, &Self),
     ) -> u32 {
         let mut n_proposals = 0;
@@ -338,14 +391,23 @@ impl DynNet {
     }
 
     fn toggle(&mut self, toggle: &Toggle) {
-        let side = if toggle.in_y0() {
+        self.toggle_dyad(toggle.dyad, toggle.in_network, toggle.in_discord);
+    }
+
+    /// Toggles `dyad`, an edge of y if `in_network`, toggled earlier in the
+    /// step if `in_discord`: in y, in the discord set, and in the degrees of
+    /// y & y0 for a dyad of y0, of y | y0 otherwise.
+    fn toggle_dyad(&mut self, dyad: Dyad, in_network: bool, in_discord: bool) {
+        // a dyad of y0: an edge of y not toggled, or a non-edge that was
+        let in_y0 = in_network != in_discord;
+        let side = if in_y0 {
             &mut self.pers
         } else {
             &mut self.form
         };
-        side.toggle(toggle.dyad, toggle.in_network);
-        self.y.toggle(toggle.dyad, toggle.in_network);
-        self.discord.toggle(toggle.dyad, toggle.in_discord);
+        side.toggle(dyad, in_network);
+        self.y.toggle(dyad, in_network);
+        self.discord.toggle(dyad, in_discord);
     }
 
     /// End of step, y0 <- y: y | y0 loses the dyads dissolved in the step,

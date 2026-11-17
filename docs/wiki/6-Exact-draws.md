@@ -20,9 +20,12 @@ for its formation part when the formation model allows it.
 
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
 type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazards of pairs of attribute codes
-across draws, valid while the coefficients and the code space are unchanged; cached or not, the draws are the
-same. The compiled model keeps one, so it survives `rebuild` and every population change
-(`src/engine/dyadindep.rs`).
+across draws, valid while the coefficients and the code space are unchanged. Given the same history of calls,
+the draws are the same, cached or not; after a shift of the coefficients (`set_coefs` moving only constant
+terms such as `edges`), a cached predictor is the old one plus the shift, so a cache made anew then may differ
+in the last bits. The compiled model keeps one, so it survives `rebuild` and every population change
+(`src/engine/dyadindep.rs`). A code space of more than 2⁶⁴ tuples is refused (`Error::Unsupported`): draw by
+thinning instead.
 
 ## By Poisson thinning: `Draw::Thinning`
 
