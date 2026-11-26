@@ -1,9 +1,10 @@
 # Concepts
 
 What ergmkit's pieces are, without code. Each section ends with the page that explains it technically. The
-last two say what each Greek letter of the wiki and the code stands for ([Notation](#notation-the-greek-letters)),
-and what the words for the parts of the linear predictor mean
-([Terminology](#terminology-a-terms-shape-and-its-part)).
+last two say what the Greek letters of the wiki's own formulas stand for
+([Notation](#notation-the-greek-letters)), and what the words for the parts of the linear predictor mean
+([Terminology](#terminology-a-terms-shape-and-its-part)). The code's notation (θ, g, η, α and the rest) is
+defined in the notation table of [DESIGN.md](../../DESIGN.md).
 
 ## A network and its nodes
 
@@ -83,16 +84,14 @@ sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) 
 
 ## Notation: the Greek letters
 
-The wiki and the code keep the usual statistical names. Each stands for:
+θ, g, Δg, η and α are the code's notation, defined in the notation table of [DESIGN.md](../../DESIGN.md). The
+letters below belong to the wiki's own formulas, each to one derivation, and the code spells them out or keeps
+them local. Each stands for:
 
 | letter | in the code | what it is |
 |---|---|---|
-| θ, theta | `theta`; a model's checked coefficients are `Coefs` | the coefficients, one per statistic, which weigh the statistics |
-| Δg | `changes`, `add_change` | a toggle's change statistics: the statistics with the dyad as an edge, minus without it |
-| η, eta | `eta` (`Coefs::eta`, `Parts::eta`, `math::eta_from`), `node_eta`, `eta_bound` | the linear predictor of a toggle, θ · Δg: the dyad's log-odds of being an edge, given the rest of the network. Under a dyad-independent model, the dyad is an edge with probability logistic(η) = 1 / (1 + e^−η) |
 | μ, mu | `mu`, `mu_ij`, in the thinning draw's docs | a dyad's hazard, ln(1 + e^η). The edge probability is 1 − e^−μ = logistic(η), so a Poisson count of mean μ is nonzero with exactly that probability |
 | τ, tau | `types` | a node's type: its codes of the attributes the table terms read, combined into one number |
-| α, alpha | `Calibration::alpha`; `alpha` in R's `calibrate_proposals()` | the calibration's significance level, for each one-sided test (0.05 by default) |
 | δ, delta | `delta`, in the calibration | the margin in a flow's own units: `margin` times the reference's mean |
 | χ², chi2 | `chi2`, in the exact-distribution tests | Pearson's chi-square statistic, which compares many steps' outcomes with their exact distribution |
 
