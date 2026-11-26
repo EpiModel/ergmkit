@@ -15,7 +15,7 @@ the [wiki](docs/wiki/Home.md) explains each part. This file holds the convention
   notation survives. Each symbol is defined once, in the notation table of `DESIGN.md`. A short name that is
   not in the table is not a symbol, it is an abbreviation, and takes a full name.
 
-- The domain's vocabulary is not an abbreviation either: `nedges`, `ndyads`, `dyad`, `tnt`, `mple` are the
+- The domain's vocabulary is not an abbreviation either: `n_edges`, `n_dyads`, `dyad`, `tnt`, `mple` are the
   names of the things. Use them, and give each one line in the notation table.
 
 - Everything else that outlives a few lines reads without its declaration in front of you: `persistence`, not
@@ -30,7 +30,7 @@ the [wiki](docs/wiki/Home.md) explains each part. This file holds the convention
 
 - Two names in one scope never differ only by a shortening or a plural. `differences` and `diff` as two
   fields of one struct are two unrelated things wearing one name. `similar_names` is allowed crate-wide for
-  the pairs the method fixes (`step`/`stop`, `nedges`/`ndyads`); that exemption is for vocabulary, not a
+  the pairs the method fixes (`step`/`stop`, `n_edges`/`n_dyads`); that exemption is for vocabulary, not a
   licence to shorten.
 
 - A function's name says what it returns or what it does to its receiver, and a predicate reads as a
