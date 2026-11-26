@@ -20,6 +20,8 @@
 //!
 //! Between steps, the discord set is empty and the three degree sequences are
 //! equal.
+//!
+//! y, y0 and the discord set are the notation of `DESIGN.md`'s table.
 
 pub(crate) mod dyadindep;
 mod proposal;

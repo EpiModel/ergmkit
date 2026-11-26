@@ -13,6 +13,9 @@
 //! - `r`, the other terms, evaluated at each toggle from their change
 //!   statistics: the degree terms, `absdiff`.
 //!
+//! eta, i, j and y are the notation of `DESIGN.md`'s table; the other letters
+//! are this decomposition's own.
+//!
 //! A [`Plan`] says which part each term goes to. It depends on the model and on
 //! which coefficients are -Inf, not on the population. [`Parts`] hold the
 //! plan's values for a population and coefficients; building them costs
