@@ -246,7 +246,7 @@ negates it.
 | `concurrentties` | 1 if d ≥ 1 | |
 | `gwdegree(decay, fixed = TRUE)` | (1 − e^−decay)^d | |
 | `altkstar(lambda, fixed = TRUE)` | λ (1 − (1 − 1/λ)^d) | |
-| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with η = map(θ). Binding only, once `degree` exists. |
+| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with canonical parameters map(θ) (ergm's η(θ), not the crate's η). Binding only, once `degree` exists. |
 
 ### 4. More state per node
 
@@ -289,8 +289,8 @@ The step's memory grows by about one partner entry per edge end. After that, eac
 | shared partners | `triangle(attr, diff)`, `esp(d)`, `dsp(d)`, `nsp(d)`, `gwesp`, `gwdsp`, `gwnsp`, `transitiveties`, `cyclicalties`, `localtriangle(x)`, `threetrail`, `opentriad`, `balance`, `triadcensus` | O(d_i + d_j) with sorted partner lists |
 | paths | `cycle(k)` | grows quickly with k |
 
-The curved `gwesp`, `gwdsp` and `gwnsp` (`fixed = FALSE`) are `esp(1:cutoff)` and its kin with η = map(θ), as
-for `gwdegree`.
+The curved `gwesp`, `gwdsp` and `gwnsp` (`fixed = FALSE`) are `esp(1:cutoff)` and its kin with canonical
+parameters map(θ), as for `gwdegree`.
 
 ### 6. Beyond the network
 
