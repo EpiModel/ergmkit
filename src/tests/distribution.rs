@@ -2,8 +2,8 @@
 //! every state (4 nodes, 6 dyads, 64 networks).
 //!
 //! With a fixed number of proposals long enough to mix, a step from y0 is a
-//! draw from P(y | y0), proportional to exp(eta . g(y | y0)) for Form +
-//! Persist (formation on y | y0, persistence on y & y0), or exp(eta . g(y))
+//! draw from P(y | y0), proportional to exp(theta . g(y | y0)) for Form +
+//! Persist (formation on y | y0, persistence on y & y0), or exp(theta . g(y))
 //! for the formation model alone. A chi-square test compares the step's
 //! outcomes with it.
 

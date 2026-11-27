@@ -9,6 +9,29 @@ The goals:
   engine's core;
 - one way in, as in Stan: a language (the model spec), a compiled model, and bindings that only call it.
 
+The code reads like the method by keeping its notation. The names below may be short at any scope: the
+method's symbols, and the domain's words that read like abbreviations but are the names of the things. Any
+other short name that outlives a few lines is an abbreviation, and takes a full name ([AGENTS.md](AGENTS.md)).
+
+| symbol | what it is | where |
+|---|---|---|
+| `y` | a network, the one the statistics are evaluated on; in a step, the current network: the chain's network so far | `DynNet` (`engine/mod.rs`), `compile/term/`, `compile/parts.rs` |
+| `y0` | the network at the start of the step | `engine/`, `calibration.rs` |
+| `y1` | the network at the end of the step: a step moves y0 to y1 | `calibration.rs` (a step's flows) |
+| `y \| y0`, `y & y0` | the union and the intersection of y and y0 (`y0 \| y1`, `y0 & y1` over a whole step): formation statistics are evaluated on the first, persistence statistics on the second | `DynNet`'s degrees, a term's `Context`, `calibration.rs` |
+| `discord` | the discord set y xor y0: the dyads toggled an odd number of times in the step | `DynNet`, `DiscordTnt` |
+| `i`, `j` | a dyad's two nodes; a subscript `ij` is per dyad (`eta_ij`), a subscript `i` per node (`a_i`) | `Dyad::new`, the docs' formulas |
+| `theta` | θ, a model's coefficients, one per statistic | `theta` in `math::eta_from`; elsewhere `coefs`, a `Coefs` once checked |
+| `g`, Δg | g(y), a model's statistics of network y; Δg, a toggle's change statistics: g with the dyad as an edge minus g without it | `changes`, `Term::add_change` (`compile/term/`) |
+| `eta` | η, the linear predictor of a toggle, θ · Δg, as in a generalized linear model: the dyad's log-odds of being an edge, given the rest of the network. Not ergm's η(θ), a curved model's canonical parameters, which the crate does not have ([Extending](docs/wiki/9-Extending.md) writes them map(θ)) | `Coefs::eta`, `Parts::eta`, `node_eta`, `eta_bound`; whether to rename it: [#25](https://github.com/EpiModel/ergmkit/issues/25) |
+| `alpha` | α, the calibration's significance level, for each one-sided test | `Calibration::alpha` |
+| `dyad`, `Dyad` | an unordered pair of distinct nodes, a possible edge: n(n − 1)/2 of them on n nodes | `dyad.rs`, throughout |
+| `n_nodes`, `n_edges`, `n_dyads` | the numbers of nodes, edges and dyads; in any name, `n_` reads "the number of" (`n_types`, `n_proposals`), and the rest of the name follows the rule. Two locals in `engine/proposal.rs` still spell it `ndyads`, against this row; [#21](https://github.com/EpiModel/ergmkit/issues/21) renames them, and takes this sentence with it | `Network`, the proposals and draws |
+| `tnt`, `Tnt` | ergm's tie / no tie (TNT) proposal: half the time an edge, half the time any dyad; tergm's discordTNT sometimes proposes a dyad of the discord set instead | `DiscordTnt`, `FormationTnt`, `tnt_probs` (`engine/proposal.rs`) |
+| `mple` | maximum pseudo-likelihood estimation (MPLE): a logistic regression on the dyads' change statistics; not implemented | [Extending](docs/wiki/9-Extending.md) |
+| `absdiff`, `nodecov`, `degrange`, ... | ergm's term names, spelled as ergm spells them, also in the types (`AbsDiff`, `NodeCov`) | `TermSpec` (`spec.rs`), `compile/term/`; [Terms and models](docs/wiki/3-Terms-and-models.md) |
+| `Stergm`, `Tergm` | a separable temporal exponential-family random graph model (STERGM): a formation and a persistence model; tergm, the R package whose time step ergmkit runs | `CompiledStergm`, `StergmModel`, `TergmControl` |
+
 The [wiki](docs/wiki/Home.md) explains each part, concepts first, then the technical choices, and walks
 through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The main ones:
 
