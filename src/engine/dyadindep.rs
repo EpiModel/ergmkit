@@ -173,10 +173,16 @@ struct CacheState {
     table: Option<HazardTable>,
 }
 
-/// Per pair of codes, in both orders (`n_codes x n_codes`): the hazard and the
-/// linear predictor (-Inf for structural zeros), NaN until computed. Per
-/// statistic: the change of the first pair evaluated, and whether every pair
-/// evaluated since had the same one.
+/// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
+/// once rather than at every draw.
+///
+/// - `h` and `eta`, per pair of codes in both orders (`n_codes x n_codes`):
+///   the hazard and the linear predictor (-Inf for structural zeros), NaN
+///   until the pair is evaluated.
+/// - `change0` and `constant`, per statistic, once `any_pair_evaluated`: the
+///   change at the first pair evaluated, and whether every pair evaluated
+///   since had the same one. A change of the coefficients of constant
+///   statistics alone shifts the table rather than resetting it.
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
@@ -184,7 +190,7 @@ struct HazardTable {
     eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
-    any: bool,
+    any_pair_evaluated: bool,
 }
 
 impl HazardTable {
@@ -201,7 +207,7 @@ impl HazardTable {
             eta: vec![f64::NAN; n * n],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
-            any: false,
+            any_pair_evaluated: false,
         })
     }
 
@@ -214,7 +220,7 @@ impl HazardTable {
             if c == o {
                 continue;
             }
-            if !self.any || !self.constant[i] || !c.is_finite() || !o.is_finite() {
+            if !self.any_pair_evaluated || !self.constant[i] || !c.is_finite() || !o.is_finite() {
                 return None;
             }
             shift += (c - o) * self.change0[i];
@@ -250,14 +256,14 @@ impl HazardTable {
     /// Records a newly evaluated pair's changes in the constant-term flags.
     #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
     fn note_changes(&mut self, changes: &[f64]) {
-        if self.any {
+        if self.any_pair_evaluated {
             for ((constant, &c0), &c) in self.constant.iter_mut().zip(&self.change0).zip(changes) {
                 *constant &= c == c0;
             }
         } else {
             self.change0.copy_from_slice(changes);
             self.constant.fill(true);
-            self.any = true;
+            self.any_pair_evaluated = true;
         }
     }
 }

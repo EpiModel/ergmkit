@@ -454,12 +454,14 @@ impl Steps<'_> {
 
 /// The running moments of the flows over the replicates: the reference's,
 /// each candidate's, and each candidate's differences with the reference
-/// within a replicate.
+/// within a replicate (`differences`). `candidate_minus_reference` holds
+/// those differences themselves, for one candidate in the replicate being
+/// added.
 struct Tally {
     reference: Moments,
     candidates: Vec<Moments>,
     differences: Vec<Moments>,
-    diff: Vec<f64>,
+    candidate_minus_reference: Vec<f64>,
 }
 
 impl Tally {
@@ -469,7 +471,7 @@ impl Tally {
             reference: Moments::new(n_flows),
             candidates: vec![Moments::new(n_flows); n_candidates],
             differences: vec![Moments::new(n_flows); n_candidates],
-            diff: vec![0.0; n_flows],
+            candidate_minus_reference: vec![0.0; n_flows],
         }
     }
 
@@ -488,10 +490,15 @@ impl Tally {
                 row[k..].copy_from_slice(&last[k..]);
             }
             c.add(row);
-            for ((x, &a), &b) in self.diff.iter_mut().zip(row.iter()).zip(last) {
+            for ((x, &a), &b) in self
+                .candidate_minus_reference
+                .iter_mut()
+                .zip(row.iter())
+                .zip(last)
+            {
                 *x = a - b;
             }
-            d.add(&self.diff);
+            d.add(&self.candidate_minus_reference);
         }
     }
 }
