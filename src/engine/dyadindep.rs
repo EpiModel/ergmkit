@@ -185,9 +185,10 @@ struct HazardTable {
     change0: Vec<f64>,
     constant: Vec<bool>,
     /// Whether a pair of codes has been evaluated since the table was made.
-    /// Until one is, `change0` and `constant` hold nothing: `note_changes`
-    /// sets them from the first pair evaluated, and `shift` refuses any
-    /// change of the coefficients.
+    /// Until one is, `change0` and `constant` are placeholders (zeros and
+    /// `false`), not values of any pair: `note_changes` sets them from the
+    /// first pair evaluated, and `shift` refuses any change of the
+    /// coefficients.
     any_pair_evaluated: bool,
 }
 
