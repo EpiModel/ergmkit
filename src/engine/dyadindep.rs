@@ -184,7 +184,11 @@ struct HazardTable {
     eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
-    any: bool,
+    /// Whether a pair of codes has been evaluated since the table was made.
+    /// Until one is, `change0` and `constant` hold nothing: `note_changes`
+    /// sets them from the first pair evaluated, and `shift` refuses any
+    /// change of the coefficients.
+    any_pair_evaluated: bool,
 }
 
 impl HazardTable {
@@ -201,7 +205,7 @@ impl HazardTable {
             eta: vec![f64::NAN; n * n],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
-            any: false,
+            any_pair_evaluated: false,
         })
     }
 
@@ -214,7 +218,7 @@ impl HazardTable {
             if c == o {
                 continue;
             }
-            if !self.any || !self.constant[i] || !c.is_finite() || !o.is_finite() {
+            if !self.any_pair_evaluated || !self.constant[i] || !c.is_finite() || !o.is_finite() {
                 return None;
             }
             shift += (c - o) * self.change0[i];
@@ -250,14 +254,14 @@ impl HazardTable {
     /// Records a newly evaluated pair's changes in the constant-term flags.
     #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
     fn note_changes(&mut self, changes: &[f64]) {
-        if self.any {
+        if self.any_pair_evaluated {
             for ((constant, &c0), &c) in self.constant.iter_mut().zip(&self.change0).zip(changes) {
                 *constant &= c == c0;
             }
         } else {
             self.change0.copy_from_slice(changes);
             self.constant.fill(true);
-            self.any = true;
+            self.any_pair_evaluated = true;
         }
     }
 }
