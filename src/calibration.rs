@@ -459,7 +459,11 @@ struct Tally {
     reference: Moments,
     candidates: Vec<Moments>,
     differences: Vec<Moments>,
-    diff: Vec<f64>,
+    /// `add`'s scratch, one value per flow: a candidate's flows minus the
+    /// reference's in the replicate being added, one candidate at a time,
+    /// before they go into that candidate's `differences`. Reused across
+    /// candidates and replicates; between calls its contents mean nothing.
+    scratch: Vec<f64>,
 }
 
 impl Tally {
@@ -469,7 +473,7 @@ impl Tally {
             reference: Moments::new(n_flows),
             candidates: vec![Moments::new(n_flows); n_candidates],
             differences: vec![Moments::new(n_flows); n_candidates],
-            diff: vec![0.0; n_flows],
+            scratch: vec![0.0; n_flows],
         }
     }
 
@@ -488,10 +492,10 @@ impl Tally {
                 row[k..].copy_from_slice(&last[k..]);
             }
             c.add(row);
-            for ((x, &a), &b) in self.diff.iter_mut().zip(row.iter()).zip(last) {
+            for ((x, &a), &b) in self.scratch.iter_mut().zip(row.iter()).zip(last) {
                 *x = a - b;
             }
-            d.add(&self.diff);
+            d.add(&self.scratch);
         }
     }
 }
