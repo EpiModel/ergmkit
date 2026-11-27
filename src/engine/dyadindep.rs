@@ -173,10 +173,16 @@ struct CacheState {
     table: Option<HazardTable>,
 }
 
-/// Per pair of codes, in both orders (`n_codes x n_codes`): the hazard and the
-/// linear predictor (-Inf for structural zeros), NaN until computed. Per
-/// statistic: the change of the first pair evaluated, and whether every pair
-/// evaluated since had the same one.
+/// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
+/// once rather than at every draw.
+///
+/// - `h` and `eta`, per pair of codes in both orders (`n_codes x n_codes`):
+///   the hazard and the linear predictor (-Inf for structural zeros), NaN
+///   until the pair is evaluated.
+/// - `change0` and `constant`, per statistic, once `any_pair_evaluated`: the
+///   change at the first pair evaluated, and whether every pair evaluated
+///   since had the same one. A change of the coefficients of constant
+///   statistics alone shifts the table rather than resetting it.
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
@@ -184,11 +190,6 @@ struct HazardTable {
     eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
-    /// Whether a pair of codes has been evaluated since the table was made.
-    /// Until one is, `change0` and `constant` are placeholders (zeros and
-    /// `false`), not values of any pair: `note_changes` sets them from the
-    /// first pair evaluated, and `shift` refuses any change of the
-    /// coefficients.
     any_pair_evaluated: bool,
 }
 
