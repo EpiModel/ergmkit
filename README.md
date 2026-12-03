@@ -98,12 +98,14 @@ to the recorded chains needs.
 generator, which you add as a dependency:
 
 ```rust
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use ergmkit::{
+    AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
+};
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 let n = 1_000;
-let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
 // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 // persistence: ~ edges
@@ -120,7 +122,7 @@ let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
 // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
 let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
-let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
 let mut model = CompiledStergm::new(
     ModelInput::new(&formation, &formation_coefs),
     Some(ModelInput::new(&persistence, &[3.0])),
@@ -211,9 +213,9 @@ file, maps coefficients by name and simulates a year of steps (`cargo run --exam
 ```text
 src/
   lib.rs          crate docs, the public API (re-exports)
-  spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
-                  names, coefficients by name, change statistics, JSON with `serde`; the attribute table
-                  from named columns (GivenColumns: the one intake of columns)
+  spec.rs         the language: ModelSpec, AttributeSpec, TermSpec, BlockSpec, AttributeColumn and Columns;
+                  ergm's names, coefficients by name, change statistics, JSON with `serde`; the attribute
+                  table from named columns (GivenColumns: the one intake of columns)
   compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject

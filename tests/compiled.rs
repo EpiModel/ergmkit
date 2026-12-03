@@ -4,8 +4,8 @@
 //! model refuses.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode, ModelInput,
-    ModelSpec, StopControl, TergmControl, TermSpec,
+    AttributeColumn, AttributeSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
+    ModelInput, ModelSpec, StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -21,9 +21,9 @@ const LEVELS: [(&str, u32); 7] = [
     ("deg.tot", 4),
 ];
 
-fn categorical(name: &str) -> AttrSpec {
+fn categorical(name: &str) -> AttributeSpec {
     let k = LEVELS.iter().find(|(n, _)| *n == name).unwrap().1;
-    AttrSpec {
+    AttributeSpec {
         name: name.to_owned(),
         levels: (0..k).map(|l| l.to_string()).collect(),
         numeric: false,
@@ -149,7 +149,12 @@ impl Population {
             .iter()
             .zip(&self.codes)
             .filter(|((name, _), _)| read(name))
-            .map(|(&(name, _), codes)| (name.to_owned(), AttrColumn::Codes(codes[from..].to_vec())))
+            .map(|(&(name, _), codes)| {
+                (
+                    name.to_owned(),
+                    AttributeColumn::Codes(codes[from..].to_vec()),
+                )
+            })
             .collect()
     }
 
@@ -293,8 +298,8 @@ fn specs_give_the_reference_chains() {
 fn small() -> (ModelSpec, Columns) {
     let spec = ModelSpec::new(
         vec![
-            AttrSpec::categorical("race", &["B", "H", "W"]),
-            AttrSpec::numeric("age"),
+            AttributeSpec::categorical("race", &["B", "H", "W"]),
+            AttributeSpec::numeric("age"),
         ],
         vec![
             TermSpec::Edges,
@@ -305,11 +310,11 @@ fn small() -> (ModelSpec, Columns) {
     let columns = vec![
         (
             "race".to_owned(),
-            AttrColumn::Codes((0..50).map(|v| v % 3).collect()),
+            AttributeColumn::Codes((0..50).map(|v| v % 3).collect()),
         ),
         (
             "age".to_owned(),
-            AttrColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect()),
+            AttributeColumn::Values((0..50).map(|v| 20.0 + f64::from(v)).collect()),
         ),
     ];
     (spec, columns)
@@ -418,14 +423,14 @@ fn inputs_are_checked() {
         Err(Error::MissingAttribute(_))
     ));
     let mut extra = columns.clone();
-    extra.push(("sex".to_owned(), AttrColumn::Codes(vec![0; 50])));
+    extra.push(("sex".to_owned(), AttributeColumn::Codes(vec![0; 50])));
     assert!(matches!(
         new(extra, Vec::new()),
         Err(Error::UnknownAttribute(_))
     ));
     let short = vec![
         columns[0].clone(),
-        ("age".to_owned(), AttrColumn::Values(vec![1.0; 49])),
+        ("age".to_owned(), AttributeColumn::Values(vec![1.0; 49])),
     ];
     assert!(matches!(
         new(short, Vec::new()),
@@ -445,8 +450,8 @@ fn inputs_are_checked() {
     assert!(model.set_codes("race", vec![3; 50]).is_err());
     assert!(model.set_values("race", vec![0.0; 50]).is_err());
     let arrivals = vec![
-        ("age".to_owned(), AttrColumn::Values(vec![30.0, 31.0])),
-        ("race".to_owned(), AttrColumn::Codes(vec![0, 2])),
+        ("age".to_owned(), AttributeColumn::Values(vec![30.0, 31.0])),
+        ("race".to_owned(), AttributeColumn::Codes(vec![0, 2])),
     ];
     model.add_nodes(2, arrivals.clone()).unwrap();
     assert_eq!(model.n_nodes(), 52);
@@ -462,7 +467,7 @@ fn inputs_are_checked() {
         Err(Error::DuplicateAttribute("age".to_owned()))
     );
     let kind = vec![
-        ("age".to_owned(), AttrColumn::Codes(vec![30, 31])),
+        ("age".to_owned(), AttributeColumn::Codes(vec![30, 31])),
         arrivals[1].clone(),
     ];
     let e = model.add_nodes(2, kind).unwrap_err();
@@ -475,7 +480,7 @@ fn inputs_are_checked() {
     );
     assert_eq!(e.to_string(), "attribute `age`: expected values");
     let short = vec![
-        ("age".to_owned(), AttrColumn::Values(vec![30.0])),
+        ("age".to_owned(), AttributeColumn::Values(vec![30.0])),
         arrivals[1].clone(),
     ];
     let e = model.add_nodes(2, short).unwrap_err();
@@ -507,7 +512,7 @@ fn exact_draws_follow_the_population() {
             mode: Mode::Exact(draw),
             ..Control::default()
         };
-        let codes = AttrColumn::Codes((0..400).map(|v| v % 3).collect());
+        let codes = AttributeColumn::Codes((0..400).map(|v| v % 3).collect());
         let mut model = CompiledStergm::new(
             ModelInput::new(&spec, &[-5.0, 1.0]),
             None,
@@ -525,7 +530,7 @@ fn exact_draws_follow_the_population() {
                 model
                     .add_nodes(
                         10,
-                        vec![("race".to_owned(), AttrColumn::Codes(vec![1; 10]))],
+                        vec![("race".to_owned(), AttributeColumn::Codes(vec![1; 10]))],
                     )
                     .unwrap();
             }
@@ -703,7 +708,7 @@ fn new_values_give_the_model_compiled_with_them() {
     updated.set_values("age", older.clone()).unwrap();
     let mut fresh = new(vec![
         columns[0].clone(),
-        ("age".to_owned(), AttrColumn::Values(older)),
+        ("age".to_owned(), AttributeColumn::Values(older)),
     ]);
     let (mut a, mut b) = (
         Xoshiro256StarStar::seed_from_u64(3),

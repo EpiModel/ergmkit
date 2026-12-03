@@ -5,7 +5,8 @@ use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
 use crate::spec::attribute_table;
 use crate::{
-    AttrColumn, AttrSpec, DynamicNetwork, Model, ModelSpec, StergmModel, TergmControl, TermSpec,
+    AttributeColumn, AttributeSpec, DynamicNetwork, Model, ModelSpec, StergmModel, TergmControl,
+    TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -17,7 +18,7 @@ use rand_xoshiro::Xoshiro256StarStar;
 #[allow(clippy::too_many_lines)] // the spec and the hand-written model side by side
 fn spec_model_gives_the_hand_written_chain() {
     let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
-    let cat = |name: &str, k: u32| AttrSpec {
+    let cat = |name: &str, k: u32| AttributeSpec {
         name: name.into(),
         levels: levels(k),
         numeric: false,
@@ -81,7 +82,7 @@ fn spec_model_gives_the_hand_written_chain() {
     let columns = names
         .iter()
         .map(|&a| a.to_owned())
-        .zip(columns.into_iter().map(AttrColumn::Codes))
+        .zip(columns.into_iter().map(AttributeColumn::Codes))
         .collect();
     let attrs = attribute_table(&[&formation], n as usize, columns).unwrap();
     let mut formation_coefs = vec![0.1; 24];

@@ -37,7 +37,7 @@ classDiagram
 | structure | what it holds | source |
 |---|---|---|
 | `CompiledStergm` (public) | everything below, from step to step | [`src/compiled.rs`](../../src/compiled.rs) |
-| `ModelSpec`, `AttrSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttrColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
+| `ModelSpec`, `AttributeSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttributeColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
 | `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
@@ -62,7 +62,7 @@ classDiagram
 ```mermaid
 flowchart LR
     specs["ModelSpec: formation, persistence"]
-    cols["Columns: name, AttrColumn"]
+    cols["Columns: name, AttributeColumn"]
     values["coefficients: one per statistic of each spec"]
     edges["edges: Dyad"]
     control["Control"]
@@ -98,11 +98,11 @@ JSON form.
 classDiagram
     class ModelSpec {
         version: u32
-        attributes: Vec~AttrSpec~
+        attributes: Vec~AttributeSpec~
         terms: Vec~TermSpec~
         blocks: Vec~BlockSpec~
     }
-    class AttrSpec {
+    class AttributeSpec {
         name: String
         levels: Vec~String~
         numeric: bool
@@ -123,15 +123,15 @@ classDiagram
         attr: String
         pairs: pairs of level labels
     }
-    ModelSpec *-- AttrSpec
+    ModelSpec *-- AttributeSpec
     ModelSpec *-- TermSpec
     ModelSpec *-- BlockSpec
 ```
 
-- `AttrSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
+- `AttributeSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
   `levels[k]`. A numeric attribute has none.
-- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttrColumn)`, and an
-  `AttrColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
+- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttributeColumn)`, and an
+  `AttributeColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
 - A block becomes a `NodeMix` term with fixed coefficients: −∞ on the blocked pairs, 0 elsewhere. Its
   coefficients follow the spec's own in the model (`model_coefs`).
 

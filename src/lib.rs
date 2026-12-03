@@ -40,13 +40,15 @@
 //! you add as a dependency.
 //!
 //! ```
-//! use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+//! use ergmkit::{
+//!     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
+//! };
 //! use rand::SeedableRng;
 //! use rand_xoshiro::Xoshiro256StarStar;
 //!
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
 //! // persistence: ~ edges
-//! let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+//! let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 //! let formation = ModelSpec::new(
 //!     vec![age],
 //!     vec![
@@ -59,7 +61,7 @@
 //! let persistence = ModelSpec::new(vec![], vec![TermSpec::Edges]);
 //!
 //! let n = 200;
-//! let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+//! let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
 //! let mut model = CompiledStergm::new(
 //!     ModelInput::new(&formation, &[-5.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5]),
 //!     Some(ModelInput::new(&persistence, &[3.0])),
@@ -104,7 +106,9 @@ pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;
 pub use network::Network;
-pub use spec::{AttrColumn, AttrSpec, BlockSpec, Columns, ModelSpec, SPEC_VERSION, TermSpec};
+pub use spec::{
+    AttributeColumn, AttributeSpec, BlockSpec, Columns, ModelSpec, SPEC_VERSION, TermSpec,
+};
 
 /// The `rand` crate ergmkit is built with. The caller's generator must
 /// implement this `rand` major's `Rng`: [`CompiledStergm::step`] and

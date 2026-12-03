@@ -31,9 +31,9 @@ week.
     unknown fields), then `ModelSpec::validate`;
   - `columns(spec, attrs, levels)`: per attribute, `spec_levels` builds a `Levels` encoder from the R levels,
     and `column` codes the raw values as R's `match()` would (`Levels::encode`: numbers, strings, logicals,
-    factors) into an `AttrColumn::Codes`, or reads a numeric one into `AttrColumn::Values`. The result is
-    `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation spec
-    already has them;
+    factors) into an `AttributeColumn::Codes`, or reads a numeric one into `AttributeColumn::Values`. The
+    result is `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation
+    spec already has them;
   - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
     errors name R's ids;
   - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the ids and the attributes' levels (for

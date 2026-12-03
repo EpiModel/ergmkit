@@ -26,16 +26,16 @@ and the supported change statistics need only the degrees
 
 ## Attributes: columns by name
 
-A user gives the nodes' attributes as **`Columns`**, a list of `(name, AttrColumn)`: `AttrColumn::Codes`, one
-`u32` per node into the spec's levels, for a categorical attribute; `AttrColumn::Values`, one finite `f64` per
-node, for a numeric one. Every attribute the specs read must be there (`Error::MissingAttribute`), once
-(`Error::DuplicateAttribute`), of its kind (`Error::AttributeKind`), and only those
-(`Error::UnknownAttribute`); lengths, code ranges and finiteness are checked (`AttributeLength`,
-`CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and persistence specs read must be
-the same in both. Between steps a compiled model takes new codes (`set_codes`, every node; `update_codes`, some
-nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`, `rebuild`; none without arrivals),
-all by name. `set_codes` and `set_values` update only what changed, so a binding can pass every column at every
-step.
+A user gives the nodes' attributes as **`Columns`**, a list of `(name, AttributeColumn)`:
+`AttributeColumn::Codes`, one `u32` per node into the spec's levels, for a categorical attribute;
+`AttributeColumn::Values`, one finite `f64` per node, for a numeric one. Every attribute the specs read must
+be there (`Error::MissingAttribute`), once (`Error::DuplicateAttribute`), of its kind
+(`Error::AttributeKind`), and only those (`Error::UnknownAttribute`); lengths, code ranges and finiteness are
+checked (`AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and
+persistence specs read must be the same in both. Between steps a compiled model takes new codes (`set_codes`,
+every node; `update_codes`, some nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`,
+`rebuild`; none without arrivals), all by name. `set_codes` and `set_values` update only what changed, so a
+binding can pass every column at every step.
 
 **Inside, `Attributes`** is a table of columns, one row per node:
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);

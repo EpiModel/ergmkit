@@ -10,7 +10,7 @@ use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad,
+    AttributeColumn, AttributeSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad,
     DynamicNetwork, EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel,
     StopControl, TergmControl, TermSpec,
 };
@@ -65,15 +65,15 @@ impl Population {
             .iter()
             .zip(&self.codes)
             .filter(|((name, _), _)| big || *name != "big")
-            .map(|(&(name, _), codes)| (name.to_owned(), AttrColumn::Codes(codes.clone())))
+            .map(|(&(name, _), codes)| (name.to_owned(), AttributeColumn::Codes(codes.clone())))
             .collect();
-        columns.push(("age".to_owned(), AttrColumn::Values(self.age.clone())));
+        columns.push(("age".to_owned(), AttributeColumn::Values(self.age.clone())));
         columns
     }
 
     /// Deletes `n_deleted` nodes and adds `n_add`: the deleted ids, and the new
     /// nodes' columns (categorical, then numeric).
-    fn churn(&mut self, n_deleted: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> (Vec<u32>, Vec<AttributeColumn>) {
         let mut ids = Vec::new();
         while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
@@ -94,7 +94,7 @@ impl Population {
                 .map(|_| self.rng.random_range(0..levels))
                 .collect();
             codes.extend(&added);
-            new.push(AttrColumn::Codes(added));
+            new.push(AttributeColumn::Codes(added));
         }
         self.age = self
             .age
@@ -107,7 +107,7 @@ impl Population {
             .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
             .collect();
         self.age.extend(&added);
-        new.push(AttrColumn::Values(added));
+        new.push(AttributeColumn::Values(added));
         (ids, new)
     }
 
@@ -156,16 +156,16 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
 /// The specs of [`model`].
 fn specs(big: bool) -> (ModelSpec, ModelSpec) {
     let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
-    let mut attributes: Vec<AttrSpec> = LEVELS
+    let mut attributes: Vec<AttributeSpec> = LEVELS
         .iter()
         .filter(|(name, _)| big || *name != "big")
-        .map(|&(name, k)| AttrSpec {
+        .map(|&(name, k)| AttributeSpec {
             name: name.to_owned(),
             levels: levels(k),
             numeric: false,
         })
         .collect();
-    attributes.push(AttrSpec::numeric("age"));
+    attributes.push(AttributeSpec::numeric("age"));
     let attr = |name: &str| name.to_owned();
     let mut terms = vec![
         TermSpec::Edges,
@@ -204,7 +204,7 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
             levels: None,
         });
     }
-    let age = AttrSpec {
+    let age = AttributeSpec {
         name: attr("age.grp"),
         levels: levels(5),
         numeric: false,
@@ -224,7 +224,7 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
 }
 
 /// The arrivals' columns of [`Population::churn`], by name.
-fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
+fn named(new: Vec<AttributeColumn>, big: bool) -> Columns {
     LEVELS
         .iter()
         .map(|&(name, _)| name)

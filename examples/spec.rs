@@ -3,7 +3,7 @@
 //!
 //! `cargo run --example spec --features serde`
 
-use ergmkit::{AttrColumn, Columns, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use ergmkit::{AttributeColumn, Columns, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
 use rand::RngExt;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -43,9 +43,9 @@ fn main() {
         .iter()
         .map(|a| {
             let column = if a.numeric {
-                AttrColumn::Values((0..n).map(|_| 18.0 + 47.0 * rng.random::<f64>()).collect())
+                AttributeColumn::Values((0..n).map(|_| 18.0 + 47.0 * rng.random::<f64>()).collect())
             } else {
-                AttrColumn::Codes(
+                AttributeColumn::Codes(
                     (0..n)
                         .map(|_| rng.random_range(0..a.levels.len() as u32))
                         .collect(),
