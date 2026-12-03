@@ -28,10 +28,13 @@ the [wiki](docs/wiki/Home.md) explains each part. This file holds the convention
   A private type used inside one module may be generic: `Slot` in `network/index.rs` is a hash table's slot
   and never leaves it.
 
-- Two names in one scope never differ only by a shortening or a plural. `differences` and `diff` as two
-  fields of one struct are two unrelated things wearing one name. Clippy's `similar_names` is on and catches
-  some of these, but it compares only the bindings of one function, and only names of near-equal length:
-  that pair is beyond it.
+- Two names in one scope never differ only by a shortening or a plural, unless one is a collection and the
+  other its element (`for edge in edges`). `differences` and `diff` as two fields of one struct are two
+  unrelated things wearing one name. Clippy's `similar_names` is on but does not enforce this: it compares
+  only the `let`, match-arm and parameter bindings of one function, and only names that start with the same
+  letter and are one edit apart, letting an extra final letter through on purpose. So it never catches a
+  plural, catches a shortening only when one inner letter is dropped, and otherwise flags lookalikes such as
+  `modes`/`model`.
 
 - A function's name says what it returns or what it does to its receiver, and a predicate reads as a
   question: `is_categorical`, not `categorical`.
