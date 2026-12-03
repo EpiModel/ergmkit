@@ -35,6 +35,7 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `tnt`, `Tnt` | ergm's tie / no tie (TNT) proposal: half the time an edge, half the time any dyad; tergm's discordTNT sometimes proposes a dyad of the discord set instead | `DiscordTnt`, `FormationTnt`, `tnt_probs` (`engine/proposal.rs`) |
 | `mple` | maximum pseudo-likelihood estimation (MPLE): a logistic regression on the dyads' change statistics; not implemented | [Extending](docs/wiki/9-Extending.md) |
 | `absdiff`, `nodecov`, `degrange`, ... | ergm's term names, spelled as ergm spells them, also in the types (`AbsDiff`, `NodeCov`) | `TermSpec` (`spec.rs`), `compile/term/`; [Terms and models](docs/wiki/3-Terms-and-models.md) |
+| `attr` | ergm's term argument naming the node attribute a term reads (`nodematch(attr = "race")`), and the `blocks()` constraint's: in a spec, the attribute's name, also the JSON key; in a compiled term, its handle into the attribute table. Elsewhere an attribute is `attribute`, and the table `attributes` | `TermSpec`, `BlockSpec` (`spec.rs`), the terms of `compile/term/` |
 | `Stergm`, `Tergm` | a separable temporal exponential-family random graph model (STERGM): a formation and a persistence model; tergm, the R package whose time step ergmkit runs | `CompiledStergm`, `StergmModel`, `TergmControl` |
 | `rng` | a random number generator, rand's name for one: any `rand::Rng`, the caller's, passed to everything that draws | `CompiledStergm::step`, the proposals, the stopping rules, the draws |
 
