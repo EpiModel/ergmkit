@@ -3,10 +3,11 @@
 //! The method of EpiModelHIV-p's `simulate_dyadindep()` (EpiModel/EpiModelHIV-p
 //! PR #417). Every dyad is an edge independently with probability
 //! `p_ij = logistic(eta_ij)`, and:
-//! - `eta_ij = c + a_i + a_j + g_ij`, from the model's [`EtaParts`]: `c` the
-//!   constant, `a_i` the nodal values (`nodefactor`, `nodecov`), `g_ij` the
-//!   table and the remainder (`nodematch`, `nodemix`, `absdiff`), bounded above
-//!   by `B` (the table's largest cell plus the remainder terms' bounds);
+//! - `eta_ij = c + a_i + a_j + T[t_i, t_j] + r(i, j)`, from the model's
+//!   [`EtaParts`], in their module's notation: `c` the constant, `a_i` the
+//!   nodal values (`nodefactor`, `nodecov`), `T + r` the table and the
+//!   remainder (`nodematch`, `nodemix`, `absdiff`), bounded above by `B` (the
+//!   table's largest cell plus the remainder terms' bounds);
 //! - an edge with probability `p` is a Poisson count of rate
 //!   `mu = -ln(1 - p) = ln(1 + exp(eta))` being at least 1, and
 //!   `mu <= exp(eta) <= exp(c + B) w_i w_j` with `w = exp(a)`;
@@ -18,10 +19,10 @@
 //!   is an edge, which happens with probability `1 - exp(-mu_ij) = p_ij`.
 //!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
-//! `exp(B) / mean(exp(g))` times the edges. There is no grouping of the nodes
-//! by all their attributes, so numeric attributes (`nodecov`, `absdiff` on age)
-//! cost nothing extra, unlike the draw by types (`dyadindep`),
-//! whose cost grows with the square of the number of attribute tuples.
+//! `exp(B) / mean(exp(T + r))` times the edges. There is no grouping of the
+//! nodes by all their attributes, so numeric attributes (`nodecov`, `absdiff`
+//! on age) cost nothing extra, unlike the draw by types (`dyadindep`), whose
+//! cost grows with the square of the number of attribute tuples.
 
 #[cfg(test)]
 use crate::Coefs;
@@ -99,7 +100,7 @@ pub(crate) fn draw_thinned(
         return Err(Error::NotDyadIndependent);
     }
     let coefs = parts.coefs();
-    // the bound of g: the table's largest cell, and the remainder's bounds
+    // the bound of T + r: the table's largest cell, and the remainder's bounds
     let table = parts.table();
     let mut bound = if table.is_empty() {
         0.0
