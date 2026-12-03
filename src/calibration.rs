@@ -271,13 +271,13 @@ impl Calibration {
                 let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
                 for (k, flow) in flows.iter().enumerate() {
                     let se = (d.var(k) / r).sqrt();
-                    let diff = d.mean[k];
+                    let mean_difference = d.mean[k];
                     let (lo, hi) = if flow.mean == 0.0 {
                         (f64::NAN, f64::NAN)
                     } else {
                         (
-                            (diff - z * se) / flow.mean.abs(),
-                            (diff + z * se) / flow.mean.abs(),
+                            (mean_difference - z * se) / flow.mean.abs(),
+                            (mean_difference + z * se) / flow.mean.abs(),
                         )
                     };
                     lower.push(lo);

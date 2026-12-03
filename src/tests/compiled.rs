@@ -71,11 +71,11 @@ impl Population {
         columns
     }
 
-    /// Deletes `n_del` nodes and adds `n_add`: the deleted ids, and the new
+    /// Deletes `n_delete` nodes and adds `n_add`: the deleted ids, and the new
     /// nodes' columns (categorical, then numeric).
-    fn churn(&mut self, n_del: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
+    fn churn(&mut self, n_delete: u32, n_add: u32) -> (Vec<u32>, Vec<AttrColumn>) {
         let mut ids = Vec::new();
-        while ids.len() < n_del as usize {
+        while ids.len() < n_delete as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);

@@ -128,9 +128,9 @@ Everything after this point is the crate.
          y ∪ y₀ otherwise);
       5. `Stop::after(proposal, increment, rng)`, with the change in the discord set's size.
          `TergmStop::after` keeps exponentially weighted sums of the increments (decay 1 − 1/`min_proposals`);
-         from `min_proposals` on it tests their mean against 0 (`z() < z_crit`); once that passes at proposal s,
-         it runs s × `add` + `random::<bool>()` more proposals, as tergm does, and stops then or at
-         `max_proposals`. A count stops at the count.
+         from `min_proposals` on it tests their mean against 0 (`z() < critical_z`); once that passes at
+         proposal s, it runs s × `add` + `random::<bool>()` more proposals, as tergm does, and stops then or
+         at `max_proposals`. A count stops at the count.
   - `end_step`: the discord set empties; a dyad formed in the step joins y ∩ y₀, a dyad dissolved leaves
     y ∪ y₀. The three degree vectors are equal again.
 
