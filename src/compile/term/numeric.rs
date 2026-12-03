@@ -2,7 +2,7 @@
 //! statistics depend on values, not on a few codes, so the exact draw by node
 //! types cannot group them; the draw by thinning can.
 
-use super::{Context, Split, Term};
+use super::{NetworkView, Split, Term};
 use crate::{Attributes, Dyad, Numeric};
 
 /// ergm's `nodecov(attr)`: the sum of the attribute over the edges' ends.
@@ -23,7 +23,7 @@ impl Term for NodeCov {
         1
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let x = ctx.attrs.values(self.attr.id);
         out[0] += x[dyad.low() as usize] + x[dyad.high() as usize];
     }
@@ -116,7 +116,7 @@ impl Term for AbsDiff {
         1
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let x = ctx.attrs.values(self.attr.id);
         out[0] += self
             .pow

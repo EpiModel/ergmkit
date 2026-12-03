@@ -40,7 +40,7 @@ classDiagram
 | `ModelSpec`, `AttrSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttrColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
 | `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
-| `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
+| `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
 | `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
@@ -195,7 +195,7 @@ classDiagram
     class Coefs {
         values: Vec~f64~
     }
-    class Context {
+    class NetworkView {
         degrees: slice of u32
         attrs: Attributes
     }
@@ -204,7 +204,7 @@ classDiagram
     AnyTerm *-- AbsDiff
     AnyTerm *-- DegRange
     Coefs .. Model : one per statistic
-    AnyTerm ..> Context : add_change reads
+    AnyTerm ..> NetworkView : add_change reads
 ```
 
 A `Model` is its terms, in order, and where each term's statistics are. For the formation model
@@ -225,7 +225,7 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
   its settings and handles: `NodeMatch` a `Categorical`, `diff`, and `keep`, a bit per level whose matches count;
   `NodeMix`, `NodeFactor` a `Categorical`; `NodeCov` a `Numeric`; `AbsDiff` a `Numeric` and `pow`;
   `DegRange` `from` (`concurrent` is `from = 2`); `Edges` and `Isolates` nothing.
-- A term sees the network through a `Context`: the degrees of the network its statistics are evaluated on
+- A term sees the network through a `NetworkView`: the degrees of the network its statistics are evaluated on
   (y ∪ y₀ for formation, y ∩ y₀ for persistence) and the attributes.
 - `Coefs` holds one coefficient per statistic, finite or −∞ (a structural zero). `StergmModel` and
   `StergmCoefs` pair a formation model, or its coefficients, with an optional persistence one.

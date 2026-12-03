@@ -35,7 +35,7 @@ pub use stop::{StopControl, TergmControl};
 
 use crate::Draw;
 use crate::compile::parts::StergmParts;
-use crate::compile::term::Context;
+use crate::compile::term::NetworkView;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
 use crate::{Attributes, Dyad, Error, Model, Parts, StergmModel};
@@ -338,7 +338,7 @@ impl DynNet {
         attrs: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) {
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees: self.persistence.degrees(),
             attrs,
         };

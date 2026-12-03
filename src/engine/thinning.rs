@@ -26,7 +26,7 @@
 #[cfg(test)]
 use crate::Coefs;
 use crate::compile::parts::{Part, Parts};
-use crate::compile::term::{Context, Term};
+use crate::compile::term::{NetworkView, Term};
 use crate::math::log1p_exp;
 use crate::network::Network;
 use crate::{Attributes, Dyad, Error, Model};
@@ -130,7 +130,7 @@ pub(crate) fn draw_thinned(
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     nw.clear();
     // no degrees: the terms that read them have no split, so never get here
-    let ctx = Context {
+    let ctx = NetworkView {
         degrees: &[],
         attrs,
     };

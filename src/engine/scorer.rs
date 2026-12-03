@@ -2,7 +2,7 @@
 
 use super::{DynNet, Toggle};
 use crate::compile::parts::StergmParts;
-use crate::compile::term::Context;
+use crate::compile::term::NetworkView;
 use crate::{Attributes, Model, StergmModel};
 
 /// The log acceptance odds of a toggle, before its proposal ratio, from a
@@ -53,7 +53,7 @@ impl<'a> PartsScorer<'a> {
             (None, None) => (formation, dn.network().degrees().expect("degrees tracked")),
             _ => unreachable!("StergmParts::new pairs them"),
         };
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees,
             attrs: self.attrs,
         };

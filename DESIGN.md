@@ -18,7 +18,7 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `y` | a network, the one the statistics are evaluated on; in a step, the current network: the chain's network so far | `DynNet` (`engine/mod.rs`), `compile/term/`, `compile/parts.rs` |
 | `y0` | the network at the start of the step | `engine/`, `calibration.rs` |
 | `y1` | the network at the end of the step: a step moves y0 to y1 | `calibration.rs` (a step's flows) |
-| `y \| y0`, `y & y0` | the union and the intersection of y and y0 (`y0 \| y1`, `y0 & y1` over a whole step): formation statistics are evaluated on the first, persistence statistics on the second | `DynNet`'s degrees, a term's `Context`, `calibration.rs` |
+| `y \| y0`, `y & y0` | the union and the intersection of y and y0 (`y0 \| y1`, `y0 & y1` over a whole step): formation statistics are evaluated on the first, persistence statistics on the second | `DynNet`'s degrees, a term's `NetworkView`, `calibration.rs` |
 | `discord` | the discord set y xor y0: the dyads toggled an odd number of times in the step | `DynNet`, `DiscordTnt` |
 | `i`, `j` | a dyad's two nodes; a subscript `ij` is per dyad (`eta_ij`), a subscript `i` per node (`a_i`) | `Dyad::new`, the docs' formulas |
 | `theta` | θ, a model's coefficients, one per statistic | `theta` in `math::eta_from`; elsewhere `coefs`, a `Coefs` once checked |

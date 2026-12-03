@@ -10,10 +10,10 @@
 //! loop. A new term is a new variant, and a new term of the specs
 //! ([`TermSpec`](crate::TermSpec)).
 //!
-//! Terms see the network through a [`Context`]: the degrees of the network
+//! Terms see the network through a [`NetworkView`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
-//! triangles) would extend the context with a neighbourhood view; see
+//! triangles) would extend the view with neighbourhoods; see
 //! `docs/wiki/9-Extending.md`.
 
 mod degree;
@@ -29,7 +29,7 @@ use std::fmt::Debug;
 
 /// What a term can read to compute its change statistics.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Context<'a> {
+pub(crate) struct NetworkView<'a> {
     /// The degrees of the network the statistics are evaluated on.
     pub degrees: &'a [u32],
     /// The node attributes.
@@ -60,8 +60,8 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
-    /// which of the two the context's network is.
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
+    /// which of the two the view's network is.
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
 
     /// Whether the change statistics of a dyad depend only on the attributes
     /// of its two nodes. Exact draws need every term to be.
@@ -155,7 +155,7 @@ impl Term for AnyTerm {
     }
 
     #[inline]
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         dispatch!(self, t => t.add_change(ctx, dyad, is_edge, out));
     }
 

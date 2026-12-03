@@ -66,7 +66,7 @@
 //! the report writes. A report is not read back: its NaN bounds, of a flow
 //! whose mean is 0, have no JSON number (`serde_json` writes them `null`).
 
-use crate::compile::term::Context;
+use crate::compile::term::NetworkView;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
@@ -555,7 +555,7 @@ pub(crate) fn add_flows(
     let mut row = vec![0.0; formation.len()];
     for &d in y1.edges().iter().filter(|&&d| !y0.contains(d)) {
         formation.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
                 attrs,
             },
@@ -573,7 +573,7 @@ pub(crate) fn add_flows(
     let mut row = vec![0.0; dissolution.len()];
     for &d in y0.edges().iter().filter(|&&d| !y1.contains(d)) {
         dissolution.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
                 attrs,
             },

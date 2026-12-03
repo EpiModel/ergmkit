@@ -4,7 +4,7 @@
 
 use super::tergm;
 use crate::compile::parts::{MAX_TYPES, Part, Plan};
-use crate::compile::term::{Context, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, Term};
+use crate::compile::term::{DegRange, Edges, NetworkView, NodeCov, NodeFactor, NodeMatch, Term};
 use crate::engine::DiscordTnt;
 use crate::{
     Attributes, Coefs, Dyad, DynNet, Model, Parts, StergmModel, StergmParts, TergmControl,
@@ -81,7 +81,7 @@ fn nodematch_among_64_levels_of_65() {
         .unwrap();
     let levels: Vec<u32> = (0..64).collect();
     let term = NodeMatch::among(a, &levels);
-    let ctx = Context {
+    let ctx = NetworkView {
         degrees: &[0; 4],
         attrs: &attrs,
     };

@@ -8,7 +8,7 @@
 //! attributes. The parts' constant and table, and the draw by types, are
 //! computed this way: a term has one formula, the one the chains use.
 
-use crate::compile::term::{Context, Term};
+use crate::compile::term::{NetworkView, Term};
 use crate::{Attributes, CatId, Dyad, Model};
 
 /// A population of two nodes without edges, with the attribute columns of a
@@ -45,17 +45,17 @@ impl NodePair {
 
     /// Adds the change statistics of `term` at the dyad to `out`.
     pub fn add_change(&self, term: &impl Term, out: &mut [f64]) {
-        term.add_change(&self.context(), Dyad::new(0, 1), false, out);
+        term.add_change(&self.network_view(), Dyad::new(0, 1), false, out);
     }
 
     /// Adds the change statistics of every term of `model` at the dyad to
     /// `out` (`model.len()` entries).
     pub fn add_model_change(&self, model: &Model, out: &mut [f64]) {
-        model.add_change(&self.context(), Dyad::new(0, 1), false, out);
+        model.add_change(&self.network_view(), Dyad::new(0, 1), false, out);
     }
 
-    fn context(&self) -> Context<'_> {
-        Context {
+    fn network_view(&self) -> NetworkView<'_> {
+        NetworkView {
             degrees: &self.degrees,
             attrs: &self.attrs,
         }

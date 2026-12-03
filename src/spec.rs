@@ -32,7 +32,7 @@
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
 use crate::compile::term::{
-    AbsDiff, Context, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix,
+    AbsDiff, DegRange, Edges, Isolates, NetworkView, NodeCov, NodeFactor, NodeMatch, NodeMix,
 };
 use crate::network::Network;
 use crate::{Attributes, Categorical, Dyad, Error, Model};
@@ -725,7 +725,7 @@ impl ModelSpec {
             }
         }
         nw.track_degrees();
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees: nw.degrees().unwrap_or(&[]),
             attrs: &attrs,
         };

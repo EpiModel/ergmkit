@@ -30,7 +30,7 @@
 
 use crate::compile::model::distinct;
 use crate::compile::pair::NodePair;
-use crate::compile::term::{AnyTerm, Context, Split, Term};
+use crate::compile::term::{AnyTerm, NetworkView, Split, Term};
 use crate::math::eta_from;
 use crate::{Attributes, CatId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
 use std::ops::Range;
@@ -422,7 +422,7 @@ impl Parts {
     pub(crate) fn eta(
         &self,
         model: &Model,
-        ctx: &Context<'_>,
+        ctx: &NetworkView<'_>,
         dyad: Dyad,
         is_edge: bool,
         scratch: &mut [f64],
