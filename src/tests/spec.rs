@@ -124,10 +124,10 @@ fn spec_model_gives_the_hand_written_chain() {
         let mut dynamic_network = DynamicNetwork::new(n, []);
         let proposal = DiscordTnt::new(0.5).unwrap();
         let mut stop = tergm(TergmControl::default());
-        let mh: Vec<u32> = (0..10)
+        let n_mh: Vec<u32> = (0..10)
             .map(|_| dynamic_network.step(model, &coefs, &attrs, &proposal, &mut stop, &mut rng))
             .collect();
-        edges.push((mh, dynamic_network.network().edges().to_vec()));
+        edges.push((n_mh, dynamic_network.network().edges().to_vec()));
     }
     assert!(edges[0].1.len() > 1, "{} edges", edges[0].1.len());
     assert_eq!(edges[0], edges[1]);

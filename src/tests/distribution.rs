@@ -46,7 +46,7 @@ fn stats_of(state: u32) -> (f64, f64) {
 }
 
 /// 99.9% quantile of the chi-square distribution
-fn chi2_crit(df: usize) -> f64 {
+fn critical_chi2(df: usize) -> f64 {
     match df {
         63 => 103.4,
         15 => 37.7,
@@ -110,7 +110,7 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     }
     let (stat, df) = chi2(&counts, &p);
     assert!(
-        stat < chi2_crit(df),
+        stat < critical_chi2(df),
         "separable {separable}, discordance_fraction {discordance_fraction}: chi2 = {stat:.1} ({df} df)"
     );
 }
@@ -167,7 +167,7 @@ fn structural_zero() {
         counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
-    assert!(stat < chi2_crit(df), "chi2 = {stat:.1} ({df} df)");
+    assert!(stat < critical_chi2(df), "chi2 = {stat:.1} ({df} df)");
 }
 
 /// The weighted TNT proposal (non-edges drawn by the propensity of the model's
@@ -209,7 +209,7 @@ fn weighted_tnt_formation() {
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
-            stat < chi2_crit(df),
+            stat < critical_chi2(df),
             "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)"
         );
     }
@@ -267,7 +267,7 @@ fn separable_step() {
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
-            stat < chi2_crit(df),
+            stat < critical_chi2(df),
             "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)"
         );
     }

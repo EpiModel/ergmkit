@@ -234,10 +234,10 @@ impl Population {
         attrs
     }
 
-    /// Deletes `n_delete` distinct nodes and adds `n_add`; returns the deleted ids.
-    fn churn(&mut self, n_delete: u32, n_add: u32) -> Vec<u32> {
+    /// Deletes `n_deleted` distinct nodes and adds `n_add`; returns the deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
-        while ids.len() < n_delete as usize {
+        while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
