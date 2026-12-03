@@ -895,7 +895,7 @@ pub(crate) fn attribute_table(
             }
         }
     }
-    let mut given = Given::new(columns, |name| declared.iter().any(|a| a.name == name))?;
+    let mut given = GivenColumns::new(columns, |name| declared.iter().any(|a| a.name == name))?;
     let mut attrs = Attributes::new(n_nodes);
     for a in declared {
         if a.numeric {
@@ -913,9 +913,9 @@ pub(crate) fn attribute_table(
 
 /// Columns given by name, each taken once by the attribute that reads it: the
 /// one intake of [`Columns`], for a population and for arrivals.
-pub(crate) struct Given(HashMap<String, AttrColumn>);
+pub(crate) struct GivenColumns(HashMap<String, AttrColumn>);
 
-impl Given {
+impl GivenColumns {
     /// `columns` by name, each an attribute that `known` says is read.
     ///
     /// # Errors

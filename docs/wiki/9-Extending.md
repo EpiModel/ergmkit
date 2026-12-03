@@ -36,8 +36,8 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
 column type in `Attributes` with a handle, a kind in the spec (`AttrSpec`, an `AttrColumn` variant, and its
-place in `spec::Given`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s arrivals
-share), and the terms that read it. The parts
+place in `spec::GivenColumns`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s
+arrivals share), and the terms that read it. The parts
 work unchanged if the terms say their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)

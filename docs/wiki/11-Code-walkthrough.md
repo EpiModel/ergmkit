@@ -49,8 +49,8 @@ Everything after this point is the crate.
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name (`spec::Given`, which the arrivals of `add_nodes` and `rebuild` go through
-     too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
+   - matches the columns by name (`spec::GivenColumns`, which the arrivals of `add_nodes` and `rebuild` go
+     through too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
      twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attrs.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).

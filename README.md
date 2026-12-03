@@ -213,7 +213,7 @@ src/
   lib.rs          crate docs, the public API (re-exports)
   spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
                   names, coefficients by name, change statistics, JSON with `serde`; the attribute table
-                  from named columns (Given: the one intake of columns)
+                  from named columns (GivenColumns: the one intake of columns)
   compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
