@@ -24,7 +24,7 @@ impl Term for NodeCov {
     }
 
     fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let x = view.attrs.values(self.attr.id);
+        let x = view.attributes.values(self.attr.id);
         out[0] += x[dyad.low() as usize] + x[dyad.high() as usize];
     }
 
@@ -40,12 +40,12 @@ impl Term for NodeCov {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        coefs[0] * attrs.values(self.attr.id)[node as usize]
+    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        coefs[0] * attributes.values(self.attr.id)[node as usize]
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        for (o, &x) in out.iter_mut().zip(attrs.values(self.attr.id)) {
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        for (o, &x) in out.iter_mut().zip(attributes.values(self.attr.id)) {
             *o += coefs[0] * x;
         }
     }
@@ -118,7 +118,7 @@ impl Term for AbsDiff {
     }
 
     fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let x = view.attrs.values(self.attr.id);
+        let x = view.attributes.values(self.attr.id);
         out[0] += self
             .pow
             .of((x[dyad.low() as usize] - x[dyad.high() as usize]).abs());
@@ -138,11 +138,11 @@ impl Term for AbsDiff {
 
     /// The largest `|x_i - x_j|^pow` is the range's; a negative coefficient (as
     /// fitted, usually) makes the bound 0.
-    fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
+    fn eta_bound(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
         if !(coefs[0].is_finite() && coefs[0] > 0.0) {
             return 0.0;
         }
-        let x = attrs.values(self.attr.id);
+        let x = attributes.values(self.attr.id);
         let (lo, hi) = x
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {

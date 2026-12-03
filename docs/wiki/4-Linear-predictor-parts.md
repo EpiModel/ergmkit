@@ -32,7 +32,7 @@ instead of every term's.
   - `EtaDecomposition::residual` puts every term in the remainder: the per-term predictor, the tests'
     reference.
 - **`EtaParts`** are a decomposition's values for a population and coefficients:
-  `EtaParts::new(model, attrs, coefs)`.
+  `EtaParts::new(model, attributes, coefs)`.
   - Building them costs O(n × nodal terms) plus O(types² × table terms): about 1–2 ms at 100k nodes, with the
     attribute table and the network.
   - The constant and the table come from the terms' own change statistics, at the dyad of a `NodePair`

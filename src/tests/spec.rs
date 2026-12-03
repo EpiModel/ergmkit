@@ -84,7 +84,7 @@ fn spec_model_gives_the_hand_written_chain() {
         .map(|&a| a.to_owned())
         .zip(columns.into_iter().map(AttributeColumn::Codes))
         .collect();
-    let attrs = attribute_table(&[&formation], n as usize, columns).unwrap();
+    let table = attribute_table(&[&formation], n as usize, columns).unwrap();
     let mut formation_coefs = vec![0.1; 24];
     formation_coefs[0] = -7.0;
     formation_coefs[19] = -1.5;
@@ -94,14 +94,14 @@ fn spec_model_gives_the_hand_written_chain() {
     let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
 
     let built = StergmModel {
-        formation: formation.build(&attrs).unwrap(),
-        persistence: Some(persistence.build(&attrs).unwrap()),
+        formation: formation.build(&table).unwrap(),
+        persistence: Some(persistence.build(&table).unwrap()),
     };
     let (age, race, deg, role) = (
-        attrs.get_categorical("age.grp").unwrap(),
-        attrs.get_categorical("race").unwrap(),
-        attrs.get_categorical("deg.casl").unwrap(),
-        attrs.get_categorical("role.class").unwrap(),
+        table.get_categorical("age.grp").unwrap(),
+        table.get_categorical("race").unwrap(),
+        table.get_categorical("deg.casl").unwrap(),
+        table.get_categorical("role.class").unwrap(),
     );
     let reference = StergmModel {
         formation: Model::new()
@@ -126,7 +126,7 @@ fn spec_model_gives_the_hand_written_chain() {
         let proposal = DiscordTnt::new(0.5).unwrap();
         let mut stop = tergm(TergmControl::default());
         let n_mh: Vec<u32> = (0..10)
-            .map(|_| dynamic_network.step(model, &coefs, &attrs, &proposal, &mut stop, &mut rng))
+            .map(|_| dynamic_network.step(model, &coefs, &table, &proposal, &mut stop, &mut rng))
             .collect();
         edges.push((n_mh, dynamic_network.network().edges().to_vec()));
     }

@@ -714,8 +714,8 @@ impl ModelSpec {
         dyads: &[Dyad],
     ) -> Result<Vec<f64>, Error> {
         let n_stats = self.n_stats()?;
-        let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
-        let model = self.build(&attrs)?;
+        let attributes = attribute_table(&[self], n_nodes as usize, columns)?;
+        let model = self.build(&attributes)?;
         let mut network = Network::checked(n_nodes, edges.iter().copied())?;
         for d in dyads {
             if d.low() == d.high() {
@@ -728,7 +728,7 @@ impl ModelSpec {
         network.track_degrees();
         let view = NetworkView {
             degrees: network.degrees().unwrap_or(&[]),
-            attrs: &attrs,
+            attributes: &attributes,
         };
         let mut out = Vec::with_capacity(dyads.len() * n_stats);
         let mut row = vec![0.0; model.len()];
@@ -745,12 +745,12 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// If the spec is invalid, or `attrs` lacks one of its attributes or has
-    /// another number of levels.
-    pub(crate) fn build(&self, attrs: &Attributes) -> Result<Model, Error> {
+    /// If the spec is invalid, or `attributes` lacks one of the spec's
+    /// attributes or has another number of levels.
+    pub(crate) fn build(&self, attributes: &Attributes) -> Result<Model, Error> {
         self.validate()?;
         let cat = |name: &str| -> Result<Categorical, Error> {
-            let c = attrs.get_categorical(name)?;
+            let c = attributes.get_categorical(name)?;
             if c.levels as usize == self.categorical(name)?.len() {
                 Ok(c)
             } else {
@@ -779,9 +779,11 @@ impl ModelSpec {
                 } => model.with(NodeMatch::among(cat(attr)?, &self.codes(attr, levels)?)),
                 TermSpec::NodeFactor { attr } => model.with(NodeFactor::new(cat(attr)?)),
                 TermSpec::NodeMix { attr } => model.with(NodeMix::new(cat(attr)?)),
-                TermSpec::NodeCov { attr } => model.with(NodeCov::new(attrs.get_numeric(attr)?)),
+                TermSpec::NodeCov { attr } => {
+                    model.with(NodeCov::new(attributes.get_numeric(attr)?))
+                }
                 TermSpec::AbsDiff { attr, pow } => {
-                    model.with(AbsDiff::new(attrs.get_numeric(attr)?, *pow))
+                    model.with(AbsDiff::new(attributes.get_numeric(attr)?, *pow))
                 }
                 TermSpec::Concurrent => model.with(DegRange::concurrent()),
                 TermSpec::DegRange { from } => model.with(DegRange::at_least(*from)),
@@ -902,19 +904,19 @@ pub(crate) fn attribute_table(
         }
     }
     let mut given = GivenColumns::new(columns, |name| declared.iter().any(|a| a.name == name))?;
-    let mut attrs = Attributes::new(n_nodes);
+    let mut attributes = Attributes::new(n_nodes);
     for a in declared {
         if a.numeric {
-            attrs.insert_numeric(&a.name, given.values(&a.name, false)?)?;
+            attributes.insert_numeric(&a.name, given.values(&a.name, false)?)?;
         } else {
-            attrs.insert_categorical(
+            attributes.insert_categorical(
                 &a.name,
                 a.levels.len() as u32,
                 given.codes(&a.name, false)?,
             )?;
         }
     }
-    Ok(attrs)
+    Ok(attributes)
 }
 
 /// Columns given by name, each taken once by the attribute that reads it: the

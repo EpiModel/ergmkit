@@ -35,8 +35,10 @@ fn network(edges: &[(u32, u32)]) -> Network {
 
 #[test]
 fn flows_are_the_changes_of_the_statistics() {
-    let mut attrs = Attributes::new(6);
-    let a = attrs.insert_categorical("a", 2, CODES.to_vec()).unwrap();
+    let mut attributes = Attributes::new(6);
+    let a = attributes
+        .insert_categorical("a", 2, CODES.to_vec())
+        .unwrap();
     let model = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(a))
@@ -48,7 +50,7 @@ fn flows_are_the_changes_of_the_statistics() {
     let union = network(&[(0, 1), (1, 2), (3, 4), (0, 2), (4, 5), (2, 5)]);
     let both = network(&[(0, 1)]);
     let mut out = vec![0.0; 10];
-    add_flows((&model, 5), (&model, 5), &attrs, &y0, &y1, &mut out);
+    add_flows((&model, 5), (&model, 5), &attributes, &y0, &y1, &mut out);
     let (s0, su, sb) = (stats(&y0), stats(&union), stats(&both));
     let formed: Vec<f64> = (0..5).map(|k| su[k] - s0[k]).collect();
     let dissolved: Vec<f64> = (0..5).map(|k| s0[k] - sb[k]).collect();

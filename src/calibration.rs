@@ -326,7 +326,7 @@ impl Calibration {
         // the proposals of a step at c per node, as `StopControl::PerNode(c)`
         // makes them: a step with fewer proposals is the start of one with
         // more, the same random numbers in the same order
-        let n_nodes = steps.attrs.n_nodes() as f64;
+        let n_nodes = steps.attributes.n_nodes() as f64;
         let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
         let checkpoints: Vec<u32> = self.ladder.iter().map(|&c| count(c)).collect();
         let mut stop = Stop::new(StopControl::Fixed(count(self.reference)))?;
@@ -395,8 +395,8 @@ impl<'a> Flows<'a> {
     }
 
     /// Adds to `out` the flows of a step from `y0` to `y1`.
-    fn add(&self, attrs: &Attributes, y0: &Network, y1: &Network, out: &mut [f64]) {
-        add_flows(self.formation, self.dissolution, attrs, y0, y1, out);
+    fn add(&self, attributes: &Attributes, y0: &Network, y1: &Network, out: &mut [f64]) {
+        add_flows(self.formation, self.dissolution, attributes, y0, y1, out);
     }
 }
 
@@ -404,7 +404,7 @@ impl<'a> Flows<'a> {
 pub(crate) struct Steps<'a> {
     pub(crate) model: &'a StergmModel,
     pub(crate) parts: &'a StergmEtaParts,
-    pub(crate) attrs: &'a Attributes,
+    pub(crate) attributes: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
     pub(crate) dynamic_network: &'a DynamicNetwork,
     pub(crate) proposal: &'a DiscordTnt,
@@ -434,7 +434,12 @@ impl Steps<'_> {
         let observe = |k: u32, dynamic_network: &DynamicNetwork| {
             // candidates can round to the same number of proposals
             while next < checkpoints.len() && checkpoints[next] == k {
-                flows.add(self.attrs, y0, dynamic_network.network(), &mut rows[next]);
+                flows.add(
+                    self.attributes,
+                    y0,
+                    dynamic_network.network(),
+                    &mut rows[next],
+                );
                 next += 1;
             }
         };
@@ -442,13 +447,20 @@ impl Steps<'_> {
             // the formation chain: `CompiledStergm::calibrate` refuses a
             // formation drawn exactly, the only part of the step that can fail
             dynamic_network
-                .step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
+                .step_separable_observed(
+                    self.model,
+                    self.parts,
+                    self.attributes,
+                    stop,
+                    rng,
+                    observe,
+                )
                 .expect("a formation chain, not an exact draw");
         } else {
             dynamic_network.step_chain_observed(
                 self.model,
                 self.parts,
-                self.attrs,
+                self.attributes,
                 self.proposal,
                 stop,
                 rng,
@@ -456,7 +468,7 @@ impl Steps<'_> {
             );
         }
         last.fill(0.0);
-        flows.add(self.attrs, y0, dynamic_network.network(), last);
+        flows.add(self.attributes, y0, dynamic_network.network(), last);
     }
 }
 
@@ -554,7 +566,7 @@ impl Moments {
 pub(crate) fn add_flows(
     (formation, n_formation_flows): (&Model, usize),
     (dissolution, n_dissolution_flows): (&Model, usize),
-    attrs: &Attributes,
+    attributes: &Attributes,
     y0: &Network,
     y1: &Network,
     out: &mut [f64],
@@ -566,7 +578,7 @@ pub(crate) fn add_flows(
         formation.add_change(
             &NetworkView {
                 degrees: &degrees,
-                attrs,
+                attributes,
             },
             d,
             false,
@@ -584,7 +596,7 @@ pub(crate) fn add_flows(
         dissolution.add_change(
             &NetworkView {
                 degrees: &degrees,
-                attrs,
+                attributes,
             },
             d,
             true,

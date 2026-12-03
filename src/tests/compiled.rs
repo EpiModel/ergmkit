@@ -48,14 +48,14 @@ impl Population {
     }
 
     fn attributes(&self) -> Attributes {
-        let mut attrs = Attributes::new(self.n() as usize);
+        let mut attributes = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs
+            attributes
                 .insert_categorical(name, levels, codes.clone())
                 .unwrap();
         }
-        attrs.insert_numeric("age", self.age.clone()).unwrap();
-        attrs
+        attributes.insert_numeric("age", self.age.clone()).unwrap();
+        attributes
     }
 
     /// The columns the specs read: the categorical ones (without `big`
@@ -124,14 +124,14 @@ impl Population {
 /// A main-network-like formation model (every kind of term) and age-mixing
 /// persistence; `big` adds a nodematch on 1500 levels (too many types for a
 /// table: evaluated per toggle).
-fn model(attrs: &Attributes, big: bool) -> StergmModel {
+fn model(attributes: &Attributes, big: bool) -> StergmModel {
     let (age, race, deg, role) = (
-        attrs.get_categorical("age.grp").unwrap(),
-        attrs.get_categorical("race").unwrap(),
-        attrs.get_categorical("deg").unwrap(),
-        attrs.get_categorical("role").unwrap(),
+        attributes.get_categorical("age.grp").unwrap(),
+        attributes.get_categorical("race").unwrap(),
+        attributes.get_categorical("deg").unwrap(),
+        attributes.get_categorical("role").unwrap(),
     );
-    let x = attrs.get_numeric("age").unwrap();
+    let x = attributes.get_numeric("age").unwrap();
     let mut formation = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(age))
@@ -145,7 +145,7 @@ fn model(attrs: &Attributes, big: bool) -> StergmModel {
         .with(AbsDiff::new(x, 0.5))
         .with(NodeMatch::diff(role));
     if big {
-        formation = formation.with(NodeMatch::new(attrs.get_categorical("big").unwrap()));
+        formation = formation.with(NodeMatch::new(attributes.get_categorical("big").unwrap()));
     }
     StergmModel {
         formation,
@@ -277,8 +277,8 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let persistence_coefs = persistence.then_some(&persistence_coefs[..]);
     let df = if persistence { 0.5 } else { 0.0 };
-    let build = |attrs: &Attributes| {
-        let m = model(attrs, big);
+    let build = |attributes: &Attributes| {
+        let m = model(attributes, big);
         if persistence {
             m
         } else {
@@ -351,11 +351,11 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             .set_coefs(&formation_coefs, persistence_coefs)
             .unwrap();
 
-        let attrs = pop.attributes();
-        let m = build(&attrs);
+        let attributes = pop.attributes();
+        let m = build(&attributes);
         let coefs = m.coefs(&formation_coefs, persistence_coefs).unwrap();
         let per_term = |m: &Model, c: &Coefs| {
-            EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+            EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attributes, c)
         };
         let parts = StergmEtaParts::from_parts(
             per_term(&m.formation, coefs.formation()),
@@ -366,10 +366,10 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         );
         let n_ref = if separable {
             reference
-                .step_separable(&m, &parts, &attrs, &mut stop, &mut rng_ref)
+                .step_separable(&m, &parts, &attributes, &mut stop, &mut rng_ref)
                 .unwrap()
         } else {
-            reference.step_chain(&m, &parts, &attrs, &proposal, &mut stop, &mut rng_ref)
+            reference.step_chain(&m, &parts, &attributes, &proposal, &mut stop, &mut rng_ref)
         };
         let n_comp = compiled.step(&mut rng_comp).unwrap();
         assert_eq!(

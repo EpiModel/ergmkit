@@ -58,18 +58,18 @@ impl WeightedTnt {
     pub fn new(
         model: &Model,
         coefs: &Coefs,
-        attrs: &Attributes,
+        attributes: &Attributes,
         uniform: f64,
     ) -> Result<Self, Error> {
         if !(uniform > 0.0 && uniform <= 1.0) {
             return Err(Error::InvalidControl("uniform must be in (0, 1]"));
         }
-        let types = Types::of(attrs, model)?;
+        let types = Types::of(attributes, model)?;
         let n_types = types.len();
-        let mut pair = NodePair::new(attrs);
+        let mut pair = NodePair::new(attributes);
         let mut changes = vec![0.0; model.len()];
         let values = coefs.values();
-        let n = attrs.n_nodes() as f64;
+        let n = attributes.n_nodes() as f64;
         let n_dyads = n * (n - 1.0) / 2.0;
 
         let mut pairs = Vec::new();
@@ -80,8 +80,8 @@ impl WeightedTnt {
                 if pair_dyads == 0.0 {
                     continue;
                 }
-                pair.set_node(0, attrs, types.representative(a));
-                pair.set_node(1, attrs, types.representative(b));
+                pair.set_node(0, attributes, types.representative(a));
+                pair.set_node(1, attributes, types.representative(b));
                 changes.fill(0.0);
                 let mut eta = 0.0;
                 for (term, range) in model

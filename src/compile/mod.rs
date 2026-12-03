@@ -6,7 +6,7 @@
 //! [`CompiledStergm`](crate::CompiledStergm) keeps them up to date between
 //! steps, and the engine reads them.
 
-pub(crate) mod attrs;
+pub(crate) mod attributes;
 pub(crate) mod model;
 pub(crate) mod pair;
 pub(crate) mod parts;

@@ -35,7 +35,7 @@ pub(crate) struct NetworkView<'a> {
     /// The degrees of the network the statistics are evaluated on.
     pub degrees: &'a [u32],
     /// The node attributes.
-    pub attrs: &'a Attributes,
+    pub attributes: &'a Attributes,
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
@@ -88,21 +88,21 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// For a [`Split::Nodal`] term: the part of eta of `node`, with the term's
     /// coefficients `coefs` (its slice of the model's).
-    fn node_eta(&self, _attrs: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
+    fn node_eta(&self, _attributes: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
         unreachable!("a Split::Nodal term implements node_eta")
     }
 
     /// For a [`Split::Nodal`] term: adds the part of eta of every node to
     /// `out` (one value per node), as [`node_eta`](Self::node_eta) node by node.
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (v, o) in out.iter_mut().enumerate() {
-            *o += self.node_eta(attrs, coefs, v as u32);
+            *o += self.node_eta(attributes, coefs, v as u32);
         }
     }
 
     /// For a term that can end in the remainder: an upper bound of its part of
     /// eta over every dyad, 0 or more, with the term's coefficients `coefs`.
-    fn eta_bound(&self, _attrs: &Attributes, _coefs: &[f64]) -> f64 {
+    fn eta_bound(&self, _attributes: &Attributes, _coefs: &[f64]) -> f64 {
         f64::INFINITY
     }
 }
@@ -178,15 +178,15 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.split())
     }
 
-    fn node_eta(&self, attrs: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        dispatch!(self, t => t.node_eta(attrs, coefs, node))
+    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
+        dispatch!(self, t => t.node_eta(attributes, coefs, node))
     }
 
-    fn add_node_etas(&self, attrs: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        dispatch!(self, t => t.add_node_etas(attrs, coefs, out));
+    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
+        dispatch!(self, t => t.add_node_etas(attributes, coefs, out));
     }
 
-    fn eta_bound(&self, attrs: &Attributes, coefs: &[f64]) -> f64 {
-        dispatch!(self, t => t.eta_bound(attrs, coefs))
+    fn eta_bound(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
+        dispatch!(self, t => t.eta_bound(attributes, coefs))
     }
 }

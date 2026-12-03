@@ -224,7 +224,7 @@ src/
                   per node of a step's y | y0 and y & y0, whose edges are not stored
   math.rs         the normal tail (`libm`'s erfc) and quantile; the linear predictor's arithmetic (eta, logistic, hazard)
   compile/        what a compiled model is made of (crate-private):
-    attrs.rs        Attributes: categorical and numeric columns
+    attributes.rs   Attributes: categorical and numeric columns
     term/           the Term trait and AnyTerm; dyadic.rs (edges, nodematch, nodefactor, nodemix),
                     degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
     model.rs        Model (a list of terms), Coefs (with structural zeros), StergmModel, StergmCoefs

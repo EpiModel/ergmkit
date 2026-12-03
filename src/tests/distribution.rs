@@ -73,7 +73,7 @@ fn chi2(counts: &[u32], p: &[f64]) -> (f64, usize) {
 
 fn check_distribution(separable: bool, discordance_fraction: f64) {
     let (formation_coefs, persistence_coefs) = ([-0.4, -0.8], [1.1]);
-    let attrs = Attributes::new(N as usize);
+    let attributes = Attributes::new(N as usize);
     let model = StergmModel {
         formation: Model::new().with(Edges).with(DegRange::concurrent()),
         persistence: separable.then(|| Model::new().with(Edges)),
@@ -103,8 +103,14 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dynamic_network = DynamicNetwork::new(N, edges_of(Y0));
-        let n_mh =
-            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        let n_mh = dynamic_network.step(
+            &model,
+            &coefs,
+            &attributes,
+            &proposal,
+            &mut fixed(200),
+            &mut rng,
+        );
         assert_eq!(n_mh, 200);
         counts[state_of(dynamic_network.network()) as usize] += 1;
     }
@@ -133,8 +139,10 @@ fn formation_only() {
 /// two dyads within a class (0-1 and 2-3, not in y0) never form.
 #[test]
 fn structural_zero() {
-    let mut attrs = Attributes::new(N as usize);
-    let a = attrs.insert_categorical("a", 2, vec![0, 0, 1, 1]).unwrap();
+    let mut attributes = Attributes::new(N as usize);
+    let a = attributes
+        .insert_categorical("a", 2, vec![0, 0, 1, 1])
+        .unwrap();
     let model = StergmModel {
         formation: Model::new()
             .with(Edges)
@@ -163,7 +171,14 @@ fn structural_zero() {
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
         let mut dynamic_network = DynamicNetwork::new(N, edges_of(y0));
-        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        dynamic_network.step(
+            &model,
+            &coefs,
+            &attributes,
+            &proposal,
+            &mut fixed(200),
+            &mut rng,
+        );
         counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
@@ -176,8 +191,10 @@ fn structural_zero() {
 /// (nodefactor), from y0 and from the empty network.
 #[test]
 fn weighted_tnt_formation() {
-    let mut attrs = Attributes::new(N as usize);
-    let a = attrs.insert_categorical("a", 2, vec![0, 0, 0, 1]).unwrap();
+    let mut attributes = Attributes::new(N as usize);
+    let a = attributes
+        .insert_categorical("a", 2, vec![0, 0, 0, 1])
+        .unwrap();
     let model = StergmModel {
         formation: Model::new()
             .with(Edges)
@@ -198,13 +215,20 @@ fn weighted_tnt_formation() {
         })
         .collect();
     let formation_coefs = crate::Coefs::new(&model.formation, &formation_values).unwrap();
-    let proposal = WeightedTnt::new(&model.formation, &formation_coefs, &attrs, 0.2).unwrap();
+    let proposal = WeightedTnt::new(&model.formation, &formation_coefs, &attributes, 0.2).unwrap();
     for start in [Y0, 0] {
         let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
             let mut dynamic_network = DynamicNetwork::new(N, edges_of(start));
-            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+            dynamic_network.step(
+                &model,
+                &coefs,
+                &attributes,
+                &proposal,
+                &mut fixed(200),
+                &mut rng,
+            );
             counts[state_of(dynamic_network.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
@@ -221,7 +245,7 @@ fn weighted_tnt_formation() {
 #[test]
 fn separable_step() {
     for concurrent in [true, false] {
-        let attrs = Attributes::new(N as usize);
+        let attributes = Attributes::new(N as usize);
         let mut formation = Model::new().with(Edges);
         if concurrent {
             formation = formation.with(DegRange::concurrent());
@@ -258,7 +282,7 @@ fn separable_step() {
             let n_mh = dynamic_network.step_separable_fresh(
                 &model,
                 &coefs,
-                &attrs,
+                &attributes,
                 &mut fixed(100),
                 &mut rng,
             );
@@ -276,7 +300,7 @@ fn separable_step() {
 /// Proposals per node: as many proposals per step as asked per node.
 #[test]
 fn proposals_per_node() {
-    let attrs = Attributes::new(40);
+    let attributes = Attributes::new(40);
     let model = StergmModel {
         formation: Model::new().with(Edges),
         persistence: Some(Model::new().with(Edges)),
@@ -287,7 +311,7 @@ fn proposals_per_node() {
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
     assert_eq!(
-        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
+        dynamic_network.step(&model, &coefs, &attributes, &proposal, &mut stop, &mut rng),
         100
     );
     assert!(per_node(0.0).is_err() && per_node(f64::NAN).is_err());

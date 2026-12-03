@@ -16,7 +16,7 @@ classDiagram
     CompiledStergm *-- ModelSpec : formation, persistence
     CompiledStergm *-- StergmModel : model
     CompiledStergm *-- StergmEtaParts : parts
-    CompiledStergm *-- Attributes : attrs
+    CompiledStergm *-- Attributes : attributes
     CompiledStergm *-- DynamicNetwork : dynamic_network
     CompiledStergm *-- Control : control
     CompiledStergm *-- DiscordTnt : proposal
@@ -38,7 +38,7 @@ classDiagram
 |---|---|---|
 | `CompiledStergm` (public) | everything below, from step to step | [`src/compiled.rs`](../../src/compiled.rs) |
 | `ModelSpec`, `AttributeSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttributeColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
-| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
+| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attributes.rs`](../../src/compile/attributes.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
@@ -68,15 +68,15 @@ flowchart LR
     control["Control"]
     specs --> at["spec::attribute_table"]
     cols --> at
-    at --> attrs["Attributes"]
+    at --> attributes["Attributes"]
     specs --> build["ModelSpec::build"]
-    attrs --> build
+    attributes --> build
     build --> model["StergmModel"]
     values --> mc["ModelSpec::model_coefs, StergmModel::coefs"]
     mc --> coefs["StergmCoefs"]
     model --> sp["StergmEtaParts::new"]
     coefs --> sp
-    attrs --> sp
+    attributes --> sp
     sp --> parts["StergmEtaParts"]
     edges --> checked["Network::checked, DynamicNetwork::of"]
     checked --> dynamic_network["DynamicNetwork"]
@@ -137,7 +137,7 @@ classDiagram
 
 ## Attributes
 
-[`src/compile/attrs.rs`](../../src/compile/attrs.rs). One column per attribute, one row per node:
+[`src/compile/attributes.rs`](../../src/compile/attributes.rs). One column per attribute, one row per node:
 
 ```text
 Attributes { n_nodes: 6 }                    node    0     1     2     3     4     5
@@ -197,7 +197,7 @@ classDiagram
     }
     class NetworkView {
         degrees: slice of u32
-        attrs: Attributes
+        attributes: Attributes
     }
     Model *-- AnyTerm
     AnyTerm *-- NodeMatch

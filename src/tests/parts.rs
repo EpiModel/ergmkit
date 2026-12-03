@@ -65,13 +65,16 @@ fn a_numeric_nodal_term_at_minus_inf_is_residual() {
 
 #[test]
 fn too_many_types_go_to_the_remainder() {
-    let mut attrs = Attributes::new(4);
-    let big = attrs
+    let mut attributes = Attributes::new(4);
+    let big = attributes
         .insert_categorical("big", MAX_TYPES as u32 + 1, vec![0, 1, 2, 3])
         .unwrap();
     let model = Model::new().with(Edges).with(NodeMatch::new(big));
-    let decomposition =
-        EtaDecomposition::new(&model, &attrs, &Coefs::new(&model, &[-1.0, 0.5]).unwrap());
+    let decomposition = EtaDecomposition::new(
+        &model,
+        &attributes,
+        &Coefs::new(&model, &[-1.0, 0.5]).unwrap(),
+    );
     assert_eq!(decomposition.parts, [Part::Constant, Part::Residual]);
     assert_eq!(decomposition.n_types(), 0);
 }
@@ -80,15 +83,15 @@ fn too_many_types_go_to_the_remainder() {
 /// a match on the last level does not count.
 #[test]
 fn nodematch_among_64_levels_of_65() {
-    let mut attrs = Attributes::new(4);
-    let a = attrs
+    let mut attributes = Attributes::new(4);
+    let a = attributes
         .insert_categorical("a", 65, vec![63, 63, 64, 64])
         .unwrap();
     let levels: Vec<u32> = (0..64).collect();
     let term = NodeMatch::among(a, &levels);
     let view = NetworkView {
         degrees: &[0; 4],
-        attrs: &attrs,
+        attributes: &attributes,
     };
     let change = |term: NodeMatch, i, j| {
         let mut out = vec![0.0];
@@ -106,9 +109,9 @@ fn nodematch_among_64_levels_of_65() {
 /// and a numeric age.
 fn population(n: u32) -> Attributes {
     let mut rng = Xoshiro256StarStar::seed_from_u64(11);
-    let mut attrs = Attributes::new(n as usize);
+    let mut attributes = Attributes::new(n as usize);
     for (name, levels) in [("age.grp", 5), ("race", 3), ("deg", 3)] {
-        attrs
+        attributes
             .insert_categorical(
                 name,
                 levels,
@@ -116,27 +119,27 @@ fn population(n: u32) -> Attributes {
             )
             .unwrap();
     }
-    attrs
+    attributes
         .insert_numeric(
             "age",
             (0..n).map(|_| 18.0 + 40.0 * rng.random::<f64>()).collect(),
         )
         .unwrap();
-    attrs
+    attributes
 }
 
-fn stergm(attrs: &Attributes) -> StergmModel {
+fn stergm(attributes: &Attributes) -> StergmModel {
     let (age, race, deg) = (
-        attrs.get_categorical("age.grp").unwrap(),
-        attrs.get_categorical("race").unwrap(),
-        attrs.get_categorical("deg").unwrap(),
+        attributes.get_categorical("age.grp").unwrap(),
+        attributes.get_categorical("race").unwrap(),
+        attributes.get_categorical("deg").unwrap(),
     );
     let formation = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(age))
         .with(NodeFactor::new(race))
         .with(NodeFactor::new(deg))
-        .with(NodeCov::new(attrs.get_numeric("age").unwrap()))
+        .with(NodeCov::new(attributes.get_numeric("age").unwrap()))
         .with(DegRange::concurrent());
     StergmModel {
         formation,
@@ -154,7 +157,7 @@ const PERS: [f64; 2] = [3.0, 0.5];
 fn chain(
     parts: &StergmEtaParts,
     model: &StergmModel,
-    attrs: &Attributes,
+    attributes: &Attributes,
     steps: u32,
 ) -> Vec<(u32, usize)> {
     let control = TergmControl {
@@ -165,13 +168,14 @@ fn chain(
     };
     let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), tergm(control));
     let mut dynamic_network = DynamicNetwork::new(
-        attrs.n_nodes() as u32,
+        attributes.n_nodes() as u32,
         (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)),
     );
     let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     (0..steps)
         .map(|_| {
-            let k = dynamic_network.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);
+            let k = dynamic_network
+                .step_chain(model, parts, attributes, &proposal, &mut stop, &mut rng);
             (k, dynamic_network.network().n_edges())
         })
         .collect()
@@ -179,11 +183,11 @@ fn chain(
 
 #[test]
 fn the_parts_give_the_per_term_chain() {
-    let attrs = population(800);
-    let model = stergm(&attrs);
+    let attributes = population(800);
+    let model = stergm(&attributes);
     let coefs = model.coefs(&FORM, Some(&PERS)).unwrap();
     let per_term = |m: &Model, c: &Coefs| {
-        EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+        EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attributes, c)
     };
     let reference = StergmEtaParts::from_parts(
         per_term(&model.formation, coefs.formation()),
@@ -194,37 +198,37 @@ fn the_parts_give_the_per_term_chain() {
     );
     assert_eq!(
         chain(
-            &StergmEtaParts::new(&model, &coefs, &attrs),
+            &StergmEtaParts::new(&model, &coefs, &attributes),
             &model,
-            &attrs,
+            &attributes,
             6
         ),
-        chain(&reference, &model, &attrs, 6)
+        chain(&reference, &model, &attributes, 6)
     );
 }
 
 #[test]
 fn a_node_type_and_its_codes_are_inverse() {
-    let attrs = population(300);
+    let attributes = population(300);
     let (age, race) = (
-        attrs.get_categorical("age.grp").unwrap(),
-        attrs.get_categorical("race").unwrap(),
+        attributes.get_categorical("age.grp").unwrap(),
+        attributes.get_categorical("race").unwrap(),
     );
     let model = Model::new()
         .with(Edges)
         .with(NodeMatch::diff(age))
         .with(NodeMatch::new(race));
     let coefs = Coefs::new(&model, &[-5.0, 0.5, 0.4, 0.3, 0.2, 0.1, 0.6]).unwrap();
-    let parts = EtaParts::new(&model, &attrs, &coefs);
+    let parts = EtaParts::new(&model, &attributes, &coefs);
     let decomposition = parts.decomposition();
     assert_eq!(decomposition.n_types(), 15);
     let mut seen = [false; 15];
     for v in 0..300 {
-        let ty = usize::from(parts.type_of(&attrs, v));
+        let ty = usize::from(parts.type_of(&attributes, v));
         let codes: Vec<u32> = decomposition
             .table
             .iter()
-            .map(|a| attrs.code(attrs.get_categorical(&a.name).unwrap().id, v))
+            .map(|a| attributes.code(attributes.get_categorical(&a.name).unwrap().id, v))
             .collect();
         assert_eq!(decomposition.codes_of_type(ty), codes);
         seen[ty] = true;

@@ -42,7 +42,7 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `is_categorical()` | whether it reads only categorical attributes |
 | `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
 | `node_eta`, `add_node_etas` | a nodal term's value at one node, or at every node |
-| `eta_bound(attrs, coefs)` | for a term that can end in the remainder: an upper bound of its part of η, for thinning |
+| `eta_bound(attributes, coefs)` | for a term that can end in the remainder: an upper bound of its part of η, for thinning |
 
 `NetworkView` gives the term the degrees of the network the statistics are evaluated on (y, y ∪ y₀ or y ∩ y₀)
 and the attributes.
