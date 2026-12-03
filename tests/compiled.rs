@@ -735,14 +735,14 @@ fn controls_round_trip_as_json() {
         StopControl::PerNode(2.5),
         StopControl::Fixed(5000),
     ];
-    let modes = [
+    let every_mode = [
         Mode::Chain,
         Mode::Separable,
         Mode::Exact(Draw::Thinning),
         Mode::Exact(Draw::Types),
     ];
     for stop in stops {
-        for mode in modes {
+        for mode in every_mode {
             let control = Control {
                 stop,
                 discordance_fraction: 0.25,
