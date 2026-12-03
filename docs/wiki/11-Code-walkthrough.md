@@ -66,9 +66,9 @@ Everything after this point is the crate.
 4. The network
    - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range (`Error::InvalidNode`), no
      self-loop (`Error::SelfLoop`), no edge twice (`Error::DuplicateEdge`);
-   - `DynNet::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an empty
-     discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both equal
-     to y's between steps.
+   - `DynamicNetwork::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an
+     empty discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both
+     equal to y's between steps.
 5. The parts: `StergmEtaParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one
    `EtaParts` per model
    - `EtaDecomposition::new(model, attrs, coefs)`: each term's `split()` says where it goes:
@@ -95,7 +95,7 @@ Everything after this point is the crate.
    - the mode against the model: `engine::can_step_separably` (a dyad-independent persistence model),
      `engine::can_draw` (no persistence; dyad-independent; for `Draw::Types`, categorical only).
 7. The model keeps the specs (to map coefficients later), the `StergmModel`, the parts, the attributes, the
-   `DynNet`, the control, the proposal, the `Stop`, and an empty `DrawCache`.
+   `DynamicNetwork`, the control, the proposal, the `Stop`, and an empty `DrawCache`.
 
 ## 2. A step
 
@@ -106,26 +106,26 @@ Everything after this point is the crate.
 
 ### `Mode::Chain`: tergm's chain
 
-- `DynNet::step_chain(model, parts, attrs, proposal, stop, rng)` in *src/engine/mod.rs*
+- `DynamicNetwork::step_chain(model, parts, attrs, proposal, stop, rng)` in *src/engine/mod.rs*
   - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and a scratch vector
     for the remainder's change statistics;
   - `chain(scorer, proposal, stop, rng)`:
     - `Stop::start(n_nodes)`: resets tergm's sums, or fixes the count (`PerNode`: round(c × n), at least 1);
     - then, until the rule says stop:
-      1. `DiscordTnt::propose(dn, rng)` in *src/engine/proposal.rs* → a `Toggle { dyad, in_network,
-         in_discord, logratio }`. With probability 1 − `discordance_fraction` (always, if nothing was toggled
-         yet): TNT, half the time `Network::random_dyad`, half the time `Network::random_edge`; otherwise a
-         random dyad of the discord set. `tnt_probs` gives the forward and backward probabilities, so
-         `logratio` is the log proposal ratio;
-      2. `PartsScorer::score(dn, toggle)`: a dyad of y₀ (`Toggle::in_y0`) is scored by the persistence
-         model on the degrees of y ∩ y₀, any other by the formation model on y ∪ y₀ (on y without
+      1. `DiscordTnt::propose(dynamic_network, rng)` in *src/engine/proposal.rs* → a `Toggle { dyad,
+         in_network, in_discord, logratio }`. With probability 1 − `discordance_fraction` (always, if nothing
+         was toggled yet): TNT, half the time `Network::random_dyad`, half the time `Network::random_edge`;
+         otherwise a random dyad of the discord set. `tnt_probs` gives the forward and backward probabilities,
+         so `logratio` is the log proposal ratio;
+      2. `PartsScorer::score(dynamic_network, toggle)`: a dyad of y₀ (`Toggle::in_y0`) is scored by the
+         persistence model on the degrees of y ∩ y₀, any other by the formation model on y ∪ y₀ (on y without
          persistence). `EtaParts::eta` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
          `add_change` dotted with its coefficients (`math::eta_from`, in statistic order). The score is −η for
          a removal;
       3. accept if `cutoff ≥ 0 || random_bool(exp(cutoff))`, with `cutoff = score + logratio`: a number is
          drawn only when needed;
-      4. `DynNet::toggle`: y, the discord set, and one of the two `Degrees` (y ∩ y₀ for a dyad of y₀, y ∪ y₀
-         otherwise);
+      4. `DynamicNetwork::toggle`: y, the discord set, and one of the two `Degrees` (y ∩ y₀ for a dyad of y₀,
+         y ∪ y₀ otherwise);
       5. `Stop::after(proposal, increment, rng)`, with the change in the discord set's size.
          `TergmStop::after` keeps exponentially weighted sums of the increments (decay 1 − 1/`min_proposals`);
          from `min_proposals` on it tests their mean against 0 (`z() < z_crit`); once that passes at proposal s,
@@ -138,7 +138,7 @@ The returned count is the number of proposals.
 
 ### `Mode::Separable`
 
-- `DynNet::step_separable(model, parts, attrs, stop, rng)` in *src/engine/mod.rs*
+- `DynamicNetwork::step_separable(model, parts, attrs, stop, rng)` in *src/engine/mod.rs*
   1. **Formation.** If `thinning::can_draw(&model.formation)` (every term splits), an exact draw
      (`form_exactly`): `thinning::draw_thinned` into a `Network` kept for that, on the formation parts, and
      each drawn dyad that is not an edge of y₀ is toggled in as formed. Otherwise (`form_by_chain`) the chain
@@ -154,7 +154,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
 
 ### `Mode::Exact(draw)`
 
-- `DynNet::draw_exact(model, parts, attrs, draw, cache, rng)` in *src/engine/mod.rs*, on the formation model
+- `DynamicNetwork::draw_exact(model, parts, attrs, draw, cache, rng)` in *src/engine/mod.rs*, on the formation
+  model
   - `Draw::Types` → `draw_dyadindep_cached` in *src/engine/dyadindep.rs*:
     - `Types::of`: nodes grouped by their tuple of every attribute the model reads, types in order of first
       appearance;
@@ -172,8 +173,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
       w_j).
   - `reset_degrees`: both `Degrees` become the new y's degrees.
 
-The step returns 0 proposals. The cache lives in the compiled model, not in the `DynNet`, so it survives
-`rebuild`.
+The step returns 0 proposals. The cache lives in the compiled model, not in the `DynamicNetwork`, so it
+survives `rebuild`.
 
 ## 3. Between steps
 
@@ -186,9 +187,9 @@ changed.
 | `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `EtaParts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`EtaParts::reads`) |
 | `update_codes(name, nodes, codes)` | `Attributes::set_codes_at`, then the same refresh on those nodes |
 | `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `EtaParts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
-| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynNet::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
-| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynNet::add_nodes`; `EtaParts::renumber` computes the new nodes |
-| `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynNet` on it (`DynNet::of`) |
+| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynamicNetwork::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
+| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynamicNetwork::add_nodes`; `EtaParts::renumber` computes the new nodes |
+| `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynamicNetwork` on it (`DynamicNetwork::of`) |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 From R, `compiled_sync(model, ids, attrs, el)` → `rs_compiled_sync` in *src/rust/src/lib.rs* finds the
@@ -211,13 +212,13 @@ A calibration steps copies of the model many times from its current state and co
   - `Flows::of` in *src/calibration.rs*: the flows' names, `formation: <name>` for each statistic of the
     formation spec and `dissolution: <name>` for each of the persistence spec (the formation spec's without
     one), and the models whose statistics count them;
-  - `Steps`: the compiled model's state and step (its `DynNet`, parts, attributes and proposal, chain or
-    separable), handed to `Calibration::run`.
+  - `Steps`: the compiled model's state and step (its `DynamicNetwork`, parts, attributes and proposal, chain
+    or separable), handed to `Calibration::run`.
 - `Calibration::run` in *src/calibration.rs*:
   - the checkpoints: each candidate c of the ladder as round(c × n) proposals, and `Stop::new(Fixed(...))`
     for the reference's number;
   - `replicates` times, `Steps::replicate`:
-    - a clone of the `DynNet`, stepped in the model's mode (`step_chain_observed` or
+    - a clone of the `DynamicNetwork`, stepped in the model's mode (`step_chain_observed` or
       `step_separable_observed`) with the reference's proposals: the compiled model's own network never
       moves;
     - after each checkpoint's number of proposals, then at the end, `Flows::add` → `add_flows`: from y₀'s

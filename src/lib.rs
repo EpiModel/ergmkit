@@ -121,4 +121,4 @@ struct ReadmeDoctests;
 pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};
 pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
 pub(crate) use compile::parts::{EtaParts, StergmEtaParts};
-pub(crate) use engine::DynNet;
+pub(crate) use engine::DynamicNetwork;

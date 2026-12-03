@@ -5,13 +5,13 @@
 //! MCMC (`MCMCDyn1Step`): a proposal (tergm's `discordTNT`) and a stopping
 //! rule ([`Stop`]: tergm's adaptive rule, or a number of proposals). Without a
 //! persistence model, the formation model alone on the current network:
-//! EpiModel's duration-1 networks. [`DynNet::step_separable`] draws the two
-//! parts separately instead: persistence exactly, formation exactly or by MCMC
-//! over the non-edges of y0. [`DynNet::draw_exact`] replaces the network with
-//! an exact draw from a dyad-independent model.
+//! EpiModel's duration-1 networks. [`DynamicNetwork::step_separable`] draws the
+//! two parts separately instead: persistence exactly, formation exactly or by
+//! MCMC over the non-edges of y0. [`DynamicNetwork::draw_exact`] replaces the
+//! network with an exact draw from a dyad-independent model.
 //!
 //! With y0 the network at the start of the step and y the current one, a
-//! [`DynNet`] keeps:
+//! [`DynamicNetwork`] keeps:
 //! - y, with its degrees;
 //! - the discord set y xor y0 (the dyads toggled an odd number of times);
 //! - the degrees of y | y0, where formation statistics are evaluated, and of
@@ -45,7 +45,7 @@ use scorer::PartsScorer;
 
 /// A network evolving in discrete time (see the module documentation).
 #[derive(Clone, Debug)]
-pub(crate) struct DynNet {
+pub(crate) struct DynamicNetwork {
     y: Network,
     discord: Network,
     formation: Degrees,
@@ -55,7 +55,7 @@ pub(crate) struct DynNet {
     drawn: Network,
 }
 
-impl DynNet {
+impl DynamicNetwork {
     /// A network on `n_nodes` nodes with `edges` (distinct dyads), added in
     /// order.
     pub(crate) fn new(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {

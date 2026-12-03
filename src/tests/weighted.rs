@@ -18,7 +18,7 @@
 //! the propensities, most pairs expect far less than one edge, and an edge in
 //! such a pair is proposed for removal only when its pair is drawn.
 
-use crate::DynNet;
+use crate::DynamicNetwork;
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
 use crate::engine::dyadindep::Types;
@@ -132,9 +132,9 @@ impl WeightedTnt {
         self.uniform / self.n_dyads + self.q_dyad[pair]
     }
 
-    fn sample(&self, nw: &Network, rng: &mut (impl Rng + ?Sized)) -> Dyad {
+    fn sample(&self, network: &Network, rng: &mut (impl Rng + ?Sized)) -> Dyad {
         if rng.random_bool(self.uniform) {
-            return nw.random_dyad(rng);
+            return network.random_dyad(rng);
         }
         let (a, b) = self.pairs[self.alias.sample(rng)];
         let mem_a = &self.members[a as usize];
@@ -157,31 +157,31 @@ impl WeightedTnt {
 }
 
 impl Proposal for WeightedTnt {
-    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
-        let nw = dn.network();
-        let edges = nw.n_edges() as f64;
-        let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
-            let dyad = self.sample(nw, rng);
-            (dyad, nw.contains(dyad))
+    fn propose(&self, dynamic_network: &DynamicNetwork, rng: &mut (impl Rng + ?Sized)) -> Toggle {
+        let y = dynamic_network.network();
+        let edges = y.n_edges() as f64;
+        let (dyad, in_network) = if y.n_edges() == 0 || rng.random_bool(0.5) {
+            let dyad = self.sample(y, rng);
+            (dyad, y.contains(dyad))
         } else {
-            (nw.random_edge(rng), true)
+            (y.random_edge(rng), true)
         };
         let q = self.q(dyad);
         let (forward, backward) = if in_network {
             (
                 0.5 / edges + 0.5 * q,
-                if nw.n_edges() == 1 { q } else { 0.5 * q },
+                if y.n_edges() == 1 { q } else { 0.5 * q },
             )
         } else {
             (
-                if nw.n_edges() == 0 { q } else { 0.5 * q },
+                if y.n_edges() == 0 { q } else { 0.5 * q },
                 0.5 / (edges + 1.0) + 0.5 * q,
             )
         };
         Toggle {
             dyad,
             in_network,
-            in_discord: dn.discord().contains(dyad),
+            in_discord: dynamic_network.discord().contains(dyad),
             logratio: (backward / forward).ln(),
         }
     }

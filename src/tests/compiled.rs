@@ -10,9 +10,9 @@ use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet,
-    EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel, StopControl,
-    TergmControl, TermSpec,
+    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad,
+    DynamicNetwork, EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel,
+    StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -255,8 +255,8 @@ fn form_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
     c
 }
 
-fn edges_of(nw: &crate::Network) -> Vec<(u32, u32)> {
-    nw.edges().iter().map(|d| d.nodes()).collect()
+fn edges_of(network: &crate::Network) -> Vec<(u32, u32)> {
+    network.edges().iter().map(|d| d.nodes()).collect()
 }
 
 fn run(big: bool, persistence: bool) {
@@ -289,7 +289,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         }
     };
 
-    let mut reference = DynNet::new(pop.n(), []);
+    let mut reference = DynamicNetwork::new(pop.n(), []);
     let (form_spec, pers_spec) = specs(big);
     let mode = if separable {
         Mode::Separable

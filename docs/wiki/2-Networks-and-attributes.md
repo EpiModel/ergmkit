@@ -22,7 +22,7 @@ Inside:
 Inside the time step, the crate also keeps two `Degrees` (crate-internal). They are not networks: each is one
 degree per node, of y ∪ y₀ and of y ∩ y₀, whose edges are never stored. Those follow from y and the discord set,
 and the supported change statistics need only the degrees
-([Data structures](14-Data-structures.md#a-steps-state-dynnet)).
+([Data structures](14-Data-structures.md#a-steps-state-dynamicnetwork)).
 
 ## Attributes: columns by name
 

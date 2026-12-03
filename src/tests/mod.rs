@@ -14,7 +14,8 @@ mod weighted;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynNet, Error, StergmCoefs, StergmEtaParts, StergmModel, StopControl, TergmControl,
+    Attributes, DynamicNetwork, Error, StergmCoefs, StergmEtaParts, StergmModel, StopControl,
+    TergmControl,
 };
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -43,7 +44,7 @@ pub(crate) trait StepFresh {
     ) -> u32;
 }
 
-impl StepFresh for DynNet {
+impl StepFresh for DynamicNetwork {
     fn step(
         &mut self,
         model: &StergmModel,

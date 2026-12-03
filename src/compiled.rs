@@ -22,8 +22,8 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmEtaParts, StergmModel,
-    StopControl,
+    Attributes, CatId, Columns, Dyad, DynamicNetwork, Error, ModelSpec, StergmEtaParts,
+    StergmModel, StopControl,
 };
 
 /// How a compiled STERGM steps.
@@ -150,7 +150,7 @@ pub struct CompiledStergm {
     model: StergmModel,
     parts: StergmEtaParts,
     attrs: Attributes,
-    dn: DynNet,
+    dynamic_network: DynamicNetwork,
     control: Control,
     proposal: DiscordTnt,
     stop: Stop,
@@ -199,7 +199,7 @@ impl CompiledStergm {
             .transpose()?;
         let form_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&form_values, pers_values.as_deref())?;
-        let dn = DynNet::of(Network::checked(n_nodes, edges)?);
+        let dynamic_network = DynamicNetwork::of(Network::checked(n_nodes, edges)?);
         let parts = StergmEtaParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
@@ -208,7 +208,7 @@ impl CompiledStergm {
             model,
             parts,
             attrs,
-            dn,
+            dynamic_network,
             control,
             proposal,
             stop,
@@ -389,7 +389,7 @@ impl CompiledStergm {
         if kept.len() < 2 {
             return Err(Error::TooFewNodes(kept.len() as u32));
         }
-        self.dn.keep_nodes(&kept);
+        self.dynamic_network.keep_nodes(&kept);
         self.attrs = self.attrs.subset(&kept);
         self.renumber(&kept);
         Ok(())
@@ -409,7 +409,7 @@ impl CompiledStergm {
         let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
         let kept: Vec<u32> = (0..self.attrs.n_nodes() as u32).collect();
         self.attrs.push_nodes(n_new as usize, &codes, &values)?;
-        self.dn.add_nodes(n_new);
+        self.dynamic_network.add_nodes(n_new);
         self.renumber(&kept);
         Ok(())
     }
@@ -443,7 +443,7 @@ impl CompiledStergm {
         let network = Network::checked(attrs.n_nodes() as u32, edges)?;
         self.attrs = attrs;
         self.renumber(&kept);
-        self.dn = DynNet::of(network);
+        self.dynamic_network = DynamicNetwork::of(network);
         Ok(())
     }
 
@@ -492,7 +492,7 @@ impl CompiledStergm {
     ///   thinning instead.
     pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {
         match self.control.mode {
-            Mode::Chain => Ok(self.dn.step_chain(
+            Mode::Chain => Ok(self.dynamic_network.step_chain(
                 &self.model,
                 &self.parts,
                 &self.attrs,
@@ -500,12 +500,15 @@ impl CompiledStergm {
                 &mut self.stop,
                 rng,
             )),
-            Mode::Separable => {
-                self.dn
-                    .step_separable(&self.model, &self.parts, &self.attrs, &mut self.stop, rng)
-            }
+            Mode::Separable => self.dynamic_network.step_separable(
+                &self.model,
+                &self.parts,
+                &self.attrs,
+                &mut self.stop,
+                rng,
+            ),
             Mode::Exact(draw) => {
-                self.dn.draw_exact(
+                self.dynamic_network.draw_exact(
                     &self.model.formation,
                     self.parts.formation(),
                     &self.attrs,
@@ -551,7 +554,7 @@ impl CompiledStergm {
             model: &self.model,
             parts: &self.parts,
             attrs: &self.attrs,
-            dn: &self.dn,
+            dynamic_network: &self.dynamic_network,
             proposal: &self.proposal,
             separable,
         };
@@ -560,7 +563,7 @@ impl CompiledStergm {
 
     /// The network.
     pub fn network(&self) -> &Network {
-        self.dn.network()
+        self.dynamic_network.network()
     }
 
     /// The number of nodes.

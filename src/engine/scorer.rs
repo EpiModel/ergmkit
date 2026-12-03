@@ -1,6 +1,6 @@
 //! The score of a proposed toggle, from a STERGM's parts.
 
-use super::{DynNet, Toggle};
+use super::{DynamicNetwork, Toggle};
 use crate::compile::parts::StergmEtaParts;
 use crate::compile::term::NetworkView;
 use crate::{Attributes, Model, StergmModel};
@@ -38,19 +38,25 @@ impl<'a> PartsScorer<'a> {
         }
     }
 
-    /// The log odds of `toggle` on `dn`.
+    /// The log odds of `toggle` on `dynamic_network`.
     #[inline]
-    pub(crate) fn score(&mut self, dn: &DynNet, toggle: &Toggle) -> f64 {
+    pub(crate) fn score(&mut self, dynamic_network: &DynamicNetwork, toggle: &Toggle) -> f64 {
         let formation = (&self.model.formation, self.parts.formation());
         let ((model, parts), degrees) = match (&self.model.persistence, self.parts.persistence()) {
             (Some(m), Some(p)) => {
                 if toggle.in_y0() {
-                    ((m, p), dn.persistence_degrees())
+                    ((m, p), dynamic_network.persistence_degrees())
                 } else {
-                    (formation, dn.formation_degrees())
+                    (formation, dynamic_network.formation_degrees())
                 }
             }
-            (None, None) => (formation, dn.network().degrees().expect("degrees tracked")),
+            (None, None) => (
+                formation,
+                dynamic_network
+                    .network()
+                    .degrees()
+                    .expect("degrees tracked"),
+            ),
             _ => unreachable!("StergmEtaParts::new pairs them"),
         };
         let ctx = NetworkView {

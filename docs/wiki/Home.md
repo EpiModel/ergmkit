@@ -35,7 +35,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | [Data structures](14-Data-structures.md) | each structure, what it holds and what owns it, with diagrams and links to the source |
 | [Terms and models](3-Terms-and-models.md) | the `Term` trait, `AnyTerm`, `Model`, `Coefs` (internal) |
 | [The linear predictor in parts](4-Linear-predictor-parts.md) | `EtaDecomposition`, `EtaParts`: the precomputation behind every step (internal) |
-| [The time step](5-Time-step.md) | `DynNet`, discordTNT, the stopping rules' state (internal) |
+| [The time step](5-Time-step.md) | `DynamicNetwork`, discordTNT, the stopping rules' state (internal) |
 | [Reproducibility and tests](8-Reproducibility-and-tests.md) | which tests guard which chains |
 | [Extending](9-Extending.md) | new terms, attribute kinds, estimation, a starting network (reset): what each touches; the statnet terms not yet supported |
 

@@ -42,11 +42,11 @@ impl Network {
     /// A network with `edges` (distinct dyads), added in order.
     pub(crate) fn from_edges(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
         let edges = edges.into_iter();
-        let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
+        let mut network = Self::with_capacity(n_nodes, edges.size_hint().0);
         for dyad in edges {
-            nw.insert(dyad);
+            network.insert(dyad);
         }
-        nw
+        network
     }
 
     /// A network with `edges`, checked: nodes below `n_nodes`, no self-loop,
@@ -63,7 +63,7 @@ impl Network {
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<Self, Error> {
         let edges = edges.into_iter();
-        let mut nw = Self::with_capacity(n_nodes, edges.size_hint().0);
+        let mut network = Self::with_capacity(n_nodes, edges.size_hint().0);
         for dyad in edges {
             if dyad.low() == dyad.high() {
                 return Err(Error::SelfLoop(dyad.high()));
@@ -71,12 +71,12 @@ impl Network {
             if dyad.high() >= n_nodes {
                 return Err(Error::InvalidNode(dyad.high()));
             }
-            if nw.contains(dyad) {
+            if network.contains(dyad) {
                 return Err(Error::DuplicateEdge(dyad));
             }
-            nw.insert(dyad);
+            network.insert(dyad);
         }
-        Ok(nw)
+        Ok(network)
     }
 
     /// Computes the degrees and keeps them up to date from now on.
@@ -217,25 +217,25 @@ pub(crate) struct Degrees {
 }
 
 impl Degrees {
-    /// The degrees of `nw`.
+    /// The degrees of `network`.
     ///
     /// # Panics
     ///
-    /// If `nw` does not track its degrees.
-    pub(crate) fn of(nw: &Network) -> Self {
+    /// If `network` does not track its degrees.
+    pub(crate) fn of(network: &Network) -> Self {
         Self {
-            degrees: nw.degrees().expect("degrees tracked").to_vec(),
+            degrees: network.degrees().expect("degrees tracked").to_vec(),
         }
     }
 
-    /// Takes the degrees of `nw`.
+    /// Takes the degrees of `network`.
     ///
     /// # Panics
     ///
-    /// If `nw` does not track its degrees, or has another number of nodes.
-    pub(crate) fn copy_from(&mut self, nw: &Network) {
+    /// If `network` does not track its degrees, or has another number of nodes.
+    pub(crate) fn copy_from(&mut self, network: &Network) {
         self.degrees
-            .copy_from_slice(nw.degrees().expect("degrees tracked"));
+            .copy_from_slice(network.degrees().expect("degrees tracked"));
     }
 
     /// The degrees.
@@ -271,39 +271,39 @@ mod tests {
     #[test]
     fn matches_a_set_under_random_toggles() {
         let n = 30;
-        let mut nw = Network::new(n);
-        nw.track_degrees();
+        let mut network = Network::new(n);
+        network.track_degrees();
         let mut set = HashSet::new();
         let mut rng = Xoshiro256StarStar::seed_from_u64(3);
         for _ in 0..20_000 {
-            let dyad = nw.random_dyad(&mut rng);
+            let dyad = network.random_dyad(&mut rng);
             let is_edge = set.contains(&dyad);
-            assert_eq!(nw.contains(dyad), is_edge);
-            nw.toggle(dyad, is_edge);
+            assert_eq!(network.contains(dyad), is_edge);
+            network.toggle(dyad, is_edge);
             if is_edge {
                 set.remove(&dyad);
             } else {
                 set.insert(dyad);
             }
         }
-        assert_eq!(nw.n_edges(), set.len());
-        let stored: HashSet<Dyad> = nw.edges().iter().copied().collect();
+        assert_eq!(network.n_edges(), set.len());
+        let stored: HashSet<Dyad> = network.edges().iter().copied().collect();
         assert_eq!(stored, set);
         let mut degrees = vec![0; n as usize];
         for d in &set {
             degrees[d.low() as usize] += 1;
             degrees[d.high() as usize] += 1;
         }
-        assert_eq!(nw.degrees().unwrap(), degrees.as_slice());
+        assert_eq!(network.degrees().unwrap(), degrees.as_slice());
     }
 
     #[test]
     fn removal_swaps_the_last_edge_in() {
-        let mut nw = Network::from_edges(5, [(0, 1), (1, 2), (2, 3), (3, 4)].map(Dyad::from));
-        assert!(nw.remove(Dyad::new(0, 1)));
-        assert_eq!(nw.edges(), &[(3, 4), (1, 2), (2, 3)].map(Dyad::from));
-        assert!(!nw.remove(Dyad::new(0, 1)));
-        assert_eq!(nw.pop_first(), Some(Dyad::new(3, 4)));
-        assert_eq!(nw.edges(), &[(2, 3), (1, 2)].map(Dyad::from));
+        let mut network = Network::from_edges(5, [(0, 1), (1, 2), (2, 3), (3, 4)].map(Dyad::from));
+        assert!(network.remove(Dyad::new(0, 1)));
+        assert_eq!(network.edges(), &[(3, 4), (1, 2), (2, 3)].map(Dyad::from));
+        assert!(!network.remove(Dyad::new(0, 1)));
+        assert_eq!(network.pop_first(), Some(Dyad::new(3, 4)));
+        assert_eq!(network.edges(), &[(2, 3), (1, 2)].map(Dyad::from));
     }
 }

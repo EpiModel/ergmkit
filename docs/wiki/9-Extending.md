@@ -258,9 +258,9 @@ These terms need state that a step does not keep now.
 - `F(~ f, ~ filter)` and `S(~ f, attrs)`, with a degree term f (concurrency within same-race partnerships, say):
   on the edges the filter keeps.
 
-One mechanism serves them all. [`DynNet`](../../src/engine/mod.rs) keeps one pair of `Degrees` per filter (y ∪
-y₀ and y ∩ y₀). It updates them as it updates the full pair, but only on toggles that pass the filter, and
-rebuilds them from the edges at sync.
+One mechanism serves them all. [`DynamicNetwork`](../../src/engine/mod.rs) keeps one pair of `Degrees` per
+filter (y ∪ y₀ and y ∩ y₀). It updates them as it updates the full pair, but only on toggles that pass the
+filter, and rebuilds them from the edges at sync.
 
 **Models on other networks:**
 - **Terms on y itself.** These are cross-sectional terms, outside `Form`/`Persist` in a tergm formula, or

@@ -110,11 +110,11 @@ where the model says almost none should. More proposals help only slowly: 64 per
 0.004% for the exact draw. `Mode::Exact` draws the network afresh at every step
 ([Exact draws](6-Exact-draws.md)), the direct way to the model's distribution.
 
-## Inside: `DynNet` and tergm's chain
+## Inside: `DynamicNetwork` and tergm's chain
 
 *Internals ([Code walkthrough](11-Code-walkthrough.md)).*
 
-A `DynNet` (in `src/engine/mod.rs`) holds:
+A `DynamicNetwork` (in `src/engine/mod.rs`) holds:
 - y, the current network, with its degrees;
 - the discord set y ⊕ y₀, the dyads toggled an odd number of times in the step;
 - the degrees of y ∪ y₀ and y ∩ y₀ (two `Degrees`, one degree per node): the edges of these two networks are
@@ -122,7 +122,7 @@ A `DynNet` (in `src/engine/mod.rs`) holds:
 
 Between steps, the discord set is empty.
 
-**`DynNet::step_chain`** runs tergm's within-step MCMC (`MCMCDyn1Step`):
+**`DynamicNetwork::step_chain`** runs tergm's within-step MCMC (`MCMCDyn1Step`):
 1. the proposal draws a toggle;
 2. it is scored on the parts: a dyad of y₀ by the persistence model on y ∩ y₀, any other by the formation model
    on y ∪ y₀ (without persistence, the formation model on y);

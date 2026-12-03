@@ -50,7 +50,7 @@ pub(crate) fn can_draw(model: &Model) -> bool {
     model.terms().all(|t| t.split().is_some())
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model` with `coefs`, by Poisson thinning: [`draw_thinned`] on parts built
 /// for the call.
 ///
@@ -59,7 +59,7 @@ pub(crate) fn can_draw(model: &Model) -> bool {
 /// As [`draw_thinned`].
 #[cfg(test)]
 pub(crate) fn draw_dyadindep_thinned(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
@@ -68,10 +68,16 @@ pub(crate) fn draw_dyadindep_thinned(
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
     }
-    draw_thinned(nw, model, &EtaParts::new(model, attrs, coefs), attrs, rng)
+    draw_thinned(
+        network,
+        model,
+        &EtaParts::new(model, attrs, coefs),
+        attrs,
+        rng,
+    )
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
 /// the number of candidate pairs drawn.
 ///
@@ -79,11 +85,11 @@ pub(crate) fn draw_dyadindep_thinned(
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
-/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `nw` is then
+/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `network` is then
 /// left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     parts: &EtaParts,
     attrs: &Attributes,
@@ -103,10 +109,10 @@ pub(crate) fn draw_thinned(
     for (term, range) in parts.terms_of(model, Part::Residual) {
         bound += term.eta_bound(attrs, &coefs.values()[range]);
     }
-    let n = nw.n_nodes();
+    let n = network.n_nodes();
     let constant = parts.constant();
     if n < 2 || constant == f64::NEG_INFINITY || bound == f64::NEG_INFINITY {
-        nw.clear();
+        network.clear();
         return Ok(0);
     }
     let nodal = parts.nodal();
@@ -114,7 +120,7 @@ pub(crate) fn draw_thinned(
     let total: f64 = w.iter().sum();
     // no node can have an edge (every weight 0), or the weights overflowed
     if total.is_nan() || total <= 0.0 {
-        nw.clear();
+        network.clear();
         return Ok(0);
     }
     let log_c = constant + bound;
@@ -128,7 +134,7 @@ pub(crate) fn draw_thinned(
     }
     let alias = WeightedAliasIndex::new(w)
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
-    nw.clear();
+    network.clear();
     // no degrees: the terms that read them have no split, so never get here
     let ctx = NetworkView {
         degrees: &[],
@@ -154,8 +160,8 @@ pub(crate) fn draw_thinned(
         let log_bound = log_c + nodal[i as usize] + nodal[j as usize];
         // the bound is at least the hazard, up to rounding
         let accept = (log1p_exp(eta).ln() - log_bound).exp().min(1.0);
-        if rng.random_bool(accept) && !nw.contains(dyad) {
-            nw.insert(dyad);
+        if rng.random_bool(accept) && !network.contains(dyad) {
+            network.insert(dyad);
         }
     }
     Ok(candidates)

@@ -71,7 +71,7 @@ use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
 use crate::{
-    Attributes, DynNet, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+    Attributes, DynamicNetwork, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
 };
 use rand::Rng;
 #[cfg(feature = "serde")]
@@ -401,7 +401,7 @@ pub(crate) struct Steps<'a> {
     pub(crate) parts: &'a StergmEtaParts,
     pub(crate) attrs: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
-    pub(crate) dn: &'a DynNet,
+    pub(crate) dynamic_network: &'a DynamicNetwork,
     pub(crate) proposal: &'a DiscordTnt,
     /// The separable step's formation chain, else tergm's chain.
     pub(crate) separable: bool,
@@ -420,26 +420,27 @@ impl Steps<'_> {
         rows: &mut [Vec<f64>],
         last: &mut [f64],
     ) {
-        let y0 = self.dn.network();
-        let mut dn = self.dn.clone();
+        let y0 = self.dynamic_network.network();
+        let mut dynamic_network = self.dynamic_network.clone();
         for r in rows.iter_mut() {
             r.fill(0.0);
         }
         let mut next = 0;
-        let observe = |k: u32, dn: &DynNet| {
+        let observe = |k: u32, dynamic_network: &DynamicNetwork| {
             // candidates can round to the same number of proposals
             while next < checkpoints.len() && checkpoints[next] == k {
-                flows.add(self.attrs, y0, dn.network(), &mut rows[next]);
+                flows.add(self.attrs, y0, dynamic_network.network(), &mut rows[next]);
                 next += 1;
             }
         };
         if self.separable {
             // the formation chain: `CompiledStergm::calibrate` refuses a
             // formation drawn exactly, the only part of the step that can fail
-            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
+            dynamic_network
+                .step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
                 .expect("a formation chain, not an exact draw");
         } else {
-            dn.step_chain_observed(
+            dynamic_network.step_chain_observed(
                 self.model,
                 self.parts,
                 self.attrs,
@@ -450,7 +451,7 @@ impl Steps<'_> {
             );
         }
         last.fill(0.0);
-        flows.add(self.attrs, y0, dn.network(), last);
+        flows.add(self.attrs, y0, dynamic_network.network(), last);
     }
 }
 

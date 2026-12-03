@@ -229,7 +229,7 @@ src/
     pair.rs         NodePair: two nodes without edges, a term's change statistics for given attributes
     parts.rs        EtaDecomposition and EtaParts: the linear predictor's precomputed parts
   engine/         the algorithms that run on it (crate-private):
-    mod.rs          DynNet: tergm's chain, the separable step, the exact draw in place of a step
+    mod.rs          DynamicNetwork: tergm's chain, the separable step, the exact draw in place of a step
     proposal.rs     DiscordTnt, FormationTnt (the separable step's formation chain)
     scorer.rs       PartsScorer: a toggle's score, from the parts
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop

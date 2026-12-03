@@ -12,7 +12,7 @@ use super::{StepFresh, fixed, per_node};
 use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
 use crate::network::Network;
-use crate::{Attributes, Dyad, DynNet, Model, StergmModel};
+use crate::{Attributes, Dyad, DynamicNetwork, Model, StergmModel};
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -26,9 +26,9 @@ fn edges_of(state: u32) -> impl Iterator<Item = Dyad> {
         .map(|k| Dyad::from(DYADS[k]))
 }
 
-fn state_of(nw: &Network) -> u32 {
+fn state_of(network: &Network) -> u32 {
     (0..6)
-        .filter(|&k| nw.contains(Dyad::from(DYADS[k])))
+        .filter(|&k| network.contains(Dyad::from(DYADS[k])))
         .map(|k| 1 << k)
         .sum()
 }
@@ -97,10 +97,11 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     let mut rng = Xoshiro256StarStar::seed_from_u64(42);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
-        let mut dn = DynNet::new(N, edges_of(Y0));
-        let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        let mut dynamic_network = DynamicNetwork::new(N, edges_of(Y0));
+        let n_mh =
+            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
         assert_eq!(n_mh, 200);
-        counts[state_of(dn.network()) as usize] += 1;
+        counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
     assert!(
@@ -154,9 +155,9 @@ fn structural_zero() {
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
-        let mut dn = DynNet::new(N, edges_of(y0));
-        dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
-        counts[state_of(dn.network()) as usize] += 1;
+        let mut dynamic_network = DynamicNetwork::new(N, edges_of(y0));
+        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
     assert!(stat < chi2_crit(df), "chi2 = {stat:.1} ({df} df)");
@@ -195,9 +196,9 @@ fn weighted_tnt_formation() {
         let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
-            let mut dn = DynNet::new(N, edges_of(start));
-            dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
-            counts[state_of(dn.network()) as usize] += 1;
+            let mut dynamic_network = DynamicNetwork::new(N, edges_of(start));
+            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+            counts[state_of(dynamic_network.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
@@ -207,9 +208,9 @@ fn weighted_tnt_formation() {
     }
 }
 
-/// The separable step (`DynNet::step_separable`: persistence drawn exactly,
-/// formation by MCMC over the non-edges of y0, or exactly by thinning when it
-/// can be) has the step's distribution, the one tergm's chain reaches.
+/// The separable step (`DynamicNetwork::step_separable`: persistence drawn
+/// exactly, formation by MCMC over the non-edges of y0, or exactly by thinning
+/// when it can be) has the step's distribution, the one tergm's chain reaches.
 #[test]
 fn separable_step() {
     for concurrent in [true, false] {
@@ -240,10 +241,16 @@ fn separable_step() {
         let mut rng = Xoshiro256StarStar::seed_from_u64(17);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
-            let mut dn = DynNet::new(N, edges_of(Y0));
-            let n_mh = dn.step_separable_fresh(&model, &coefs, &attrs, &mut fixed(100), &mut rng);
+            let mut dynamic_network = DynamicNetwork::new(N, edges_of(Y0));
+            let n_mh = dynamic_network.step_separable_fresh(
+                &model,
+                &coefs,
+                &attrs,
+                &mut fixed(100),
+                &mut rng,
+            );
             assert_eq!(n_mh, if concurrent { 100 } else { 0 });
-            counts[state_of(dn.network()) as usize] += 1;
+            counts[state_of(dynamic_network.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
@@ -262,12 +269,12 @@ fn proposals_per_node() {
         persistence: Some(Model::new().with(Edges)),
     };
     let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
-    let mut dn = DynNet::new(40, []);
+    let mut dynamic_network = DynamicNetwork::new(40, []);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
     assert_eq!(
-        dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
+        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
         100
     );
     assert!(per_node(0.0).is_err() && per_node(f64::NAN).is_err());
