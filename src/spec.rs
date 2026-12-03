@@ -725,7 +725,7 @@ impl ModelSpec {
             }
         }
         network.track_degrees();
-        let ctx = NetworkView {
+        let view = NetworkView {
             degrees: network.degrees().unwrap_or(&[]),
             attrs: &attrs,
         };
@@ -733,7 +733,7 @@ impl ModelSpec {
         let mut row = vec![0.0; model.len()];
         for &d in dyads {
             row.fill(0.0);
-            model.add_change(&ctx, d, network.contains(d), &mut row);
+            model.add_change(&view, d, network.contains(d), &mut row);
             out.extend_from_slice(&row[..n_stats]);
         }
         Ok(out)

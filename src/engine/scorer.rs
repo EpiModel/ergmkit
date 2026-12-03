@@ -59,13 +59,13 @@ impl<'a> PartsScorer<'a> {
             ),
             _ => unreachable!("StergmEtaParts::new pairs them"),
         };
-        let ctx = NetworkView {
+        let view = NetworkView {
             degrees,
             attrs: self.attrs,
         };
         let ip = parts.eta(
             model,
-            &ctx,
+            &view,
             toggle.dyad,
             toggle.in_network,
             &mut self.scratch[..model.len()],

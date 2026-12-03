@@ -338,7 +338,7 @@ impl DynamicNetwork {
         attrs: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) {
-        let ctx = NetworkView {
+        let network_view = NetworkView {
             degrees: self.persistence.degrees(),
             attrs,
         };
@@ -351,7 +351,7 @@ impl DynamicNetwork {
             .map(|&d| {
                 (
                     d,
-                    logistic(parts.eta(persistence, &ctx, d, true, &mut scratch)),
+                    logistic(parts.eta(persistence, &network_view, d, true, &mut scratch)),
                 )
             })
             .collect();

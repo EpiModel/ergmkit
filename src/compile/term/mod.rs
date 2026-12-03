@@ -64,7 +64,7 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
     /// which of the two the view's network is.
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
 
     /// Whether the change statistics of a dyad depend only on the attributes
     /// of its two nodes. Exact draws need every term to be.
@@ -158,8 +158,8 @@ impl Term for AnyTerm {
     }
 
     #[inline]
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
-        dispatch!(self, t => t.add_change(ctx, dyad, is_edge, out));
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+        dispatch!(self, t => t.add_change(view, dyad, is_edge, out));
     }
 
     fn is_dyad_independent(&self) -> bool {

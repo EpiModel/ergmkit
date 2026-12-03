@@ -18,7 +18,7 @@ use rand_xoshiro::Xoshiro256StarStar;
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::NetworkView {
+    let view = crate::compile::term::NetworkView {
         degrees: &zero,
         attrs,
     };
@@ -28,7 +28,7 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
         for j in i + 1..n {
             let d = Dyad::new(i, j);
             changes.fill(0.0);
-            model.add_change(&ctx, d, false, &mut changes);
+            model.add_change(&view, d, false, &mut changes);
             let eta = coefs.eta(&changes);
             out.push((
                 d,
@@ -144,14 +144,14 @@ fn same_as_the_draw_by_types() {
     values.extend([f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0]); // nodematch role diff
     let coefs = Coefs::new(&model, &values).unwrap();
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::NetworkView {
+    let view = crate::compile::term::NetworkView {
         degrees: &zero,
         attrs: &attrs,
     };
     let stats = |network: &Network| {
         let mut s = vec![0.0; model.len()];
         for &d in network.edges() {
-            model.add_change(&ctx, d, false, &mut s);
+            model.add_change(&view, d, false, &mut s);
         }
         s
     };

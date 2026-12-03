@@ -136,7 +136,7 @@ pub(crate) fn draw_thinned(
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     network.clear();
     // no degrees: the terms that read them have no split, so never get here
-    let ctx = NetworkView {
+    let network_view = NetworkView {
         degrees: &[],
         attrs,
     };
@@ -153,7 +153,7 @@ pub(crate) fn draw_thinned(
             continue;
         }
         let dyad = Dyad::new(i, j);
-        let eta = parts.eta(model, &ctx, dyad, false, &mut scratch);
+        let eta = parts.eta(model, &network_view, dyad, false, &mut scratch);
         if eta == f64::NEG_INFINITY {
             continue;
         }

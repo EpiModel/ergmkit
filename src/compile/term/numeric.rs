@@ -23,8 +23,8 @@ impl Term for NodeCov {
         1
     }
 
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let x = ctx.attrs.values(self.attr.id);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let x = view.attrs.values(self.attr.id);
         out[0] += x[dyad.low() as usize] + x[dyad.high() as usize];
     }
 
@@ -117,8 +117,8 @@ impl Term for AbsDiff {
         1
     }
 
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
-        let x = ctx.attrs.values(self.attr.id);
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+        let x = view.attrs.values(self.attr.id);
         out[0] += self
             .pow
             .of((x[dyad.low() as usize] - x[dyad.high() as usize]).abs());

@@ -14,11 +14,11 @@ impl Term for Isolates {
 
     /// Adding the dyad takes each end of degree 0 without it out of the
     /// isolates: degree 1 now if the dyad is an edge, 0 if not.
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         let at = u32::from(is_edge);
         let (i, j) = dyad.nodes();
         for node in [i, j] {
-            if ctx.degrees[node as usize] == at {
+            if view.degrees[node as usize] == at {
                 out[0] -= 1.0;
             }
         }
@@ -66,11 +66,11 @@ impl Term for DegRange {
     /// A node counts when the dyad moves its degree across `from`: degree
     /// `from` with the dyad, so `from` now if the dyad is an edge and
     /// `from - 1` if not.
-    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         let at = if is_edge { self.from } else { self.from - 1 };
         let (i, j) = dyad.nodes();
         for node in [i, j] {
-            if ctx.degrees[node as usize] == at {
+            if view.degrees[node as usize] == at {
                 out[0] += 1.0;
             }
         }

@@ -86,13 +86,13 @@ fn nodematch_among_64_levels_of_65() {
         .unwrap();
     let levels: Vec<u32> = (0..64).collect();
     let term = NodeMatch::among(a, &levels);
-    let ctx = NetworkView {
+    let view = NetworkView {
         degrees: &[0; 4],
         attrs: &attrs,
     };
     let change = |term: NodeMatch, i, j| {
         let mut out = vec![0.0];
-        term.add_change(&ctx, Dyad::new(i, j), false, &mut out);
+        term.add_change(&view, Dyad::new(i, j), false, &mut out);
         out
     };
     assert_eq!(change(term, 0, 1), [1.0]);

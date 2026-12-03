@@ -436,7 +436,7 @@ impl EtaParts {
     pub(crate) fn eta(
         &self,
         model: &Model,
-        ctx: &NetworkView<'_>,
+        view: &NetworkView<'_>,
         dyad: Dyad,
         is_edge: bool,
         scratch: &mut [f64],
@@ -450,7 +450,7 @@ impl EtaParts {
         for &k in &self.residual {
             let (term, range) = model.term(k);
             let out = &mut scratch[range.clone()];
-            term.add_change(ctx, dyad, is_edge, out);
+            term.add_change(view, dyad, is_edge, out);
             eta += eta_from(0.0, out, &self.coefs.values()[range]);
             out.fill(0.0);
         }

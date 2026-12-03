@@ -246,7 +246,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
    - its construction in `ModelSpec::build`.
 2. **The term**, in *src/compile/term/* (`dyadic.rs`, `degree.rs` or `numeric.rs`): a struct with
    `impl Term`:
-   - `len()` and `add_change(ctx, dyad, is_edge, out)`, which adds its change statistics to its slice;
+   - `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its slice;
    - `is_dyad_independent()`, `attributes()`, `is_categorical()`;
    - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
      the parts, both exact draws and the separable step then take it with no other change.
