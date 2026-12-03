@@ -10,9 +10,9 @@ use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
-    Model, ModelInput, ModelSpec, Parts, StergmModel, StergmParts, StopControl, TergmControl,
-    TermSpec,
+    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet,
+    EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+    TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -353,9 +353,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         let m = build(&attrs);
         let coefs = m.coefs(&form, pers).unwrap();
         let per_term = |m: &Model, c: &Coefs| {
-            Parts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+            EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
         };
-        let parts = StergmParts::from_parts(
+        let parts = StergmEtaParts::from_parts(
             per_term(&m.formation, coefs.formation()),
             m.persistence
                 .as_ref()

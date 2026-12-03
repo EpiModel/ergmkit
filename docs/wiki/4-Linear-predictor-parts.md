@@ -18,7 +18,7 @@ attributes. Its parts can therefore be computed once, before the chain runs:
 A toggle then costs two node values, two types and a table cell, plus the remainder's change statistics,
 instead of every term's.
 
-## `EtaDecomposition` and `Parts`
+## `EtaDecomposition` and `EtaParts`
 
 - **An `EtaDecomposition`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`),
   and which attributes make up the node types (`TableAttr`: name, levels).
@@ -31,25 +31,25 @@ instead of every term's.
   - A numeric nodal term with a −∞ coefficient goes to the remainder, since −∞ × 0 would be NaN.
   - `EtaDecomposition::residual` puts every term in the remainder: the per-term predictor, the tests'
     reference.
-- **`Parts`** are a decomposition's values for a population and coefficients:
-  `Parts::new(model, attrs, coefs)`.
+- **`EtaParts`** are a decomposition's values for a population and coefficients:
+  `EtaParts::new(model, attrs, coefs)`.
   - Building them costs O(n × nodal terms) plus O(types² × table terms): about 1–2 ms at 100k nodes, with the
     attribute table and the network.
   - The constant and the table come from the terms' own change statistics, at the dyad of a `NodePair`
     (*src/compile/pair.rs*): two nodes without edges, taking the codes of each pair of types. A term has one
     formula, the one the chains use.
-  - `Parts::with_decomposition` builds them for another decomposition, such as `EtaDecomposition::residual`
-    (test-only).
-- **`StergmParts`** holds the formation and persistence parts of a `StergmModel`.
+  - `EtaParts::with_decomposition` builds them for another decomposition, such as
+    `EtaDecomposition::residual` (test-only).
+- **`StergmEtaParts`** holds the formation and persistence parts of a `StergmModel`.
 
 ## Built once, kept
 
-A `CompiledStergm` builds its parts once (`StergmParts::new`) and updates them in place:
+A `CompiledStergm` builds its parts once (`StergmEtaParts::new`) and updates them in place:
 - new coefficients recompute only the parts that use them (the edges correction touches `c` alone:
-  `Parts::set_coefs`);
+  `EtaParts::set_coefs`);
 - changed attributes recompute the changed nodes' `a` and `τ`, in the parts that read the attribute
-  (`Parts::refresh`);
-- departures and arrivals renumber the nodes and compute the new ones (`Parts::renumber`).
+  (`EtaParts::refresh`);
+- departures and arrivals renumber the nodes and compute the new ones (`EtaParts::renumber`).
 
 What a compiled model fixes: its terms, its attributes and their levels, and which coefficients are −∞.
 

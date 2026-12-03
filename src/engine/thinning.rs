@@ -3,7 +3,7 @@
 //! The method of EpiModelHIV-p's `simulate_dyadindep()` (EpiModel/EpiModelHIV-p
 //! PR #417). Every dyad is an edge independently with probability
 //! `p_ij = logistic(eta_ij)`, and:
-//! - `eta_ij = c + a_i + a_j + g_ij`, from the model's [`Parts`]: `c` the
+//! - `eta_ij = c + a_i + a_j + g_ij`, from the model's [`EtaParts`]: `c` the
 //!   constant, `a_i` the nodal values (`nodefactor`, `nodecov`), `g_ij` the
 //!   table and the remainder (`nodematch`, `nodemix`, `absdiff`), bounded above
 //!   by `B` (the table's largest cell plus the remainder terms' bounds);
@@ -25,7 +25,7 @@
 
 #[cfg(test)]
 use crate::Coefs;
-use crate::compile::parts::{Part, Parts};
+use crate::compile::parts::{EtaParts, Part};
 use crate::compile::term::{NetworkView, Term};
 use crate::math::log1p_exp;
 use crate::network::Network;
@@ -68,7 +68,7 @@ pub(crate) fn draw_dyadindep_thinned(
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
     }
-    draw_thinned(nw, model, &Parts::new(model, attrs, coefs), attrs, rng)
+    draw_thinned(nw, model, &EtaParts::new(model, attrs, coefs), attrs, rng)
 }
 
 /// Replaces the edges of `nw` with an exact draw from the dyad-independent
@@ -85,7 +85,7 @@ pub(crate) fn draw_dyadindep_thinned(
 pub(crate) fn draw_thinned(
     nw: &mut Network,
     model: &Model,
-    parts: &Parts,
+    parts: &EtaParts,
     attrs: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u64, Error> {

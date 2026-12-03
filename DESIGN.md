@@ -23,7 +23,7 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `i`, `j` | a dyad's two nodes; a subscript `ij` is per dyad (`eta_ij`), a subscript `i` per node (`a_i`) | `Dyad::new`, the docs' formulas |
 | `theta` | θ, a model's coefficients, one per statistic | `theta` in `math::eta_from`; elsewhere `coefs`, a `Coefs` once checked |
 | `g`, Δg | g(y), a model's statistics of network y; Δg, a toggle's change statistics: g with the dyad as an edge minus g without it | `changes`, `Term::add_change` (`compile/term/`) |
-| `eta` | η, the linear predictor of a toggle, θ · Δg, as in a generalized linear model: the dyad's log-odds of being an edge, given the rest of the network. Not ergm's η(θ), a curved model's canonical parameters, which the crate does not have ([Extending](docs/wiki/9-Extending.md) writes them map(θ)) | `Coefs::eta`, `Parts::eta`, `node_eta`, `eta_bound` |
+| `eta` | η, the linear predictor of a toggle, θ · Δg, as in a generalized linear model: the dyad's log-odds of being an edge, given the rest of the network. Not ergm's η(θ), a curved model's canonical parameters, which the crate does not have ([Extending](docs/wiki/9-Extending.md) writes them map(θ)) | `Coefs::eta`, `EtaParts::eta`, `node_eta`, `eta_bound` |
 | `alpha` | α, the calibration's significance level, for each one-sided test | `Calibration::alpha` |
 | `dyad`, `Dyad` | an unordered pair of distinct nodes, a possible edge: n(n − 1)/2 of them on n nodes | `dyad.rs`, throughout |
 | `n_nodes`, `n_edges`, `n_dyads` | the numbers of nodes, edges and dyads; in any name, `n_` reads "the number of" (`n_types`, `n_proposals`), and the rest of the name follows the rule | `Network`, the proposals and draws |
@@ -42,7 +42,7 @@ through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The mai
 | `u32` codes, `f64` values | narrower storage gained a few % of a step, measured at 100k | [Performance](docs/wiki/10-Performance.md) |
 | terms as an enum, no custom terms | static dispatch in the hot loop; a new term is a new spec term, as a new function is a new language feature in Stan | [Terms and models](docs/wiki/3-Terms-and-models.md) |
 | -Inf coefficients as structural zeros | a zero-probability dyad is never formed, and no NaN | [Terms and models](docs/wiki/3-Terms-and-models.md) |
-| the linear predictor in precomputed parts (`EtaDecomposition`, `Parts`, internal) | 17–40% faster steps; one decomposition for steps, thinning and the separable step | [The linear predictor in parts](docs/wiki/4-Linear-predictor-parts.md) |
+| the linear predictor in precomputed parts (`EtaDecomposition`, `EtaParts`, internal) | 17–40% faster steps; one decomposition for steps, thinning and the separable step | [The linear predictor in parts](docs/wiki/4-Linear-predictor-parts.md) |
 | compiled models only, parts kept and updated in place | one path to test and document; a binding never re-sends or re-codes the attributes; a one-call simulation is compile, step, drop | [The time step](docs/wiki/5-Time-step.md) |
 | proposals behind a crate-private trait, stopping rules one enum, no scorer trait | static dispatch in the hot loop; the mode and the stopping rule are chosen at run time from the `Control` | [The time step](docs/wiki/5-Time-step.md) |
 | tergm's rule, proposals per node, or a fixed number (`StopControl`) | tergm's rule takes too few proposals at large sizes | [The time step](docs/wiki/5-Time-step.md) |

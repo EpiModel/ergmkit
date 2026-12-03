@@ -22,7 +22,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmModel, StergmParts,
+    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmEtaParts, StergmModel,
     StopControl,
 };
 
@@ -148,7 +148,7 @@ pub struct CompiledStergm {
     formation: ModelSpec,
     persistence: Option<ModelSpec>,
     model: StergmModel,
-    parts: StergmParts,
+    parts: StergmEtaParts,
     attrs: Attributes,
     dn: DynNet,
     control: Control,
@@ -200,7 +200,7 @@ impl CompiledStergm {
         let form_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&form_values, pers_values.as_deref())?;
         let dn = DynNet::of(Network::checked(n_nodes, edges)?);
-        let parts = StergmParts::new(&model, &coefs, &attrs);
+        let parts = StergmEtaParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
             formation: formation.spec.clone(),

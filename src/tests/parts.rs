@@ -7,7 +7,7 @@ use crate::compile::parts::{EtaDecomposition, MAX_TYPES, Part};
 use crate::compile::term::{DegRange, Edges, NetworkView, NodeCov, NodeFactor, NodeMatch, Term};
 use crate::engine::DiscordTnt;
 use crate::{
-    Attributes, Coefs, Dyad, DynNet, Model, Parts, StergmModel, StergmParts, TergmControl,
+    Attributes, Coefs, Dyad, DynNet, EtaParts, Model, StergmEtaParts, StergmModel, TergmControl,
 };
 #[cfg(feature = "serde")]
 use crate::{ModelSpec, compile::parts::TableAttr};
@@ -151,7 +151,7 @@ const PERS: [f64; 2] = [3.0, 0.5];
 
 /// The MH proposals and edges of `steps` steps, from the same start and seed.
 fn chain(
-    parts: &StergmParts,
+    parts: &StergmEtaParts,
     model: &StergmModel,
     attrs: &Attributes,
     steps: u32,
@@ -182,9 +182,9 @@ fn the_parts_give_the_per_term_chain() {
     let model = stergm(&attrs);
     let coefs = model.coefs(&FORM, Some(&PERS)).unwrap();
     let per_term = |m: &Model, c: &Coefs| {
-        Parts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+        EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
     };
-    let reference = StergmParts::from_parts(
+    let reference = StergmEtaParts::from_parts(
         per_term(&model.formation, coefs.formation()),
         Some(per_term(
             model.persistence.as_ref().unwrap(),
@@ -192,7 +192,12 @@ fn the_parts_give_the_per_term_chain() {
         )),
     );
     assert_eq!(
-        chain(&StergmParts::new(&model, &coefs, &attrs), &model, &attrs, 6),
+        chain(
+            &StergmEtaParts::new(&model, &coefs, &attrs),
+            &model,
+            &attrs,
+            6
+        ),
         chain(&reference, &model, &attrs, 6)
     );
 }
@@ -209,7 +214,7 @@ fn a_node_type_and_its_codes_are_inverse() {
         .with(NodeMatch::diff(age))
         .with(NodeMatch::new(race));
     let coefs = Coefs::new(&model, &[-5.0, 0.5, 0.4, 0.3, 0.2, 0.1, 0.6]).unwrap();
-    let parts = Parts::new(&model, &attrs, &coefs);
+    let parts = EtaParts::new(&model, &attrs, &coefs);
     let decomposition = parts.decomposition();
     assert_eq!(decomposition.n_types(), 15);
     let mut seen = [false; 15];

@@ -70,7 +70,9 @@ use crate::compile::term::NetworkView;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
-use crate::{Attributes, DynNet, Error, Model, ModelSpec, StergmModel, StergmParts, StopControl};
+use crate::{
+    Attributes, DynNet, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+};
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -396,7 +398,7 @@ impl<'a> Flows<'a> {
 /// What a calibration steps: a compiled model's state and step.
 pub(crate) struct Steps<'a> {
     pub(crate) model: &'a StergmModel,
-    pub(crate) parts: &'a StergmParts,
+    pub(crate) parts: &'a StergmEtaParts,
     pub(crate) attrs: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
     pub(crate) dn: &'a DynNet,

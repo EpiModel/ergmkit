@@ -17,9 +17,10 @@
 //! are this decomposition's own.
 //!
 //! An [`EtaDecomposition`] says which part each term goes to. It depends on the
-//! model and on which coefficients are -Inf, not on the population. [`Parts`]
-//! hold the decomposition's values for a population and coefficients; building
-//! them costs `O(n_nodes)` and a table of `types^2` cells.
+//! model and on which coefficients are -Inf, not on the population.
+//! [`EtaParts`] hold the decomposition's values for a population and
+//! coefficients; building them costs `O(n_nodes)` and a table of `types^2`
+//! cells.
 //!
 //! A [`CompiledStergm`](crate::CompiledStergm) builds the parts once and
 //! updates them in place as coefficients, attributes and the population
@@ -152,7 +153,7 @@ impl EtaDecomposition {
     }
 
     /// The codes of the table's attributes of node type `ty`: the inverse of a
-    /// node's type (`Parts::type_of`), the first attribute varying fastest.
+    /// node's type (`EtaParts::type_of`), the first attribute varying fastest.
     pub fn codes_of_type(&self, ty: usize) -> Vec<u32> {
         let mut rest = ty as u32;
         self.table
@@ -169,7 +170,7 @@ impl EtaDecomposition {
 /// A model's [`EtaDecomposition`] with its values for a population and
 /// coefficients.
 #[derive(Clone, Debug)]
-pub(crate) struct Parts {
+pub(crate) struct EtaParts {
     decomposition: EtaDecomposition,
     // the decomposition's table attributes in the population's table
     ids: Vec<CatId>,
@@ -184,7 +185,7 @@ pub(crate) struct Parts {
     table: Vec<f64>,
 }
 
-impl Parts {
+impl EtaParts {
     /// The parts of `model` (built on `attrs`) with `coefs`.
     pub fn new(model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
         Self::with_decomposition(
@@ -466,31 +467,31 @@ fn table_ids(decomposition: &EtaDecomposition, attrs: &Attributes) -> Result<Vec
         .collect()
 }
 
-/// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.
+/// The [`EtaParts`] of a [`StergmModel`]: formation and, if any, persistence.
 #[derive(Clone, Debug)]
-pub(crate) struct StergmParts {
-    formation: Parts,
-    persistence: Option<Parts>,
+pub(crate) struct StergmEtaParts {
+    formation: EtaParts,
+    persistence: Option<EtaParts>,
 }
 
-impl StergmParts {
+impl StergmEtaParts {
     /// The parts of `model` (built on `attrs`) with `coefs`.
     pub fn new(model: &StergmModel, coefs: &StergmCoefs, attrs: &Attributes) -> Self {
         let persistence = match (&model.persistence, coefs.persistence()) {
-            (Some(m), Some(c)) => Some(Parts::new(m, attrs, c)),
+            (Some(m), Some(c)) => Some(EtaParts::new(m, attrs, c)),
             (None, None) => None,
             _ => unreachable!("StergmModel::coefs pairs them"),
         };
         Self {
-            formation: Parts::new(&model.formation, attrs, coefs.formation()),
+            formation: EtaParts::new(&model.formation, attrs, coefs.formation()),
             persistence,
         }
     }
 
-    /// Parts made otherwise ([`Parts::with_decomposition`]), for the formation
-    /// model and the persistence model.
+    /// Parts made otherwise ([`EtaParts::with_decomposition`]), for the
+    /// formation model and the persistence model.
     #[cfg(test)]
-    pub fn from_parts(formation: Parts, persistence: Option<Parts>) -> Self {
+    pub fn from_parts(formation: EtaParts, persistence: Option<EtaParts>) -> Self {
         Self {
             formation,
             persistence,
@@ -498,12 +499,12 @@ impl StergmParts {
     }
 
     /// The formation model's parts.
-    pub fn formation(&self) -> &Parts {
+    pub fn formation(&self) -> &EtaParts {
         &self.formation
     }
 
     /// The persistence model's parts, if any.
-    pub fn persistence(&self) -> Option<&Parts> {
+    pub fn persistence(&self) -> Option<&EtaParts> {
         self.persistence.as_ref()
     }
 
@@ -511,7 +512,7 @@ impl StergmParts {
     pub(crate) fn each_with<'a>(
         &'a mut self,
         model: &'a StergmModel,
-    ) -> impl Iterator<Item = (&'a mut Parts, &'a Model)> {
+    ) -> impl Iterator<Item = (&'a mut EtaParts, &'a Model)> {
         std::iter::once(&mut self.formation)
             .chain(self.persistence.as_mut())
             .zip(model.models())
