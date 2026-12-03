@@ -48,8 +48,8 @@ use scorer::PartsScorer;
 pub(crate) struct DynNet {
     y: Network,
     discord: Network,
-    form: Degrees,
-    pers: Degrees,
+    formation: Degrees,
+    persistence: Degrees,
     /// Where the separable step draws its exact formation: kept between
     /// steps for its allocation, its edges mean nothing.
     drawn: Network,
@@ -65,25 +65,25 @@ impl DynNet {
     /// A network evolving from `y`.
     pub(crate) fn of(mut y: Network) -> Self {
         y.track_degrees();
-        let form = Degrees::of(&y);
-        let pers = Degrees::of(&y);
+        let formation = Degrees::of(&y);
+        let persistence = Degrees::of(&y);
         Self {
             discord: Network::new(y.n_nodes()),
             drawn: Network::new(y.n_nodes()),
             y,
-            form,
-            pers,
+            formation,
+            persistence,
         }
     }
 
     /// The degrees of y | y0, where formation statistics are evaluated.
     pub(crate) fn formation_degrees(&self) -> &[u32] {
-        self.form.degrees()
+        self.formation.degrees()
     }
 
     /// The degrees of y & y0, where persistence statistics are evaluated.
     pub(crate) fn persistence_degrees(&self) -> &[u32] {
-        self.pers.degrees()
+        self.persistence.degrees()
     }
 
     /// The current network.
@@ -142,14 +142,14 @@ impl DynNet {
         self.y.add_nodes(n_add);
         self.discord.add_nodes(n_add);
         self.drawn.add_nodes(n_add);
-        self.form.add_nodes(n_add);
-        self.pers.add_nodes(n_add);
+        self.formation.add_nodes(n_add);
+        self.persistence.add_nodes(n_add);
     }
 
     /// After y was replaced between steps: y | y0 and y & y0 become y.
     fn reset_degrees(&mut self) {
-        self.form.copy_from(&self.y);
-        self.pers.copy_from(&self.y);
+        self.formation.copy_from(&self.y);
+        self.persistence.copy_from(&self.y);
     }
 
     /// Replaces the edges with an exact draw from the dyad-independent `model`
@@ -339,7 +339,7 @@ impl DynNet {
         rng: &mut (impl Rng + ?Sized),
     ) {
         let ctx = Context {
-            degrees: self.pers.degrees(),
+            degrees: self.persistence.degrees(),
             attrs,
         };
         let mut scratch = vec![0.0; persistence.len()];
@@ -403,9 +403,9 @@ impl DynNet {
         // a dyad of y0: an edge of y not toggled, or a non-edge that was
         let in_y0 = in_network != in_discord;
         let side = if in_y0 {
-            &mut self.pers
+            &mut self.persistence
         } else {
-            &mut self.form
+            &mut self.formation
         };
         side.toggle(dyad, in_network);
         self.y.toggle(dyad, in_network);
@@ -417,9 +417,9 @@ impl DynNet {
     fn end_step(&mut self) {
         while let Some(dyad) = self.discord.pop_first() {
             if self.y.contains(dyad) {
-                self.pers.toggle(dyad, false);
+                self.persistence.toggle(dyad, false);
             } else {
-                self.form.toggle(dyad, true);
+                self.formation.toggle(dyad, true);
             }
         }
     }
