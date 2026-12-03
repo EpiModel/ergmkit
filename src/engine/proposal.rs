@@ -150,9 +150,9 @@ impl Proposal for FormationTnt {
     fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
-        let n_dyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
+        let n_y0_non_edges = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
         debug_assert!(
-            n_dyads >= 1.0,
+            n_y0_non_edges >= 1.0,
             "every dyad is an edge of y0: nothing to form"
         );
         let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
@@ -166,7 +166,7 @@ impl Proposal for FormationTnt {
         } else {
             (formed.random_edge(rng), true)
         };
-        let (forward, backward) = tnt_probs(in_network, formed.n_edges(), n_dyads);
+        let (forward, backward) = tnt_probs(in_network, formed.n_edges(), n_y0_non_edges);
         Toggle {
             dyad,
             in_network,
