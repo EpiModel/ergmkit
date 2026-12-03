@@ -368,19 +368,24 @@ impl<'a> Flows<'a> {
         formation: &ModelSpec,
         persistence: Option<&ModelSpec>,
     ) -> Result<Self, Error> {
-        let form_names = formation.names()?;
-        let diss_names = persistence.unwrap_or(formation).names()?;
-        let (n_form, n_diss) = (form_names.len(), diss_names.len());
-        let names = form_names
+        let formation_names = formation.names()?;
+        let dissolution_names = persistence.unwrap_or(formation).names()?;
+        let (n_formation_flows, n_dissolution_flows) =
+            (formation_names.len(), dissolution_names.len());
+        let names = formation_names
             .into_iter()
             .map(|s| format!("formation: {s}"))
-            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
+            .chain(
+                dissolution_names
+                    .into_iter()
+                    .map(|s| format!("dissolution: {s}")),
+            )
             .collect();
         let dissolution = model.persistence.as_ref().unwrap_or(&model.formation);
         Ok(Self {
             names,
-            formation: (&model.formation, n_form),
-            dissolution: (dissolution, n_diss),
+            formation: (&model.formation, n_formation_flows),
+            dissolution: (dissolution, n_dissolution_flows),
         })
     }
 
@@ -542,12 +547,13 @@ impl Moments {
 }
 
 /// Adds to `out` the flows of a step from `y0` (its degrees tracked) to `y1`:
-/// the change of each of the first `n_form` statistics of `formation` from y0
-/// to y0 | y1, then of each of the first `n_diss` of `dissolution` from
-/// y0 & y1 to y0 (the statistics after them are blocks).
+/// the change of each of the first `n_formation_flows` statistics of
+/// `formation` from y0 to y0 | y1, then of each of the first
+/// `n_dissolution_flows` of `dissolution` from y0 & y1 to y0 (the statistics
+/// after them are blocks).
 pub(crate) fn add_flows(
-    (formation, n_form): (&Model, usize),
-    (dissolution, n_diss): (&Model, usize),
+    (formation, n_formation_flows): (&Model, usize),
+    (dissolution, n_dissolution_flows): (&Model, usize),
     attrs: &Attributes,
     y0: &Network,
     y1: &Network,
@@ -569,7 +575,7 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] += 1;
         degrees[d.high() as usize] += 1;
     }
-    for (o, x) in out.iter_mut().zip(&row[..n_form]) {
+    for (o, x) in out.iter_mut().zip(&row[..n_formation_flows]) {
         *o += x;
     }
     degrees.copy_from_slice(start);
@@ -587,7 +593,10 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] -= 1;
         degrees[d.high() as usize] -= 1;
     }
-    for (o, x) in out[n_form..].iter_mut().zip(&row[..n_diss]) {
+    for (o, x) in out[n_formation_flows..]
+        .iter_mut()
+        .zip(&row[..n_dissolution_flows])
+    {
         *o += x;
     }
 }

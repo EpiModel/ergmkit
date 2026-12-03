@@ -240,7 +240,7 @@ fn named(new: Vec<AttrColumn>, big: bool) -> Columns {
 /// nodefactor(deg) 18-21, concurrent 22, deg3+ 23, nodecov 24, absdiff 25,
 /// nodematch(role, diff) 26-28): a degree cap of 2, two role classes that
 /// cannot pair.
-fn form_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
+fn formation_coefs(rng: &mut Xoshiro256StarStar, big: bool) -> Vec<f64> {
     let mut c: Vec<f64> = (0..29).map(|_| 0.4 * (rng.random::<f64>() - 0.5)).collect();
     c[0] = -7.0;
     c[22] = -1.0;
@@ -273,9 +273,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     };
     let mut pop = Population::new(1_500, 4);
     let mut coef_rng = Xoshiro256StarStar::seed_from_u64(5);
-    let mut form = form_coefs(&mut coef_rng, big);
-    let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
-    let pers = persistence.then_some(&pers[..]);
+    let mut formation_coefs = formation_coefs(&mut coef_rng, big);
+    let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
+    let persistence_coefs = persistence.then_some(&persistence_coefs[..]);
     let df = if persistence { 0.5 } else { 0.0 };
     let build = |attrs: &Attributes| {
         let m = model(attrs, big);
@@ -290,7 +290,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     };
 
     let mut reference = DynamicNetwork::new(pop.n(), []);
-    let (form_spec, pers_spec) = specs(big);
+    let (formation_spec, persistence_spec) = specs(big);
     let mode = if separable {
         Mode::Separable
     } else {
@@ -302,8 +302,8 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         mode,
     };
     let mut compiled = CompiledStergm::new(
-        ModelInput::new(&form_spec, &form),
-        pers.map(|p| ModelInput::new(&pers_spec, p)),
+        ModelInput::new(&formation_spec, &formation_coefs),
+        persistence_coefs.map(|p| ModelInput::new(&persistence_spec, p)),
         pop.n(),
         pop.columns(big),
         [],
@@ -342,16 +342,18 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
                 compiled.update_codes("deg", &nodes, &codes).unwrap();
             }
         }
-        form[0] += 0.02 * (f64::from(t % 5) - 2.0);
+        formation_coefs[0] += 0.02 * (f64::from(t % 5) - 2.0);
         if t == 7 {
-            form[7] += 0.3; // a nodefactor coefficient: the nodal values are recomputed
-            form[11] -= 0.2; // a nodematch one: the table is
+            formation_coefs[7] += 0.3; // a nodefactor coefficient: the nodal values are recomputed
+            formation_coefs[11] -= 0.2; // a nodematch one: the table is
         }
-        compiled.set_coefs(&form, pers).unwrap();
+        compiled
+            .set_coefs(&formation_coefs, persistence_coefs)
+            .unwrap();
 
         let attrs = pop.attributes();
         let m = build(&attrs);
-        let coefs = m.coefs(&form, pers).unwrap();
+        let coefs = m.coefs(&formation_coefs, persistence_coefs).unwrap();
         let per_term = |m: &Model, c: &Coefs| {
             EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
         };
@@ -412,25 +414,25 @@ fn same_chains_without_a_table() {
 #[test]
 fn structural_zeros_are_fixed() {
     let pop = Population::new(50, 1);
-    let form = form_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
-    let (form_spec, pers_spec) = specs(false);
+    let formation_coefs = formation_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
+    let (formation_spec, persistence_spec) = specs(false);
     let mut c = CompiledStergm::new(
-        ModelInput::new(&form_spec, &form),
-        Some(ModelInput::new(&pers_spec, &[3.0; 6])),
+        ModelInput::new(&formation_spec, &formation_coefs),
+        Some(ModelInput::new(&persistence_spec, &[3.0; 6])),
         pop.n(),
         pop.columns(false),
         [Dyad::new(0, 1)],
         Control::default(),
     )
     .unwrap();
-    let mut moved = form.clone();
+    let mut moved = formation_coefs.clone();
     moved[23] = -2.0;
     assert!(c.set_coefs(&moved, Some(&[3.0; 6])).is_err());
-    let mut wrong = form.clone();
+    let mut wrong = formation_coefs.clone();
     wrong.pop();
     assert!(c.set_coefs(&wrong, Some(&[3.0; 6])).is_err());
-    assert!(c.set_coefs(&form, None).is_err());
-    assert!(c.set_coefs(&form, Some(&[2.0; 6])).is_ok());
+    assert!(c.set_coefs(&formation_coefs, None).is_err());
+    assert!(c.set_coefs(&formation_coefs, Some(&[2.0; 6])).is_ok());
 }
 
 /// A model that reads no attribute: arrivals are counted, not inferred from

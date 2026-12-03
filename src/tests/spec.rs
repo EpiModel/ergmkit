@@ -84,13 +84,13 @@ fn spec_model_gives_the_hand_written_chain() {
         .zip(columns.into_iter().map(AttrColumn::Codes))
         .collect();
     let attrs = attribute_table(&[&formation], n as usize, columns).unwrap();
-    let mut form = vec![0.1; 24];
-    form[0] = -7.0;
-    form[19] = -1.5;
-    form[20] = f64::NEG_INFINITY;
-    form[21] = f64::NEG_INFINITY;
-    form[22] = f64::NEG_INFINITY;
-    let pers = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
+    let mut formation_coefs = vec![0.1; 24];
+    formation_coefs[0] = -7.0;
+    formation_coefs[19] = -1.5;
+    formation_coefs[20] = f64::NEG_INFINITY;
+    formation_coefs[21] = f64::NEG_INFINITY;
+    formation_coefs[22] = f64::NEG_INFINITY;
+    let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
 
     let built = StergmModel {
         formation: formation.build(&attrs).unwrap(),
@@ -117,7 +117,9 @@ fn spec_model_gives_the_hand_written_chain() {
     };
     let mut edges = Vec::new();
     for model in [&built, &reference] {
-        let coefs = model.coefs(&form, Some(&pers)).unwrap();
+        let coefs = model
+            .coefs(&formation_coefs, Some(&persistence_coefs))
+            .unwrap();
         let mut rng = Xoshiro256StarStar::seed_from_u64(11);
         let mut dynamic_network = DynamicNetwork::new(n, []);
         let proposal = DiscordTnt::new(0.5).unwrap();

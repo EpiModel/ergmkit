@@ -266,8 +266,8 @@ impl Population {
 struct Spec {
     name: &'static str,
     model: fn(&Attributes) -> Result<StergmModel, crate::Error>,
-    form: Vec<f64>,
-    pers: Option<Vec<f64>>,
+    formation_coefs: Vec<f64>,
+    persistence_coefs: Option<Vec<f64>>,
     discordance_fraction: f64,
 }
 
@@ -286,7 +286,7 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Xoshiro256StarS
 
 fn specs() -> Vec<Spec> {
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
-    let pers: Vec<f64> = (0..6)
+    let persistence_coefs: Vec<f64> = (0..6)
         .map(|i| {
             if i == 0 {
                 3.5
@@ -303,22 +303,22 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: "main",
             model: emhiv::main,
-            form: ongoing_coefs(24, 4, &mut rng),
-            pers: Some(pers.clone()),
+            formation_coefs: ongoing_coefs(24, 4, &mut rng),
+            persistence_coefs: Some(persistence_coefs.clone()),
             discordance_fraction: 0.5,
         },
         Spec {
             name: "casual",
             model: emhiv::casual,
-            form: ongoing_coefs(23, 3, &mut rng),
-            pers: Some(pers),
+            formation_coefs: ongoing_coefs(23, 3, &mut rng),
+            persistence_coefs: Some(persistence_coefs),
             discordance_fraction: 0.5,
         },
         Spec {
             name: "one-off",
             model: emhiv::one_off,
-            form: one_off,
-            pers: None,
+            formation_coefs: one_off,
+            persistence_coefs: None,
             discordance_fraction: 0.0,
         },
     ]
@@ -360,7 +360,7 @@ fn steps() {
         let mut rng = Xoshiro256StarStar::seed_from_u64(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
         let mut stop = tergm(control);
-        let mut form = spec.form.clone();
+        let mut formation_coefs = spec.formation_coefs.clone();
         let mut h = Digest::new();
         for t in 0..24 {
             if t > 0 && t % 4 == 0 {
@@ -368,10 +368,12 @@ fn steps() {
                 dynamic_network.delete_nodes(&ids).unwrap();
                 dynamic_network.add_nodes(7);
             }
-            form[0] += 0.01 * (f64::from(t % 5) - 2.0);
+            formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
             let attrs = pop.attributes();
             let model = (spec.model)(&attrs).unwrap();
-            let coefs = model.coefs(&form, spec.pers.as_deref()).unwrap();
+            let coefs = model
+                .coefs(&formation_coefs, spec.persistence_coefs.as_deref())
+                .unwrap();
             h.word(
                 dynamic_network
                     .step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng)

@@ -28,7 +28,7 @@ fn main() {
     let mut fit: Vec<(&str, f64)> = fit.to_vec();
     fit.push(("deg3+", f64::NEG_INFINITY)); // a degree cap of 2
     let (fit_names, fit_values): (Vec<&str>, Vec<f64>) = fit.into_iter().unzip();
-    let form_coefs = formation
+    let formation_coefs = formation
         .coefs_by_name(&fit_names, &fit_values)
         .expect("coefficients");
 
@@ -56,7 +56,7 @@ fn main() {
         .collect();
 
     let mut model = CompiledStergm::new(
-        ModelInput::new(&formation, &form_coefs),
+        ModelInput::new(&formation, &formation_coefs),
         Some(ModelInput::new(&persistence, &[19f64.ln()])),
         n,
         columns,

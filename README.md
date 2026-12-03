@@ -118,11 +118,11 @@ let formation = ModelSpec::new(
 );
 let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
 // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
-let form_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
+let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
 let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
 let mut model = CompiledStergm::new(
-    ModelInput::new(&formation, &form_coefs),
+    ModelInput::new(&formation, &formation_coefs),
     Some(ModelInput::new(&persistence, &[3.0])),
     n,
     vec![("age.grp".into(), codes)],

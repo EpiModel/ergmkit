@@ -72,22 +72,27 @@ fn chi2(counts: &[u32], p: &[f64]) -> (f64, usize) {
 }
 
 fn check_distribution(separable: bool, discordance_fraction: f64) {
-    let (form, pers) = ([-0.4, -0.8], [1.1]);
+    let (formation_coefs, persistence_coefs) = ([-0.4, -0.8], [1.1]);
     let attrs = Attributes::new(N as usize);
     let model = StergmModel {
         formation: Model::new().with(Edges).with(DegRange::concurrent()),
         persistence: separable.then(|| Model::new().with(Edges)),
     };
-    let coefs = model.coefs(&form, separable.then_some(&pers[..])).unwrap();
+    let coefs = model
+        .coefs(
+            &formation_coefs,
+            separable.then_some(&persistence_coefs[..]),
+        )
+        .unwrap();
     let p: Vec<f64> = (0..64)
         .map(|s| {
             let eta = if separable {
                 let (eu, cu) = stats_of(s | Y0);
                 let (ex, _) = stats_of(s & Y0);
-                form[0] * eu + form[1] * cu + pers[0] * ex
+                formation_coefs[0] * eu + formation_coefs[1] * cu + persistence_coefs[0] * ex
             } else {
                 let (e, c) = stats_of(s);
-                form[0] * e + form[1] * c
+                formation_coefs[0] * e + formation_coefs[1] * c
             };
             eta.exp()
         })
@@ -137,8 +142,10 @@ fn structural_zero() {
             .with(NodeMatch::new(a)),
         persistence: Some(Model::new().with(Edges)),
     };
-    let (form, pers) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
-    let coefs = model.coefs(&form, Some(&pers)).unwrap();
+    let (formation_coefs, persistence_coefs) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
+    let coefs = model
+        .coefs(&formation_coefs, Some(&persistence_coefs))
+        .unwrap();
     let y0 = 0b00_0010; // dyad 0-2
     let same_class = |s: u32| s & 0b10_0001 != 0; // dyads 0-1 or 2-3
     let p: Vec<f64> = (0..64)
@@ -148,7 +155,7 @@ fn structural_zero() {
             }
             let (eu, cu) = stats_of(s | y0);
             let (ex, _) = stats_of(s & y0);
-            (form[0] * eu + form[1] * cu + pers[0] * ex).exp()
+            (formation_coefs[0] * eu + formation_coefs[1] * cu + persistence_coefs[0] * ex).exp()
         })
         .collect();
     let proposal = DiscordTnt::new(0.5).unwrap();
@@ -178,8 +185,8 @@ fn weighted_tnt_formation() {
             .with(NodeFactor::new(a)),
         persistence: None,
     };
-    let form = [-0.6, -0.7, 0.0, 1.3];
-    let coefs = model.coefs(&form, None).unwrap();
+    let formation_values = [-0.6, -0.7, 0.0, 1.3];
+    let coefs = model.coefs(&formation_values, None).unwrap();
     let codes = [0u32, 0, 0, 1];
     let p: Vec<f64> = (0..64)
         .map(|s| {
@@ -187,11 +194,11 @@ fn weighted_tnt_formation() {
             let ends_1: f64 = edges_of(s)
                 .map(|d| f64::from(codes[d.low() as usize] + codes[d.high() as usize]))
                 .sum();
-            (form[0] * e + form[1] * c + form[3] * ends_1).exp()
+            (formation_values[0] * e + formation_values[1] * c + formation_values[3] * ends_1).exp()
         })
         .collect();
-    let form_coefs = crate::Coefs::new(&model.formation, &form).unwrap();
-    let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
+    let formation_coefs = crate::Coefs::new(&model.formation, &formation_values).unwrap();
+    let proposal = WeightedTnt::new(&model.formation, &formation_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
         let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         let mut counts = [0u32; 64];
@@ -223,19 +230,25 @@ fn separable_step() {
             formation,
             persistence: Some(Model::new().with(Edges)),
         };
-        let form = if concurrent {
+        let formation_coefs = if concurrent {
             vec![-0.4, -0.8]
         } else {
             vec![-0.4]
         };
-        let pers = [1.1];
-        let coefs = model.coefs(&form, Some(&pers)).unwrap();
+        let persistence_coefs = [1.1];
+        let coefs = model
+            .coefs(&formation_coefs, Some(&persistence_coefs))
+            .unwrap();
         let p: Vec<f64> = (0..64)
             .map(|s| {
                 let (eu, cu) = stats_of(s | Y0);
                 let (ex, _) = stats_of(s & Y0);
-                let c = if concurrent { form[1] * cu } else { 0.0 };
-                (form[0] * eu + c + pers[0] * ex).exp()
+                let c = if concurrent {
+                    formation_coefs[1] * cu
+                } else {
+                    0.0
+                };
+                (formation_coefs[0] * eu + c + persistence_coefs[0] * ex).exp()
             })
             .collect();
         let mut rng = Xoshiro256StarStar::seed_from_u64(17);

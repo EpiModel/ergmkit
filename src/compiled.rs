@@ -194,11 +194,11 @@ impl CompiledStergm {
             formation: formation.spec.build(&attrs)?,
             persistence: persistence.map(|p| p.spec.build(&attrs)).transpose()?,
         };
-        let pers_values = persistence
+        let persistence_values = persistence
             .map(|p| p.spec.model_coefs(p.coefs))
             .transpose()?;
-        let form_values = formation.spec.model_coefs(formation.coefs)?;
-        let coefs = model.coefs(&form_values, pers_values.as_deref())?;
+        let formation_values = formation.spec.model_coefs(formation.coefs)?;
+        let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
         let dynamic_network = DynamicNetwork::of(Network::checked(n_nodes, edges)?);
         let parts = StergmEtaParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
@@ -271,14 +271,15 @@ impl CompiledStergm {
         formation: &[f64],
         persistence: Option<&[f64]>,
     ) -> Result<(), Error> {
-        let pers = match (&self.persistence, persistence) {
+        let persistence_values = match (&self.persistence, persistence) {
             (Some(spec), Some(values)) => Some(spec.model_coefs(values)?),
             (None, None) => None,
             _ => return Err(Error::PersistenceMismatch),
         };
-        let coefs = self
-            .model
-            .coefs(&self.formation.model_coefs(formation)?, pers.as_deref())?;
+        let coefs = self.model.coefs(
+            &self.formation.model_coefs(formation)?,
+            persistence_values.as_deref(),
+        )?;
         let zeros = |c: &crate::Coefs| {
             c.values()
                 .iter()
