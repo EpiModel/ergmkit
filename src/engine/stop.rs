@@ -164,6 +164,11 @@ impl Default for TergmControl {
 /// the per-proposal change in the discord size, tested for being positive
 /// (still growing); once Pr(Z > z) > pval, `add` times as many proposals
 /// again, then stop.
+///
+/// The mean is kept in four decayed sums, named as tergm names them: `si` and
+/// `si2`, the weighted sums of the increments and of their squares; `sw` and
+/// `sw2`, the sums of the weights and of their squares, a weight shrinking by
+/// `decay` at each proposal.
 #[derive(Clone, Debug)]
 pub(crate) struct TergmStop {
     control: TergmControl,
