@@ -38,10 +38,10 @@ mod emhiv {
     /// nodefactor("age.grp") + nodematch("race") + nodefactor("race") +
     /// nodefactor(<degree attribute>) + concurrent + degrange(from = <from>) +
     /// nodematch("role.class", diff = TRUE)`.
-    fn ongoing(attributes: &Attributes, degree_attr: &str, from: u32) -> Result<Model, Error> {
+    fn ongoing(attributes: &Attributes, degree_attribute: &str, from: u32) -> Result<Model, Error> {
         let age = attributes.get_categorical("age.grp")?;
         let race = attributes.get_categorical("race")?;
-        let degree = attributes.get_categorical(degree_attr)?;
+        let degree = attributes.get_categorical(degree_attribute)?;
         let role = attributes.get_categorical("role.class")?;
         Ok(Model::new()
             .with(Edges)

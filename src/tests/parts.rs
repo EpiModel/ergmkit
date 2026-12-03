@@ -35,13 +35,17 @@ fn decomposition_from_a_spec() {
         Constant, Table, Nodal, Table, Table, Nodal, Residual, Residual, Residual, Residual, Table,
     ];
     assert_eq!(decomposition.parts, expected);
-    let attr = |name: &str, levels| TableAttribute {
+    let attribute = |name: &str, levels| TableAttribute {
         name: name.into(),
         levels,
     };
     assert_eq!(
         decomposition.table,
-        [attr("age.grp", 5), attr("race", 3), attr("role.class", 3)]
+        [
+            attribute("age.grp", 5),
+            attribute("race", 3),
+            attribute("role.class", 3)
+        ]
     );
     assert_eq!(decomposition.n_types(), 45);
 }

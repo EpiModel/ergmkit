@@ -516,7 +516,7 @@ impl ModelSpec {
         Ok(())
     }
 
-    fn attr(&self, name: &str) -> Result<&AttributeSpec, Error> {
+    fn attribute(&self, name: &str) -> Result<&AttributeSpec, Error> {
         self.attributes
             .iter()
             .find(|a| a.name == name)
@@ -528,7 +528,7 @@ impl ModelSpec {
     }
 
     fn categorical(&self, name: &str) -> Result<&[String], Error> {
-        let a = self.attr(name)?;
+        let a = self.attribute(name)?;
         if a.numeric {
             return Err(invalid(format!(
                 "attribute `{name}` is numeric; the term needs a categorical one"
@@ -538,7 +538,7 @@ impl ModelSpec {
     }
 
     fn numeric(&self, name: &str) -> Result<(), Error> {
-        if self.attr(name)?.numeric {
+        if self.attribute(name)?.numeric {
             Ok(())
         } else {
             Err(invalid(format!(

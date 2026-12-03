@@ -301,11 +301,11 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Updates the parts that read the categorical attribute `attr`, after
+    /// Updates the parts that read the categorical attribute `id`, after
     /// it changed at `nodes`.
-    fn refresh(&mut self, attr: CatId, nodes: &[u32]) {
+    fn refresh(&mut self, id: CatId, nodes: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
-            if p.reads(m, attr) {
+            if p.reads(m, id) {
                 p.refresh(m, &self.attributes, nodes);
             }
         }
@@ -327,16 +327,16 @@ impl CompiledStergm {
     /// If the model reads no categorical attribute `name`, or the codes do not
     /// cover the nodes or are out of range (then nothing changes).
     pub fn set_codes(&mut self, name: &str, codes: Vec<u32>) -> Result<(), Error> {
-        let attr = self.attributes.get_categorical(name)?;
-        let old = self.attributes.codes(attr.id).to_vec();
-        self.attributes.set_codes(attr, codes)?;
-        let new = self.attributes.codes(attr.id);
+        let attribute = self.attributes.get_categorical(name)?;
+        let old = self.attributes.codes(attribute.id).to_vec();
+        self.attributes.set_codes(attribute, codes)?;
+        let new = self.attributes.codes(attribute.id);
         let changed: Vec<u32> = (0..old.len())
             .filter(|&v| old[v] != new[v])
             .map(|v| v as u32)
             .collect();
         if !changed.is_empty() {
-            self.refresh(attr.id, &changed);
+            self.refresh(attribute.id, &changed);
         }
         Ok(())
     }
@@ -351,9 +351,9 @@ impl CompiledStergm {
     /// differ in length, a node is outside the population or a code out of
     /// range (then nothing changes).
     pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
-        let attr = self.attributes.get_categorical(name)?;
-        self.attributes.set_codes_at(attr, nodes, codes)?;
-        self.refresh(attr.id, nodes);
+        let attribute = self.attributes.get_categorical(name)?;
+        self.attributes.set_codes_at(attribute, nodes, codes)?;
+        self.refresh(attribute.id, nodes);
         Ok(())
     }
 
@@ -365,8 +365,8 @@ impl CompiledStergm {
     /// If the model reads no numeric attribute `name`, or the values do not
     /// cover the nodes or are not finite (then nothing changes).
     pub fn set_values(&mut self, name: &str, values: Vec<f64>) -> Result<(), Error> {
-        let attr = self.attributes.get_numeric(name)?;
-        if self.attributes.values(attr.id) == values.as_slice() {
+        let attribute = self.attributes.get_numeric(name)?;
+        if self.attributes.values(attribute.id) == values.as_slice() {
             return Ok(());
         }
         self.attributes.insert_numeric(name, values)?;

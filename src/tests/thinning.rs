@@ -214,10 +214,10 @@ fn the_draw_by_types_refuses_an_overflowing_code_space() {
     let mut attributes = Attributes::new(3);
     let mut model = Model::new().with(Edges);
     for name in ["a", "b", "c"] {
-        let attr = attributes
+        let attribute = attributes
             .insert_categorical(name, levels, vec![0, 1, levels - 1])
             .unwrap();
-        model = model.with(NodeMatch::new(attr));
+        model = model.with(NodeMatch::new(attribute));
     }
     let coefs = Coefs::new(&model, &[-1.0, 0.5, 0.5, 0.5]).unwrap();
     let mut network = Network::from_edges(3, [Dyad::new(0, 1)]);
