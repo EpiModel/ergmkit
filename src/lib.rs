@@ -98,7 +98,7 @@ pub mod spec;
 #[cfg(test)]
 mod tests;
 
-pub use calibration::{Calibration, CalibrationReport, Flow, Rung};
+pub use calibration::{Calibration, CalibrationReport, Candidate, Flow};
 pub use compiled::{CompiledStergm, Control, Draw, Mode, ModelInput};
 pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
@@ -120,5 +120,5 @@ struct ReadmeDoctests;
 
 pub(crate) use compile::attrs::{Attributes, CatId, Categorical, Numeric};
 pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
-pub(crate) use compile::parts::{Parts, StergmParts};
+pub(crate) use compile::parts::{EtaParts, StergmEtaParts};
 pub(crate) use engine::DynNet;

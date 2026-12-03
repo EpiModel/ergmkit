@@ -16,21 +16,22 @@
 //! eta, i, j and y are the notation of `DESIGN.md`'s table; the other letters
 //! are this decomposition's own.
 //!
-//! A [`Plan`] says which part each term goes to. It depends on the model and on
-//! which coefficients are -Inf, not on the population. [`Parts`] hold the
-//! plan's values for a population and coefficients; building them costs
-//! `O(n_nodes)` and a table of `types^2` cells.
+//! An [`EtaDecomposition`] says which part each term goes to. It depends on the
+//! model and on which coefficients are -Inf, not on the population.
+//! [`EtaParts`] hold the decomposition's values for a population and
+//! coefficients; building them costs `O(n_nodes)` and a table of `types^2`
+//! cells.
 //!
 //! A [`CompiledStergm`](crate::CompiledStergm) builds the parts once and
 //! updates them in place as coefficients, attributes and the population
 //! change. The chains are those of the per-term linear predictor
-//! (`Plan::residual`: every term evaluated at every toggle). The two sum in
-//! different orders, so they could in principle differ in the last bit; no
-//! test or benchmark chain ever has.
+//! (`EtaDecomposition::residual`: every term evaluated at every toggle). The
+//! two sum in different orders, so they could in principle differ in the last
+//! bit; no test or benchmark chain ever has.
 
 use crate::compile::model::distinct;
 use crate::compile::pair::NodePair;
-use crate::compile::term::{AnyTerm, Context, Split, Term};
+use crate::compile::term::{AnyTerm, NetworkView, Split, Term};
 use crate::math::eta_from;
 use crate::{Attributes, CatId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
 use std::ops::Range;
@@ -68,7 +69,7 @@ pub(crate) struct TableAttr {
 
 /// Which part each term of a model goes to, and the node types of its table.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Plan {
+pub(crate) struct EtaDecomposition {
     /// One per term, in the model's order.
     pub parts: Vec<Part>,
     /// The attributes of the table terms. A node's type is
@@ -77,9 +78,9 @@ pub(crate) struct Plan {
     pub table: Vec<TableAttr>,
 }
 
-impl Plan {
-    /// The plan of `model` on the attributes of `attrs` (their levels and
-    /// names), with `coefs` (which ones are -Inf).
+impl EtaDecomposition {
+    /// The decomposition of `model` on the attributes of `attrs` (their levels
+    /// and names), with `coefs` (which ones are -Inf).
     pub fn new(model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
         let values = coefs.values();
         let mut parts: Vec<Part> = model
@@ -152,7 +153,7 @@ impl Plan {
     }
 
     /// The codes of the table's attributes of node type `ty`: the inverse of a
-    /// node's type (`Parts::type_of`), the first attribute varying fastest.
+    /// node's type (`EtaParts::type_of`), the first attribute varying fastest.
     pub fn codes_of_type(&self, ty: usize) -> Vec<u32> {
         let mut rest = ty as u32;
         self.table
@@ -166,13 +167,14 @@ impl Plan {
     }
 }
 
-/// A model's [`Plan`] with its values for a population and coefficients.
+/// A model's [`EtaDecomposition`] with its values for a population and
+/// coefficients.
 #[derive(Clone, Debug)]
-pub(crate) struct Parts {
-    plan: Plan,
-    // the plan's table attributes in the population's table
+pub(crate) struct EtaParts {
+    decomposition: EtaDecomposition,
+    // the decomposition's table attributes in the population's table
     ids: Vec<CatId>,
-    // the plan's number of node types
+    // the decomposition's number of node types
     n_types: usize,
     // the remainder's terms: their positions in the model, in its order
     residual: Vec<usize>,
@@ -183,33 +185,43 @@ pub(crate) struct Parts {
     table: Vec<f64>,
 }
 
-impl Parts {
+impl EtaParts {
     /// The parts of `model` (built on `attrs`) with `coefs`.
     pub fn new(model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
-        Self::with_plan(Plan::new(model, attrs, coefs), model, attrs, coefs)
+        Self::with_decomposition(
+            EtaDecomposition::new(model, attrs, coefs),
+            model,
+            attrs,
+            coefs,
+        )
     }
 
-    /// The parts of `plan`: [`new`](Self::new) with another plan, such as
-    /// `Plan::residual`.
+    /// The parts of `decomposition`: [`new`](Self::new) with another
+    /// decomposition, such as `EtaDecomposition::residual`.
     ///
     /// # Panics
     ///
-    /// If `plan` does not have one part per term of `model`, has more than
-    /// [`MAX_TYPES`] node types, or names an attribute `attrs` lacks.
-    pub fn with_plan(plan: Plan, model: &Model, attrs: &Attributes, coefs: &Coefs) -> Self {
+    /// If `decomposition` does not have one part per term of `model`, has more
+    /// than [`MAX_TYPES`] node types, or names an attribute `attrs` lacks.
+    pub fn with_decomposition(
+        decomposition: EtaDecomposition,
+        model: &Model,
+        attrs: &Attributes,
+        coefs: &Coefs,
+    ) -> Self {
         assert_eq!(
-            plan.parts.len(),
+            decomposition.parts.len(),
             model.n_terms(),
-            "the plan has one part per term"
+            "the decomposition has one part per term"
         );
-        let n_types = plan.n_types();
+        let n_types = decomposition.n_types();
         // a node's type is kept as a u16
         assert!(
             n_types <= MAX_TYPES,
-            "the plan has {MAX_TYPES} node types at most"
+            "the decomposition has {MAX_TYPES} node types at most"
         );
-        let ids = table_ids(&plan, attrs).expect("the table's attributes");
-        let residual = plan
+        let ids = table_ids(&decomposition, attrs).expect("the table's attributes");
+        let residual = decomposition
             .parts
             .iter()
             .enumerate()
@@ -217,7 +229,7 @@ impl Parts {
             .map(|(k, _)| k)
             .collect();
         let mut parts = Self {
-            plan,
+            decomposition,
             ids,
             n_types,
             residual,
@@ -234,9 +246,9 @@ impl Parts {
         parts
     }
 
-    /// The plan.
-    pub fn plan(&self) -> &Plan {
-        &self.plan
+    /// The decomposition.
+    pub fn decomposition(&self) -> &EtaDecomposition {
+        &self.decomposition
     }
 
     /// `c`.
@@ -263,7 +275,7 @@ impl Parts {
     ) -> impl Iterator<Item = (&'m AnyTerm, Range<usize>)> {
         model
             .terms_with_ranges()
-            .zip(&self.plan.parts)
+            .zip(&self.decomposition.parts)
             .filter(move |(_, p)| **p == part)
             .map(|(tr, _)| tr)
     }
@@ -291,7 +303,9 @@ impl Parts {
     /// dyad between two nodes of these types.
     fn compute_table(&self, model: &Model, attrs: &Attributes) -> Vec<f64> {
         let t = self.n_types;
-        let codes: Vec<Vec<u32>> = (0..t).map(|k| self.plan.codes_of_type(k)).collect();
+        let codes: Vec<Vec<u32>> = (0..t)
+            .map(|k| self.decomposition.codes_of_type(k))
+            .collect();
         let mut pair = NodePair::new(attrs);
         let mut table = vec![0.0; t * t];
         let mut changes = vec![0.0; model.len()];
@@ -325,10 +339,10 @@ impl Parts {
     }
 
     /// The type of `node`: its codes of the table's attributes, in mixed radix
-    /// (the inverse of [`Plan::codes_of_type`]).
+    /// (the inverse of [`EtaDecomposition::codes_of_type`]).
     pub(crate) fn type_of(&self, attrs: &Attributes, node: u32) -> u16 {
         let mut t = 0u32;
-        for (&id, a) in self.ids.iter().zip(&self.plan.table).rev() {
+        for (&id, a) in self.ids.iter().zip(&self.decomposition.table).rev() {
             t = t * a.levels + attrs.code(id, node);
         }
         t as u16
@@ -340,7 +354,7 @@ impl Parts {
             return Vec::new();
         }
         let mut types = vec![0u32; attrs.n_nodes()];
-        for (&id, a) in self.ids.iter().zip(&self.plan.table).rev() {
+        for (&id, a) in self.ids.iter().zip(&self.decomposition.table).rev() {
             for (t, &c) in types.iter_mut().zip(attrs.codes(id)) {
                 *t = *t * a.levels + c;
             }
@@ -396,7 +410,7 @@ impl Parts {
     pub(crate) fn refresh(&mut self, model: &Model, attrs: &Attributes, nodes: &[u32]) {
         for &v in nodes {
             self.nodal[v as usize] = self.nodal_of(model, attrs, v);
-            if self.plan.has_table() {
+            if self.decomposition.has_table() {
                 self.types[v as usize] = self.type_of(attrs, v);
             }
         }
@@ -408,7 +422,7 @@ impl Parts {
         let n = attrs.n_nodes();
         self.nodal = kept.iter().map(|&v| self.nodal[v as usize]).collect();
         self.nodal.resize(n, 0.0);
-        if self.plan.has_table() {
+        if self.decomposition.has_table() {
             self.types = kept.iter().map(|&v| self.types[v as usize]).collect();
             self.types.resize(n, 0);
         }
@@ -422,14 +436,14 @@ impl Parts {
     pub(crate) fn eta(
         &self,
         model: &Model,
-        ctx: &Context<'_>,
+        ctx: &NetworkView<'_>,
         dyad: Dyad,
         is_edge: bool,
         scratch: &mut [f64],
     ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
-        if self.plan.has_table() {
+        if self.decomposition.has_table() {
             let t = self.n_types;
             eta += self.table[usize::from(self.types[i]) * t + usize::from(self.types[j])];
         }
@@ -444,39 +458,40 @@ impl Parts {
     }
 }
 
-/// The ids in `attrs` of a plan's table attributes.
-fn table_ids(plan: &Plan, attrs: &Attributes) -> Result<Vec<CatId>, Error> {
-    plan.table
+/// The ids in `attrs` of a decomposition's table attributes.
+fn table_ids(decomposition: &EtaDecomposition, attrs: &Attributes) -> Result<Vec<CatId>, Error> {
+    decomposition
+        .table
         .iter()
         .map(|a| attrs.get_categorical(&a.name).map(|c| c.id))
         .collect()
 }
 
-/// The [`Parts`] of a [`StergmModel`]: formation and, if any, persistence.
+/// The [`EtaParts`] of a [`StergmModel`]: formation and, if any, persistence.
 #[derive(Clone, Debug)]
-pub(crate) struct StergmParts {
-    formation: Parts,
-    persistence: Option<Parts>,
+pub(crate) struct StergmEtaParts {
+    formation: EtaParts,
+    persistence: Option<EtaParts>,
 }
 
-impl StergmParts {
+impl StergmEtaParts {
     /// The parts of `model` (built on `attrs`) with `coefs`.
     pub fn new(model: &StergmModel, coefs: &StergmCoefs, attrs: &Attributes) -> Self {
         let persistence = match (&model.persistence, coefs.persistence()) {
-            (Some(m), Some(c)) => Some(Parts::new(m, attrs, c)),
+            (Some(m), Some(c)) => Some(EtaParts::new(m, attrs, c)),
             (None, None) => None,
             _ => unreachable!("StergmModel::coefs pairs them"),
         };
         Self {
-            formation: Parts::new(&model.formation, attrs, coefs.formation()),
+            formation: EtaParts::new(&model.formation, attrs, coefs.formation()),
             persistence,
         }
     }
 
-    /// Parts made otherwise ([`Parts::with_plan`]), for the formation model
-    /// and the persistence model.
+    /// Parts made otherwise ([`EtaParts::with_decomposition`]), for the
+    /// formation model and the persistence model.
     #[cfg(test)]
-    pub fn from_parts(formation: Parts, persistence: Option<Parts>) -> Self {
+    pub fn from_parts(formation: EtaParts, persistence: Option<EtaParts>) -> Self {
         Self {
             formation,
             persistence,
@@ -484,12 +499,12 @@ impl StergmParts {
     }
 
     /// The formation model's parts.
-    pub fn formation(&self) -> &Parts {
+    pub fn formation(&self) -> &EtaParts {
         &self.formation
     }
 
     /// The persistence model's parts, if any.
-    pub fn persistence(&self) -> Option<&Parts> {
+    pub fn persistence(&self) -> Option<&EtaParts> {
         self.persistence.as_ref()
     }
 
@@ -497,7 +512,7 @@ impl StergmParts {
     pub(crate) fn each_with<'a>(
         &'a mut self,
         model: &'a StergmModel,
-    ) -> impl Iterator<Item = (&'a mut Parts, &'a Model)> {
+    ) -> impl Iterator<Item = (&'a mut EtaParts, &'a Model)> {
         std::iter::once(&mut self.formation)
             .chain(self.persistence.as_mut())
             .zip(model.models())

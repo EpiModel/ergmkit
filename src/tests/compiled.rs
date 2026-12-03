@@ -1,17 +1,18 @@
 //! Compiled models, built from specs, give the chains of the per-term linear
-//! predictor (every term evaluated at each toggle, `Plan::residual`) on models
-//! built by hand: the same MH proposals and edges, step after step, while
-//! coefficients, attributes and the population change (the compiled model
-//! updated in place, the reference rebuilt).
+//! predictor (every term evaluated at each toggle,
+//! `EtaDecomposition::residual`) on models built by hand: the same MH
+//! proposals and edges, step after step, while coefficients, attributes and
+//! the population change (the compiled model updated in place, the reference
+//! rebuilt).
 
 use super::tergm;
-use crate::compile::parts::Plan;
+use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
-    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet, Mode,
-    Model, ModelInput, ModelSpec, Parts, StergmModel, StergmParts, StopControl, TergmControl,
-    TermSpec,
+    AttrColumn, AttrSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad, DynNet,
+    EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+    TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -351,8 +352,10 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         let attrs = pop.attributes();
         let m = build(&attrs);
         let coefs = m.coefs(&form, pers).unwrap();
-        let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
-        let parts = StergmParts::from_parts(
+        let per_term = |m: &Model, c: &Coefs| {
+            EtaParts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+        };
+        let parts = StergmEtaParts::from_parts(
             per_term(&m.formation, coefs.formation()),
             m.persistence
                 .as_ref()

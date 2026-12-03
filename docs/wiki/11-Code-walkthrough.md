@@ -49,8 +49,8 @@ Everything after this point is the crate.
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name (`spec::Given`, which the arrivals of `add_nodes` and `rebuild` go through
-     too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
+   - matches the columns by name (`spec::GivenColumns`, which the arrivals of `add_nodes` and `rebuild` go
+     through too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
      twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attrs.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
@@ -69,8 +69,9 @@ Everything after this point is the crate.
    - `DynNet::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an empty
      discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both equal
      to y's between steps.
-5. The parts: `StergmParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one `Parts` per model
-   - `Plan::new(model, attrs, coefs)`: each term's `split()` says where it goes:
+5. The parts: `StergmEtaParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one
+   `EtaParts` per model
+   - `EtaDecomposition::new(model, attrs, coefs)`: each term's `split()` says where it goes:
 
      | term | `split()` | part |
      |---|---|---|
@@ -83,10 +84,10 @@ Everything after this point is the crate.
      The table's attributes are those the table terms read; a node's type is its codes of them in mixed radix
      (the first attribute varies fastest). Beyond `MAX_TYPES` (1,024) types, the table terms go to the
      remainder.
-   - `Parts::with_plan`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a `NodePair`
-     (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then the table
-     terms for every pair of types, the two nodes taking their codes (`Plan::codes_of_type`);
-     `all_nodal` (`add_node_etas`, term by term), `all_types`.
+   - `EtaParts::with_decomposition`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a
+     `NodePair` (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then
+     the table terms for every pair of types, the two nodes taking their codes
+     (`EtaDecomposition::codes_of_type`); `all_nodal` (`add_node_etas`, term by term), `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
@@ -118,7 +119,7 @@ Everything after this point is the crate.
          `logratio` is the log proposal ratio;
       2. `PartsScorer::score(dn, toggle)`: a dyad of y₀ (`Toggle::in_y0`) is scored by the persistence
          model on the degrees of y ∩ y₀, any other by the formation model on y ∪ y₀ (on y without
-         persistence). `Parts::eta` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
+         persistence). `EtaParts::eta` sums `c + a_i + a_j + T[type_i, type_j]`, then each remainder term's
          `add_change` dotted with its coefficients (`math::eta_from`, in statistic order). The score is −η for
          a removal;
       3. accept if `cutoff ≥ 0 || random_bool(exp(cutoff))`, with `cutoff = score + logratio`: a number is
@@ -144,9 +145,9 @@ The returned count is the number of proposals.
      above with `FormationTnt` in *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges
      (formed or not), half the time a formed edge, with TNT's ratio on that subspace. The persistence model
      never scores a toggle here. If y₀ has no non-edge, there is nothing to form and no proposal is made.
-  2. **Persistence** (`dissolve_exactly`). For each edge of y₀ (an edge of y not in the discord set), `Parts::eta` of the
-     persistence model gives p = logistic(η); the edge dissolves if `!random_bool(p)`. One Bernoulli per edge, in
-     edge order.
+  2. **Persistence** (`dissolve_exactly`). For each edge of y₀ (an edge of y not in the discord set),
+     `EtaParts::eta` of the persistence model gives p = logistic(η); the edge dissolves if `!random_bool(p)`.
+     One Bernoulli per edge, in edge order.
   3. `end_step`.
 
 The returned count is the formation chain's (0 for an exact formation draw).
@@ -181,12 +182,12 @@ changed.
 
 | call | what runs |
 |---|---|
-| `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `Parts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
-| `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `Parts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`Parts::reads`) |
+| `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
+| `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `EtaParts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`EtaParts::reads`) |
 | `update_codes(name, nodes, codes)` | `Attributes::set_codes_at`, then the same refresh on those nodes |
-| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `Parts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
-| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynNet::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `Parts::renumber` |
-| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynNet::add_nodes`; `Parts::renumber` computes the new nodes |
+| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `EtaParts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
+| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynNet::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
+| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynNet::add_nodes`; `EtaParts::renumber` computes the new nodes |
 | `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynNet` on it (`DynNet::of`) |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
@@ -263,7 +264,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
 |---|---|
 | *src/tests/golden.rs* | recorded digests, regression tests on Linux x86-64: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
 | *tests/compiled.rs* | the same digests from specs, through `CompiledStergm`: the spec path builds the same models and the compiled model runs the same chains |
-| *src/tests/compiled.rs* | a compiled model against the per-term chain (`Plan::residual`, parts rebuilt every step), through every update, in both modes |
+| *src/tests/compiled.rs* | a compiled model against the per-term chain (`EtaDecomposition::residual`, parts rebuilt every step), through every update, in both modes |
 | *src/tests/distribution.rs* | exact step distributions on a 4-node network: tergm's chain, the separable step, `WeightedTnt` |
 | *src/tests/parts.rs*, *src/tests/thinning.rs* | the parts against the per-term predictor; the exact draws' per-dyad probabilities |
 | *src/tests/calibration.rs*, *tests/calibration.rs* | the calibration's flows and decision; a calibration end to end |

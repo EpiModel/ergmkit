@@ -66,11 +66,13 @@
 //! the report writes. A report is not read back: its NaN bounds, of a flow
 //! whose mean is 0, have no JSON number (`serde_json` writes them `null`).
 
-use crate::compile::term::Context;
+use crate::compile::term::NetworkView;
 use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
-use crate::{Attributes, DynNet, Error, Model, ModelSpec, StergmModel, StergmParts, StopControl};
+use crate::{
+    Attributes, DynNet, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+};
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -126,7 +128,7 @@ pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
-    pub rungs: Vec<Rung>,
+    pub rungs: Vec<Candidate>,
     /// The smallest candidate equivalent to the reference on every tested
     /// flow; `None` if none is, or no flow is tested.
     pub threshold: Option<f64>,
@@ -159,7 +161,7 @@ pub struct Flow {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[non_exhaustive]
-pub struct Rung {
+pub struct Candidate {
     /// The candidate's number of proposals per node.
     pub per_node: f64,
     /// Per flow: the candidate's mean.
@@ -261,7 +263,7 @@ impl Calibration {
                 }
             })
             .collect();
-        let rungs: Vec<Rung> = self
+        let rungs: Vec<Candidate> = self
             .ladder
             .iter()
             .zip(candidates.iter().zip(differences))
@@ -283,7 +285,7 @@ impl Calibration {
                     equivalent.push(lo > -self.margin && hi < self.margin);
                 }
                 let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
-                Rung {
+                Candidate {
                     per_node,
                     mean: c.mean.clone(),
                     lower,
@@ -396,7 +398,7 @@ impl<'a> Flows<'a> {
 /// What a calibration steps: a compiled model's state and step.
 pub(crate) struct Steps<'a> {
     pub(crate) model: &'a StergmModel,
-    pub(crate) parts: &'a StergmParts,
+    pub(crate) parts: &'a StergmEtaParts,
     pub(crate) attrs: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
     pub(crate) dn: &'a DynNet,
@@ -555,7 +557,7 @@ pub(crate) fn add_flows(
     let mut row = vec![0.0; formation.len()];
     for &d in y1.edges().iter().filter(|&&d| !y0.contains(d)) {
         formation.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
                 attrs,
             },
@@ -573,7 +575,7 @@ pub(crate) fn add_flows(
     let mut row = vec![0.0; dissolution.len()];
     for &d in y0.edges().iter().filter(|&&d| !y1.contains(d)) {
         dissolution.add_change(
-            &Context {
+            &NetworkView {
                 degrees: &degrees,
                 attrs,
             },

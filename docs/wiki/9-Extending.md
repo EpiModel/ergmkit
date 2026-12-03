@@ -26,18 +26,18 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
    against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
-   `Plan::residual`, every term evaluated at every toggle) is the test that catches a wrong `split`, `node_eta`
-   or `attributes`: add the term to its models.
+   `EtaDecomposition::residual`, every term evaluated at every toggle) is the test that catches a wrong
+   `split`, `node_eta` or `attributes`: add the term to its models.
 
-**A degree term** (`degree(k)`, `gwdegree`): `Context::degrees` already holds what it needs. `split()` stays
-`None`, so it goes to the remainder.
+**A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
+stays `None`, so it goes to the remainder.
 
 ## A new kind of attribute
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
 column type in `Attributes` with a handle, a kind in the spec (`AttrSpec`, an `AttrColumn` variant, and its
-place in `spec::Given`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s arrivals
-share), and the terms that read it. The parts
+place in `spec::GivenColumns`, the intake of columns that `spec::attribute_table` and `CompiledStergm`'s
+arrivals share), and the terms that read it. The parts
 work unchanged if the terms say their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)
@@ -48,7 +48,7 @@ the step keeps only their degrees. Two ways:
 - derive their neighbourhoods from y and the discord set: N_{y∪y₀}(i) = N_y(i) ∪ (i's discord partners not in
   y), and likewise for y ∩ y₀.
 
-Either way, `Context` gains a neighbourhood view, and `Network` an adjacency structure, since its edge array
+Either way, `NetworkView` gains neighbourhoods, and `Network` an adjacency structure, since its edge array
 cannot list a node's partners. Such terms are dyad-dependent, so they go to the remainder.
 
 ## Directed and bipartite networks
@@ -212,7 +212,7 @@ One term each. The statistic in the second column is summed over the edges.
 | `absdiffcat(attr, levels)` | one statistic per nonzero value of \|x_i − x_j\| | remainder | the spec lists the differences | ergm takes the differences from the data, which change as attributes change |
 | `absdiffby(attr, by, offset)` (EpiModel) | \|x_i − x_j ∓ offset\|; the sign comes from `by` of the end with the lower index | remainder | a term reading a numeric and a binary attribute | age gaps by sex |
 | `absdiffnodemix(attr, by)` (EpiModel) | \|x_i − x_j\|, one statistic per mixing cell of `by` | remainder | a term reading a numeric and a categorical attribute | |
-| `meandeg`, `density` | 2/n and 1/C(n, 2) per edge | constant | n in `Context`, and the constant part recomputed when n changes | Low value: `edges` does the same. See (a). |
+| `meandeg`, `density` | 2/n and 1/C(n, 2) per edge | constant | n in `NetworkView`, and the constant part recomputed when n changes | Low value: `edges` does the same. See (a). |
 | `sociality(nodes)` | one statistic per node: its degree | nodal | coefficients per node | Fixed populations only: the number of statistics is the population size. |
 | `mm(A ~ B)` | mixing cells: A at one end, B at the other | table (joint types) | a term reading two attributes | See (b). |
 | `fuzzynodematch(attr, split, binary)` (EpiModel) | the number of venues the two ends share | remainder | a set-valued attribute, a new kind of column | venue-based mixing |
@@ -230,9 +230,9 @@ Notes:
 
 ### 3. Degree terms
 
-One term each. [`Context::degrees`](../../src/compile/term/mod.rs) already holds what they need. Within a step, it
-holds the degrees of y ∪ y₀ for the formation model and of y ∩ y₀ for the persistence model. A change reads the
-two ends' degrees, so it costs O(1) per proposal.
+One term each. [`NetworkView::degrees`](../../src/compile/term/mod.rs) already holds what they need. Within a
+step, it holds the degrees of y ∪ y₀ for the formation model and of y ∩ y₀ for the persistence model. A change
+reads the two ends' degrees, so it costs O(1) per proposal.
 
 The table gives the change at one end, of degree d without the dyad, when the dyad is added. Removing the dyad
 negates it.
@@ -279,7 +279,7 @@ degree term f, that means y₀'s degrees as they were at the start of the step. 
 1. Each node's partners in y and in the discord set. That is an adjacency per node, which `Network`'s edge array
    cannot give.
 2. A view of the partners in y ∪ y₀ and in y ∩ y₀, derived from those two lists.
-3. `Context` gains that view.
+3. `NetworkView` gains that view.
 
 The step's memory grows by about one partner entry per edge end. After that, each term is one term again:
 

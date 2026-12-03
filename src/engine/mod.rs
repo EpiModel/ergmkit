@@ -34,11 +34,11 @@ pub(crate) use stop::Stop;
 pub use stop::{StopControl, TergmControl};
 
 use crate::Draw;
-use crate::compile::parts::StergmParts;
-use crate::compile::term::Context;
+use crate::compile::parts::StergmEtaParts;
+use crate::compile::term::NetworkView;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
-use crate::{Attributes, Dyad, Error, Model, Parts, StergmModel};
+use crate::{Attributes, Dyad, Error, EtaParts, Model, StergmModel};
 use dyadindep::{DrawCache, draw_dyadindep_cached};
 use rand::{Rng, RngExt};
 use scorer::PartsScorer;
@@ -163,7 +163,7 @@ impl DynNet {
     pub(crate) fn draw_exact(
         &mut self,
         model: &Model,
-        parts: &Parts,
+        parts: &EtaParts,
         attrs: &Attributes,
         draw: Draw,
         cache: &mut DrawCache,
@@ -184,7 +184,7 @@ impl DynNet {
     pub(crate) fn step_chain(
         &mut self,
         model: &StergmModel,
-        parts: &StergmParts,
+        parts: &StergmEtaParts,
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
@@ -200,7 +200,7 @@ impl DynNet {
     pub(crate) fn step_chain_observed(
         &mut self,
         model: &StergmModel,
-        parts: &StergmParts,
+        parts: &StergmEtaParts,
         attrs: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
@@ -245,7 +245,7 @@ impl DynNet {
     pub(crate) fn step_separable(
         &mut self,
         model: &StergmModel,
-        parts: &StergmParts,
+        parts: &StergmEtaParts,
         attrs: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
@@ -259,7 +259,7 @@ impl DynNet {
     pub(crate) fn step_separable_observed(
         &mut self,
         model: &StergmModel,
-        parts: &StergmParts,
+        parts: &StergmEtaParts,
         attrs: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
@@ -288,7 +288,7 @@ impl DynNet {
     fn form_exactly(
         &mut self,
         formation: &Model,
-        parts: &Parts,
+        parts: &EtaParts,
         attrs: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<(), Error> {
@@ -309,7 +309,7 @@ impl DynNet {
     fn form_by_chain(
         &mut self,
         model: &StergmModel,
-        parts: &StergmParts,
+        parts: &StergmEtaParts,
         attrs: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
@@ -334,11 +334,11 @@ impl DynNet {
     fn dissolve_exactly(
         &mut self,
         persistence: &Model,
-        parts: &Parts,
+        parts: &EtaParts,
         attrs: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) {
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees: self.persistence.degrees(),
             attrs,
         };

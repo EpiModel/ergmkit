@@ -14,7 +14,7 @@ mod weighted;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynNet, Error, StergmCoefs, StergmModel, StergmParts, StopControl, TergmControl,
+    Attributes, DynNet, Error, StergmCoefs, StergmEtaParts, StergmModel, StopControl, TergmControl,
 };
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -53,7 +53,7 @@ impl StepFresh for DynNet {
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
     ) -> u32 {
-        let parts = StergmParts::new(model, coefs, attrs);
+        let parts = StergmEtaParts::new(model, coefs, attrs);
         self.step_chain(model, &parts, attrs, proposal, stop, rng)
     }
 
@@ -65,7 +65,7 @@ impl StepFresh for DynNet {
         stop: &mut Stop,
         rng: &mut Xoshiro256StarStar,
     ) -> u32 {
-        let parts = StergmParts::new(model, coefs, attrs);
+        let parts = StergmEtaParts::new(model, coefs, attrs);
         self.step_separable(model, &parts, attrs, stop, rng)
             .expect("the test models' rates do not overflow")
     }

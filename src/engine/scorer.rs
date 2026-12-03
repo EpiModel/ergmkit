@@ -1,8 +1,8 @@
 //! The score of a proposed toggle, from a STERGM's parts.
 
 use super::{DynNet, Toggle};
-use crate::compile::parts::StergmParts;
-use crate::compile::term::Context;
+use crate::compile::parts::StergmEtaParts;
+use crate::compile::term::NetworkView;
 use crate::{Attributes, Model, StergmModel};
 
 /// The log acceptance odds of a toggle, before its proposal ratio, from a
@@ -12,7 +12,7 @@ use crate::{Attributes, Model, StergmModel};
 /// edge.
 pub(crate) struct PartsScorer<'a> {
     model: &'a StergmModel,
-    parts: &'a StergmParts,
+    parts: &'a StergmEtaParts,
     attrs: &'a Attributes,
     // zero between calls
     scratch: Vec<f64>,
@@ -23,7 +23,7 @@ impl<'a> PartsScorer<'a> {
     /// made for a step, it borrows them.
     pub(crate) fn new(
         model: &'a StergmModel,
-        parts: &'a StergmParts,
+        parts: &'a StergmEtaParts,
         attrs: &'a Attributes,
     ) -> Self {
         let len = model
@@ -51,9 +51,9 @@ impl<'a> PartsScorer<'a> {
                 }
             }
             (None, None) => (formation, dn.network().degrees().expect("degrees tracked")),
-            _ => unreachable!("StergmParts::new pairs them"),
+            _ => unreachable!("StergmEtaParts::new pairs them"),
         };
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees,
             attrs: self.attrs,
         };

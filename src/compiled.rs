@@ -16,13 +16,13 @@ use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
 use crate::network::Network;
-use crate::spec::{Given, attribute_table};
+use crate::spec::{GivenColumns, attribute_table};
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmModel, StergmParts,
+    Attributes, CatId, Columns, Dyad, DynNet, Error, ModelSpec, StergmEtaParts, StergmModel,
     StopControl,
 };
 
@@ -148,7 +148,7 @@ pub struct CompiledStergm {
     formation: ModelSpec,
     persistence: Option<ModelSpec>,
     model: StergmModel,
-    parts: StergmParts,
+    parts: StergmEtaParts,
     attrs: Attributes,
     dn: DynNet,
     control: Control,
@@ -200,7 +200,7 @@ impl CompiledStergm {
         let form_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&form_values, pers_values.as_deref())?;
         let dn = DynNet::of(Network::checked(n_nodes, edges)?);
-        let parts = StergmParts::new(&model, &coefs, &attrs);
+        let parts = StergmEtaParts::new(&model, &coefs, &attrs);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
             formation: formation.spec.clone(),
@@ -452,7 +452,7 @@ impl CompiledStergm {
     /// columns may be left out.
     fn arrivals(&self, columns: Columns, n_new: u32) -> Result<Arrivals, Error> {
         let (categorical, numeric) = (self.attrs.categorical_names(), self.attrs.numeric_names());
-        let mut given = Given::new(columns, |name| {
+        let mut given = GivenColumns::new(columns, |name| {
             categorical.contains(&name) || numeric.contains(&name)
         })?;
         let optional = n_new == 0;
@@ -582,8 +582,10 @@ impl CompiledStergm {
     /// none).
     pub fn n_types(&self) -> (usize, usize) {
         (
-            self.parts.formation().plan().n_types(),
-            self.parts.persistence().map_or(0, |p| p.plan().n_types()),
+            self.parts.formation().decomposition().n_types(),
+            self.parts
+                .persistence()
+                .map_or(0, |p| p.decomposition().n_types()),
         )
     }
 }

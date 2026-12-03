@@ -15,7 +15,7 @@ classDiagram
     direction LR
     CompiledStergm *-- ModelSpec : formation, persistence
     CompiledStergm *-- StergmModel : model
-    CompiledStergm *-- StergmParts : parts
+    CompiledStergm *-- StergmEtaParts : parts
     CompiledStergm *-- Attributes : attrs
     CompiledStergm *-- DynNet : dn
     CompiledStergm *-- Control : control
@@ -23,10 +23,10 @@ classDiagram
     CompiledStergm *-- Stop : stop
     CompiledStergm *-- DrawCache : cache
     StergmModel *-- Model : formation, persistence
-    StergmParts *-- Parts : formation, persistence
+    StergmEtaParts *-- EtaParts : formation, persistence
     Model *-- AnyTerm : terms
-    Parts *-- Plan : plan
-    Parts *-- Coefs : coefs
+    EtaParts *-- EtaDecomposition : decomposition
+    EtaParts *-- Coefs : coefs
     DynNet *-- Network : y, discord, drawn
     DynNet *-- Degrees : formation, persistence
     Network *-- Dyad : edges
@@ -40,9 +40,9 @@ classDiagram
 | `ModelSpec`, `AttrSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttrColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
 | `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
-| `AnyTerm`, `Context`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
+| `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `EtaDecomposition`, `Part`, `TableAttr`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
@@ -52,7 +52,7 @@ classDiagram
 | `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
-| `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
+| `Calibration`, `CalibrationReport`, `Flow`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -74,10 +74,10 @@ flowchart LR
     build --> model["StergmModel"]
     values --> mc["ModelSpec::model_coefs, StergmModel::coefs"]
     mc --> coefs["StergmCoefs"]
-    model --> sp["StergmParts::new"]
+    model --> sp["StergmEtaParts::new"]
     coefs --> sp
     attrs --> sp
-    sp --> parts["StergmParts"]
+    sp --> parts["StergmEtaParts"]
     edges --> checked["Network::checked, DynNet::of"]
     checked --> dn["DynNet"]
     control --> cc["check_control"]
@@ -87,7 +87,7 @@ flowchart LR
 
 - The compiled model keeps a copy of each spec: for ergm's names of the statistics (the calibration's flows),
   and to map new coefficients (`set_coefs` goes through `model_coefs` again).
-- The coefficients live in the parts (`Parts::coefs`); the compiled model keeps no other copy.
+- The coefficients live in the parts (`EtaParts::coefs`); the compiled model keeps no other copy.
 
 ## Specs and columns (public)
 
@@ -195,7 +195,7 @@ classDiagram
     class Coefs {
         values: Vec~f64~
     }
-    class Context {
+    class NetworkView {
         degrees: slice of u32
         attrs: Attributes
     }
@@ -204,7 +204,7 @@ classDiagram
     AnyTerm *-- AbsDiff
     AnyTerm *-- DegRange
     Coefs .. Model : one per statistic
-    AnyTerm ..> Context : add_change reads
+    AnyTerm ..> NetworkView : add_change reads
 ```
 
 A `Model` is its terms, in order, and where each term's statistics are. For the formation model
@@ -225,7 +225,7 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
   its settings and handles: `NodeMatch` a `Categorical`, `diff`, and `keep`, a bit per level whose matches count;
   `NodeMix`, `NodeFactor` a `Categorical`; `NodeCov` a `Numeric`; `AbsDiff` a `Numeric` and `pow`;
   `DegRange` `from` (`concurrent` is `from = 2`); `Edges` and `Isolates` nothing.
-- A term sees the network through a `Context`: the degrees of the network its statistics are evaluated on
+- A term sees the network through a `NetworkView`: the degrees of the network its statistics are evaluated on
   (y ∪ y₀ for formation, y ∩ y₀ for persistence) and the attributes.
 - `Coefs` holds one coefficient per statistic, finite or −∞ (a structural zero). `StergmModel` and
   `StergmCoefs` pair a formation model, or its coefficients, with an optional persistence one.
@@ -238,7 +238,7 @@ in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the par
 
 ```mermaid
 classDiagram
-    class Plan {
+    class EtaDecomposition {
         parts: Vec~Part~
         table: Vec~TableAttr~
     }
@@ -253,8 +253,8 @@ classDiagram
         name: String
         levels: u32
     }
-    class Parts {
-        plan: Plan
+    class EtaParts {
+        decomposition: EtaDecomposition
         ids: Vec~CatId~
         coefs: Coefs
         constant: f64
@@ -262,18 +262,18 @@ classDiagram
         types: Vec~u16~
         table: Vec~f64~
     }
-    class StergmParts {
-        formation: Parts
-        persistence: Option~Parts~
+    class StergmEtaParts {
+        formation: EtaParts
+        persistence: Option~EtaParts~
     }
-    Plan *-- Part : one per term
-    Plan *-- TableAttr : the table's attributes
-    Parts *-- Plan
-    StergmParts *-- Parts
+    EtaDecomposition *-- Part : one per term
+    EtaDecomposition *-- TableAttr : the table's attributes
+    EtaParts *-- EtaDecomposition
+    StergmEtaParts *-- EtaParts
 ```
 
-A `Plan` has one `Part` per term and lists the table's attributes; `Parts` hold its values for a population and
-coefficients:
+An `EtaDecomposition` has one `Part` per term and lists the table's attributes; `EtaParts` hold its values for
+a population and coefficients:
 
 ```text
 η(i, j) = constant + nodal[i] + nodal[j] + table[types[i] · t + types[j]] + the remainder's θ · Δg
@@ -288,12 +288,12 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **A node's type** is its codes of the table's attributes in mixed radix, the first attribute varying fastest.
   With `nodematch("age.grp")` (5 levels) and `nodemix("race")` (3 levels), the type is age.grp + 5 × race:
   15 types and a table of 225 cells. A node of age group 3 and race 2 has type 3 + 5 × 2 = 13.
-  `Plan::codes_of_type` is the inverse: type 13 has the codes (3, 2).
+  `EtaDecomposition::codes_of_type` is the inverse: type 13 has the codes (3, 2).
 - **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.
 - **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
-- **`StergmParts`** holds the formation and persistence parts. **`PartsScorer`**
+- **`StergmEtaParts`** holds the formation and persistence parts. **`PartsScorer`**
   ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
   the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It
   scores a toggle with the persistence parts for a dyad of y₀ and the formation parts otherwise.
@@ -471,7 +471,7 @@ classDiagram
     }
     class CalibrationReport {
         flows: Vec~Flow~
-        rungs: Vec~Rung~
+        rungs: Vec~Candidate~
         threshold: Option~f64~
         per_node: Option~f64~
     }
@@ -482,7 +482,7 @@ classDiagram
         tested: bool
         needed: Option~u64~
     }
-    class Rung {
+    class Candidate {
         per_node: f64
         mean: Vec~f64~
         lower: Vec~f64~
@@ -492,7 +492,7 @@ classDiagram
     }
     Calibration ..> CalibrationReport : calibrate
     CalibrationReport *-- Flow : one per flow
-    CalibrationReport *-- Rung : one per candidate
+    CalibrationReport *-- Candidate : one per candidate
 ```
 
 Each replicate steps a clone of the model's `DynNet`, so the compiled model does not change. The flows of the
@@ -517,7 +517,7 @@ What the structures take, from their types:
 | structure | per node | per edge |
 |---|---|---|
 | `Attributes` | 4 B per categorical attribute, 8 B per numeric one | — |
-| `Parts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
+| `EtaParts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
 | `DynNet`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
 | `DynNet`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
 

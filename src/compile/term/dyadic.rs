@@ -1,7 +1,7 @@
 //! Dyad-independent terms: their change statistics depend only on the two
 //! nodes' attributes.
 
-use super::{Context, Split, Term, largest_coef};
+use super::{NetworkView, Split, Term, largest_coef};
 use crate::{Attributes, CatId, Categorical, Dyad};
 
 /// ergm's `edges`: the number of edges.
@@ -13,7 +13,7 @@ impl Term for Edges {
         1
     }
 
-    fn add_change(&self, _: &Context<'_>, _: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, _: &NetworkView<'_>, _: Dyad, _: bool, out: &mut [f64]) {
         out[0] += 1.0;
     }
 
@@ -88,7 +88,7 @@ impl Term for NodeMatch {
         }
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         let a = codes[dyad.low() as usize];
         if a == codes[dyad.high() as usize] && self.keep.is_none_or(|m| a < 64 && m >> a & 1 == 1) {
@@ -138,7 +138,7 @@ impl Term for NodeMix {
         k * (k + 1) / 2
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         let (a, b) = (
             codes[dyad.low() as usize] as usize,
@@ -188,7 +188,7 @@ impl Term for NodeFactor {
         self.attr.levels as usize
     }
 
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, _: bool, out: &mut [f64]) {
         let codes = ctx.attrs.codes(self.attr.id);
         out[codes[dyad.low() as usize] as usize] += 1.0;
         out[codes[dyad.high() as usize] as usize] += 1.0;

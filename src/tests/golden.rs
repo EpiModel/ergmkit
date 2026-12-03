@@ -21,7 +21,7 @@
 use super::{StepFresh, tergm};
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
-use crate::{Attributes, Coefs, Draw, Dyad, DynNet, Model, Parts, StergmModel, TergmControl};
+use crate::{Attributes, Coefs, Draw, Dyad, DynNet, EtaParts, Model, StergmModel, TergmControl};
 use rand::RngExt;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -181,7 +181,7 @@ fn draw_types(
 ) -> u64 {
     dn.draw_exact(
         model,
-        &Parts::new(model, attrs, coefs),
+        &EtaParts::new(model, attrs, coefs),
         attrs,
         Draw::Types,
         cache,

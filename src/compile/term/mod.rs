@@ -10,10 +10,10 @@
 //! loop. A new term is a new variant, and a new term of the specs
 //! ([`TermSpec`](crate::TermSpec)).
 //!
-//! Terms see the network through a [`Context`]: the degrees of the network
+//! Terms see the network through a [`NetworkView`]: the degrees of the network
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
-//! triangles) would extend the context with a neighbourhood view; see
+//! triangles) would extend the view with neighbourhoods; see
 //! `docs/wiki/9-Extending.md`.
 
 mod degree;
@@ -27,9 +27,11 @@ pub(crate) use numeric::{AbsDiff, NodeCov};
 use crate::{Attributes, CatId, Dyad};
 use std::fmt::Debug;
 
-/// What a term can read to compute its change statistics.
+/// What a term reads of the network its statistics are evaluated on (y,
+/// y | y0 or y & y0): its degrees and its node attributes, which statnet
+/// keeps on the network (`nw %v% "age"`) and the crate in `Attributes`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Context<'a> {
+pub(crate) struct NetworkView<'a> {
     /// The degrees of the network the statistics are evaluated on.
     pub degrees: &'a [u32],
     /// The node attributes.
@@ -37,7 +39,8 @@ pub(crate) struct Context<'a> {
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
-/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::compile::parts::Plan) puts the term
+/// `eta_ij = coefs . change(ij)`: where
+/// [`EtaDecomposition`](crate::compile::parts::EtaDecomposition) puts the term
 /// (constant, nodal, or the table or remainder for a dyadic one), and how the
 /// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,8 +63,8 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
-    /// which of the two the context's network is.
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
+    /// which of the two the view's network is.
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
 
     /// Whether the change statistics of a dyad depend only on the attributes
     /// of its two nodes. Exact draws need every term to be.
@@ -155,7 +158,7 @@ impl Term for AnyTerm {
     }
 
     #[inline]
-    fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         dispatch!(self, t => t.add_change(ctx, dyad, is_edge, out));
     }
 

@@ -32,7 +32,7 @@
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
 use crate::compile::term::{
-    AbsDiff, Context, DegRange, Edges, Isolates, NodeCov, NodeFactor, NodeMatch, NodeMix,
+    AbsDiff, DegRange, Edges, Isolates, NetworkView, NodeCov, NodeFactor, NodeMatch, NodeMix,
 };
 use crate::network::Network;
 use crate::{Attributes, Categorical, Dyad, Error, Model};
@@ -725,7 +725,7 @@ impl ModelSpec {
             }
         }
         nw.track_degrees();
-        let ctx = Context {
+        let ctx = NetworkView {
             degrees: nw.degrees().unwrap_or(&[]),
             attrs: &attrs,
         };
@@ -793,15 +793,18 @@ impl ModelSpec {
         Ok(model)
     }
 
-    /// The plan of the spec's model with coefficients `values`
-    /// (one per statistic): which part of the linear predictor each term goes
+    /// The decomposition of the linear predictor of the spec's model with
+    /// coefficients `values` (one per statistic): which part each term goes
     /// to, and the node types of its table. It needs no population.
     ///
     /// # Errors
     ///
     /// As [`build`](Self::build) and [`coefs`](Self::coefs).
     #[cfg(all(test, feature = "serde"))]
-    pub(crate) fn plan(&self, values: &[f64]) -> Result<crate::compile::parts::Plan, Error> {
+    pub(crate) fn eta_decomposition(
+        &self,
+        values: &[f64],
+    ) -> Result<crate::compile::parts::EtaDecomposition, Error> {
         let columns = self
             .attributes
             .iter()
@@ -817,7 +820,9 @@ impl ModelSpec {
         let table = attribute_table(&[self], 0, columns)?;
         let model = self.build(&table)?;
         let coefs = self.coefs(&model, values)?;
-        Ok(crate::compile::parts::Plan::new(&model, &table, &coefs))
+        Ok(crate::compile::parts::EtaDecomposition::new(
+            &model, &table, &coefs,
+        ))
     }
 
     /// The coefficients of `model` (made by [`build`](Self::build)) from those
@@ -895,7 +900,7 @@ pub(crate) fn attribute_table(
             }
         }
     }
-    let mut given = Given::new(columns, |name| declared.iter().any(|a| a.name == name))?;
+    let mut given = GivenColumns::new(columns, |name| declared.iter().any(|a| a.name == name))?;
     let mut attrs = Attributes::new(n_nodes);
     for a in declared {
         if a.numeric {
@@ -913,9 +918,9 @@ pub(crate) fn attribute_table(
 
 /// Columns given by name, each taken once by the attribute that reads it: the
 /// one intake of [`Columns`], for a population and for arrivals.
-pub(crate) struct Given(HashMap<String, AttrColumn>);
+pub(crate) struct GivenColumns(HashMap<String, AttrColumn>);
 
-impl Given {
+impl GivenColumns {
     /// `columns` by name, each an attribute that `known` says is read.
     ///
     /// # Errors

@@ -1,6 +1,6 @@
 //! ERGM models: lists of terms, and their coefficients.
 
-use crate::compile::term::{AnyTerm, Context, Term};
+use crate::compile::term::{AnyTerm, NetworkView, Term};
 use crate::{CatId, Dyad, Error};
 use std::ops::Range;
 
@@ -67,7 +67,7 @@ impl Model {
 
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
     #[inline]
-    pub fn add_change(&self, ctx: &Context<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    pub fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         for (term, range) in self.terms.iter().zip(&self.ranges) {
             term.add_change(ctx, dyad, is_edge, &mut out[range.clone()]);
         }

@@ -213,7 +213,7 @@ src/
   lib.rs          crate docs, the public API (re-exports)
   spec.rs         the language: ModelSpec, AttrSpec, TermSpec, BlockSpec, AttrColumn and Columns; ergm's
                   names, coefficients by name, change statistics, JSON with `serde`; the attribute table
-                  from named columns (Given: the one intake of columns)
+                  from named columns (GivenColumns: the one intake of columns)
   compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
@@ -227,7 +227,7 @@ src/
                     degree.rs (degrange, isolates), numeric.rs (nodecov, absdiff)
     model.rs        Model (a list of terms), Coefs (with structural zeros), StergmModel, StergmCoefs
     pair.rs         NodePair: two nodes without edges, a term's change statistics for given attributes
-    parts.rs        Plan and Parts: the linear predictor's precomputed parts
+    parts.rs        EtaDecomposition and EtaParts: the linear predictor's precomputed parts
   engine/         the algorithms that run on it (crate-private):
     mod.rs          DynNet: tergm's chain, the separable step, the exact draw in place of a step
     proposal.rs     DiscordTnt, FormationTnt (the separable step's formation chain)
@@ -242,7 +242,7 @@ src/
     weighted.rs     WeightedTnt (experiment): TNT with non-edges drawn by propensity
     thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
                     numeric structural zero
-    parts.rs        plans from specs; the chain on parts = the per-term chain
+    parts.rs        decompositions from specs; the chain on parts = the per-term chain
     compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
                     changes, also separably
     spec.rs         a model from a spec = the model built term by term
