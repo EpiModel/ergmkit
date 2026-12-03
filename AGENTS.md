@@ -29,9 +29,9 @@ the [wiki](docs/wiki/Home.md) explains each part. This file holds the convention
   and never leaves it.
 
 - Two names in one scope never differ only by a shortening or a plural. `differences` and `diff` as two
-  fields of one struct are two unrelated things wearing one name. `similar_names` is allowed crate-wide for
-  the pairs the method fixes (`step`/`stop`, `n_edges`/`n_dyads`); that exemption is for vocabulary, not a
-  licence to shorten.
+  fields of one struct are two unrelated things wearing one name. Clippy's `similar_names` is on and catches
+  some of these, but it compares only the bindings of one function, and only names of near-equal length:
+  that pair is beyond it.
 
 - A function's name says what it returns or what it does to its receiver, and a predicate reads as a
   question: `is_categorical`, not `categorical`.
