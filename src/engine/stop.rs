@@ -164,11 +164,16 @@ impl Default for TergmControl {
 /// the per-proposal change in the discord size, tested for being positive
 /// (still growing); once Pr(Z > z) > pval, `add` times as many proposals
 /// again, then stop.
+///
+/// The test's mean and its standard error come from four decayed sums,
+/// named as tergm names them: `si` and `si2`, the weighted sums of the
+/// increments and of their squares; `sw` and `sw2`, the sums of the weights
+/// and of their squares, each weight multiplied by `decay` at each proposal.
 #[derive(Clone, Debug)]
 pub(crate) struct TergmStop {
     control: TergmControl,
     decay: f64,
-    z_crit: f64,
+    critical_z: f64,
     si: f64,
     si2: f64,
     sw: f64,
@@ -178,9 +183,9 @@ pub(crate) struct TergmStop {
 }
 
 impl TergmStop {
-    /// How close to `z_crit` a z is compared through the tail itself rather
-    /// than with `z_crit`: far above the bisection's error on `z_crit`.
-    const Z_CRIT_MARGIN: f64 = 1e-6;
+    /// How close to `critical_z` a z is compared through the tail itself rather
+    /// than with `critical_z`: far above the bisection's error on `critical_z`.
+    const CRITICAL_Z_MARGIN: f64 = 1e-6;
 
     /// The rule with `control`.
     ///
@@ -200,14 +205,14 @@ impl TergmStop {
         if control.add.is_nan() || control.add < 0.0 {
             return Err(Error::InvalidControl("add must be >= 0"));
         }
-        // Pr(Z > z) > pval <=> z < z_crit, with z_crit found once by
-        // bisection; the tail itself only near z_crit, so that the decisions
-        // are reproducible bit for bit
-        let z_crit = normal_upper_quantile(control.pval);
+        // Pr(Z > z) > pval <=> z < critical_z, with critical_z found once by
+        // bisection; the tail itself only near critical_z, so that the
+        // decisions are reproducible bit for bit
+        let critical_z = normal_upper_quantile(control.pval);
         Ok(Self {
             control,
             decay: 1.0 - 1.0 / f64::from(control.min_proposals),
-            z_crit,
+            critical_z,
             si: 0.0,
             si2: 0.0,
             sw: 0.0,
@@ -241,8 +246,8 @@ impl TergmStop {
             let z = self.z();
             // NaN (0 / 0) never passes: it takes the `else` branch, where
             // the tail of NaN is NaN, above no pval
-            let pass = if (z - self.z_crit).abs() > Self::Z_CRIT_MARGIN {
-                z < self.z_crit
+            let pass = if (z - self.critical_z).abs() > Self::CRITICAL_Z_MARGIN {
+                z < self.critical_z
             } else {
                 normal_upper_tail(z) > self.control.pval
             };

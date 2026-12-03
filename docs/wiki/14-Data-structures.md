@@ -17,7 +17,7 @@ classDiagram
     CompiledStergm *-- StergmModel : model
     CompiledStergm *-- StergmEtaParts : parts
     CompiledStergm *-- Attributes : attrs
-    CompiledStergm *-- DynNet : dn
+    CompiledStergm *-- DynamicNetwork : dynamic_network
     CompiledStergm *-- Control : control
     CompiledStergm *-- DiscordTnt : proposal
     CompiledStergm *-- Stop : stop
@@ -27,8 +27,8 @@ classDiagram
     Model *-- AnyTerm : terms
     EtaParts *-- EtaDecomposition : decomposition
     EtaParts *-- Coefs : coefs
-    DynNet *-- Network : y, discord, drawn
-    DynNet *-- Degrees : formation, persistence
+    DynamicNetwork *-- Network : y, discord, drawn
+    DynamicNetwork *-- Degrees : formation, persistence
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
     AnyTerm ..> Attributes : reads by CatId, NumId
@@ -46,7 +46,7 @@ classDiagram
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
-| `DynNet` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
+| `DynamicNetwork` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
 | `Toggle`, `DiscordTnt`, `FormationTnt` | a proposed toggle; the proposals | [`src/engine/proposal.rs`](../../src/engine/proposal.rs) |
 | `PartsScorer` | a toggle's score, from the parts | [`src/engine/scorer.rs`](../../src/engine/scorer.rs) |
 | `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
@@ -78,8 +78,8 @@ flowchart LR
     coefs --> sp
     attrs --> sp
     sp --> parts["StergmEtaParts"]
-    edges --> checked["Network::checked, DynNet::of"]
-    checked --> dn["DynNet"]
+    edges --> checked["Network::checked, DynamicNetwork::of"]
+    checked --> dynamic_network["DynamicNetwork"]
     control --> cc["check_control"]
     model --> cc
     cc --> rule["DiscordTnt, Stop"]
@@ -325,15 +325,15 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
 - **`degrees`** are kept only on request (`track_degrees`): a step's network keeps them, the discord set does
   not.
 - **`Degrees`**, in the same file, is not a network but one degree per node: see
-  [A step's state](#a-steps-state-dynnet).
+  [A step's state](#a-steps-state-dynamicnetwork).
 
-## A step's state: `DynNet`
+## A step's state: `DynamicNetwork`
 
 [`src/engine/mod.rs`](../../src/engine/mod.rs), [`src/engine/proposal.rs`](../../src/engine/proposal.rs).
 More in [The time step](5-Time-step.md).
 
 ```text
-DynNet                                       y₀, the network at the start of the step, is not stored
+DynamicNetwork                               y₀, the network at the start of the step, is not stored
   y            Network, degrees tracked      the current network
   discord      Network                       y xor y₀: the dyads toggled an odd number of times in the step
   formation    Degrees                       one degree per node of y ∪ y₀, which formation statistics read
@@ -362,7 +362,7 @@ A proposal returns a **`Toggle`**: the dyad, whether it is in y (`in_network`), 
 (`in_discord`), and log q(y | y′) / q(y′ | y). The two flags say whether the dyad is in y₀, which decides the
 model that scores it and the degrees it changes:
 
-| in y | in discord | in y₀ (`in_y0`) | the toggle | `DynNet::toggle` changes |
+| in y | in discord | in y₀ (`in_y0`) | the toggle | `DynamicNetwork::toggle` changes |
 |---|---|---|---|---|
 | no | no | no | forms an edge | y, discord gains it, `formation` +1 |
 | yes | yes | no | undoes a formation | y, discord loses it, `formation` −1 |
@@ -495,9 +495,9 @@ classDiagram
     CalibrationReport *-- Candidate : one per candidate
 ```
 
-Each replicate steps a clone of the model's `DynNet`, so the compiled model does not change. The flows of the
-replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one for the
-reference.
+Each replicate steps a clone of the model's `DynamicNetwork`, so the compiled model does not change. The flows
+of the replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one
+for the reference.
 
 ## The generator and `Error` (public)
 
@@ -518,8 +518,8 @@ What the structures take, from their types:
 |---|---|---|
 | `Attributes` | 4 B per categorical attribute, 8 B per numeric one | — |
 | `EtaParts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
-| `DynNet`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
-| `DynNet`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
+| `DynamicNetwork`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
+| `DynamicNetwork`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
 
 The discord set costs the same per dyad toggled in a step. A table takes t² × 8 B per model (8 MiB at 1,024
 types), and the draw by types' cache up to 2 × 32 MiB.

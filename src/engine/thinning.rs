@@ -3,10 +3,11 @@
 //! The method of EpiModelHIV-p's `simulate_dyadindep()` (EpiModel/EpiModelHIV-p
 //! PR #417). Every dyad is an edge independently with probability
 //! `p_ij = logistic(eta_ij)`, and:
-//! - `eta_ij = c + a_i + a_j + g_ij`, from the model's [`EtaParts`]: `c` the
-//!   constant, `a_i` the nodal values (`nodefactor`, `nodecov`), `g_ij` the
-//!   table and the remainder (`nodematch`, `nodemix`, `absdiff`), bounded above
-//!   by `B` (the table's largest cell plus the remainder terms' bounds);
+//! - `eta_ij = c + a_i + a_j + T[t_i, t_j] + r(i, j)`, from the model's
+//!   [`EtaParts`], in their module's notation: `c` the constant, `a_i` the
+//!   nodal values (`nodefactor`, `nodecov`), `T + r` the table and the
+//!   remainder (`nodematch`, `nodemix`, `absdiff`), bounded above by `B` (the
+//!   table's largest cell plus the remainder terms' bounds);
 //! - an edge with probability `p` is a Poisson count of rate
 //!   `mu = -ln(1 - p) = ln(1 + exp(eta))` being at least 1, and
 //!   `mu <= exp(eta) <= exp(c + B) w_i w_j` with `w = exp(a)`;
@@ -18,10 +19,10 @@
 //!   is an edge, which happens with probability `1 - exp(-mu_ij) = p_ij`.
 //!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
-//! `exp(B) / mean(exp(g))` times the edges. There is no grouping of the nodes
-//! by all their attributes, so numeric attributes (`nodecov`, `absdiff` on age)
-//! cost nothing extra, unlike the draw by types (`dyadindep`),
-//! whose cost grows with the square of the number of attribute tuples.
+//! `exp(B) / mean(exp(T + r))` times the edges. There is no grouping of the
+//! nodes by all their attributes, so numeric attributes (`nodecov`, `absdiff`
+//! on age) cost nothing extra, unlike the draw by types (`dyadindep`), whose
+//! cost grows with the square of the number of attribute tuples.
 
 #[cfg(test)]
 use crate::Coefs;
@@ -50,7 +51,7 @@ pub(crate) fn can_draw(model: &Model) -> bool {
     model.terms().all(|t| t.split().is_some())
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model` with `coefs`, by Poisson thinning: [`draw_thinned`] on parts built
 /// for the call.
 ///
@@ -59,7 +60,7 @@ pub(crate) fn can_draw(model: &Model) -> bool {
 /// As [`draw_thinned`].
 #[cfg(test)]
 pub(crate) fn draw_dyadindep_thinned(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
@@ -68,10 +69,16 @@ pub(crate) fn draw_dyadindep_thinned(
     if !can_draw(model) {
         return Err(Error::NotDyadIndependent);
     }
-    draw_thinned(nw, model, &EtaParts::new(model, attrs, coefs), attrs, rng)
+    draw_thinned(
+        network,
+        model,
+        &EtaParts::new(model, attrs, coefs),
+        attrs,
+        rng,
+    )
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
 /// the number of candidate pairs drawn.
 ///
@@ -79,11 +86,11 @@ pub(crate) fn draw_dyadindep_thinned(
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
-/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `nw` is then
+/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `network` is then
 /// left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     parts: &EtaParts,
     attrs: &Attributes,
@@ -93,7 +100,7 @@ pub(crate) fn draw_thinned(
         return Err(Error::NotDyadIndependent);
     }
     let coefs = parts.coefs();
-    // the bound of g: the table's largest cell, and the remainder's bounds
+    // the bound of T + r: the table's largest cell, and the remainder's bounds
     let table = parts.table();
     let mut bound = if table.is_empty() {
         0.0
@@ -103,10 +110,10 @@ pub(crate) fn draw_thinned(
     for (term, range) in parts.terms_of(model, Part::Residual) {
         bound += term.eta_bound(attrs, &coefs.values()[range]);
     }
-    let n = nw.n_nodes();
+    let n = network.n_nodes();
     let constant = parts.constant();
     if n < 2 || constant == f64::NEG_INFINITY || bound == f64::NEG_INFINITY {
-        nw.clear();
+        network.clear();
         return Ok(0);
     }
     let nodal = parts.nodal();
@@ -114,7 +121,7 @@ pub(crate) fn draw_thinned(
     let total: f64 = w.iter().sum();
     // no node can have an edge (every weight 0), or the weights overflowed
     if total.is_nan() || total <= 0.0 {
-        nw.clear();
+        network.clear();
         return Ok(0);
     }
     let log_c = constant + bound;
@@ -128,9 +135,9 @@ pub(crate) fn draw_thinned(
     }
     let alias = WeightedAliasIndex::new(w)
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
-    nw.clear();
+    network.clear();
     // no degrees: the terms that read them have no split, so never get here
-    let ctx = NetworkView {
+    let network_view = NetworkView {
         degrees: &[],
         attrs,
     };
@@ -147,15 +154,15 @@ pub(crate) fn draw_thinned(
             continue;
         }
         let dyad = Dyad::new(i, j);
-        let eta = parts.eta(model, &ctx, dyad, false, &mut scratch);
+        let eta = parts.eta(model, &network_view, dyad, false, &mut scratch);
         if eta == f64::NEG_INFINITY {
             continue;
         }
         let log_bound = log_c + nodal[i as usize] + nodal[j as usize];
         // the bound is at least the hazard, up to rounding
         let accept = (log1p_exp(eta).ln() - log_bound).exp().min(1.0);
-        if rng.random_bool(accept) && !nw.contains(dyad) {
-            nw.insert(dyad);
+        if rng.random_bool(accept) && !network.contains(dyad) {
+            network.insert(dyad);
         }
     }
     Ok(candidates)

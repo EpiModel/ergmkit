@@ -9,7 +9,7 @@
 //! number per edge plus one per draw.
 //!
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
-//! step's `DynNet::draw_exact` passes the compiled model's cache to
+//! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
 //! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
 //! `draw_dyadindep` draws without one). Given the same history of calls, the
 //! draws are the same, cached or not. After a shift of the coefficients, a
@@ -335,7 +335,7 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
     Ok(())
 }
 
-/// Replaces the edges of `nw` with an exact draw from the dyad-independent
+/// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model` with `coefs`; `attrs` has the network's nodes. Degrees stay up to
 /// date if tracked. Returns the number of node types.
 ///
@@ -344,13 +344,13 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
 /// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
 #[cfg(test)]
 pub(crate) fn draw_dyadindep(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u32, Error> {
-    draw(nw, model, coefs, attrs, rng, None)
+    draw(network, model, coefs, attrs, rng, None)
 }
 
 /// `draw_dyadindep` with the hazards of `cache`, updated for the next draws.
@@ -358,21 +358,21 @@ pub(crate) fn draw_dyadindep(
 /// # Errors
 ///
 /// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
-/// `nw` is then left as it was.
+/// `network` is then left as it was.
 pub(crate) fn draw_dyadindep_cached(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
     rng: &mut (impl Rng + ?Sized),
     cache: &mut DrawCache,
 ) -> Result<u32, Error> {
-    draw(nw, model, coefs, attrs, rng, Some(cache))
+    draw(network, model, coefs, attrs, rng, Some(cache))
 }
 
 #[allow(clippy::many_single_char_names)] // the notation of the walk
 fn draw(
-    nw: &mut Network,
+    network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
@@ -381,7 +381,7 @@ fn draw(
 ) -> Result<u32, Error> {
     can_draw(model)?;
     let types = Types::of(attrs, model)?;
-    nw.clear();
+    network.clear();
     let n_types = types.len();
     let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
@@ -444,7 +444,7 @@ fn draw(
                 } else {
                     Dyad::new(mem_a[(k / size_b) as usize], mem_b[(k % size_b) as usize])
                 };
-                nw.insert(dyad);
+                network.insert(dyad);
                 k += 1;
                 e = rng.sample(Exp1);
             }

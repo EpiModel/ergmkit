@@ -153,10 +153,10 @@ impl Population {
             .collect()
     }
 
-    /// Deletes `n_del` distinct nodes and adds `n_add`; returns the deleted ids.
-    fn churn(&mut self, n_del: u32, n_add: u32) -> Vec<u32> {
+    /// Deletes `n_deleted` distinct nodes and adds `n_add`; returns the deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
-        while ids.len() < n_del as usize {
+        while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
@@ -203,7 +203,7 @@ fn specs_give_the_reference_chains() {
         ("one-off", 170, 1_595_691_536_577_243_520),
     ];
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
-    let pers: Vec<f64> = (0..6)
+    let persistence_coefs: Vec<f64> = (0..6)
         .map(|i| {
             if i == 0 {
                 3.5
@@ -224,10 +224,16 @@ fn specs_give_the_reference_chains() {
             "main",
             ongoing("deg.casl", 3),
             main,
-            Some(pers.clone()),
+            Some(persistence_coefs.clone()),
             0.5,
         ),
-        ("casual", ongoing("deg.main", 4), casual, Some(pers), 0.5),
+        (
+            "casual",
+            ongoing("deg.main", 4),
+            casual,
+            Some(persistence_coefs),
+            0.5,
+        ),
         ("one-off", one_off(), one_off_coefs, None, 0.0),
     ];
     let stop = StopControl::Tergm(TergmControl {
@@ -237,9 +243,11 @@ fn specs_give_the_reference_chains() {
         add: 1.0,
     });
     let mut got = Vec::new();
-    for (k, (name, spec, mut form, pers, df)) in networks.into_iter().enumerate() {
+    for (k, (name, spec, mut formation_coefs, persistence_coefs, df)) in
+        networks.into_iter().enumerate()
+    {
         let specs: Vec<&ModelSpec> = std::iter::once(&spec)
-            .chain(pers.as_ref().map(|_| &agemix))
+            .chain(persistence_coefs.as_ref().map(|_| &agemix))
             .collect();
         let mut pop = Population::new(2_000, 100 + k as u64);
         let control = Control {
@@ -247,9 +255,11 @@ fn specs_give_the_reference_chains() {
             discordance_fraction: df,
             mode: Mode::Chain,
         };
-        let persistence = pers.as_deref().map(|p| ModelInput::new(&agemix, p));
+        let persistence = persistence_coefs
+            .as_deref()
+            .map(|p| ModelInput::new(&agemix, p));
         let mut model = CompiledStergm::new(
-            ModelInput::new(&spec, &form),
+            ModelInput::new(&spec, &formation_coefs),
             persistence,
             pop.n(),
             pop.columns(&specs, 0),
@@ -266,8 +276,10 @@ fn specs_give_the_reference_chains() {
                 let new = pop.columns(&specs, pop.n() as usize - 7);
                 model.add_nodes(7, new).unwrap();
             }
-            form[0] += 0.01 * (f64::from(t % 5) - 2.0);
-            model.set_coefs(&form, pers.as_deref()).unwrap();
+            formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
+            model
+                .set_coefs(&formation_coefs, persistence_coefs.as_deref())
+                .unwrap();
             h.word(model.step(&mut rng).unwrap().into());
             h.edges(&model);
         }
@@ -308,9 +320,9 @@ const SMALL: [f64; 5] = [-3.0, 0.0, 0.2, -0.1, -0.05];
 #[test]
 fn controls_must_fit_the_model() {
     let (spec, columns) = small();
-    let pers = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let persistence_spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let new = |persistence: bool, control: Control| {
-        let p = persistence.then_some(ModelInput::new(&pers, &[2.0][..]));
+        let p = persistence.then_some(ModelInput::new(&persistence_spec, &[2.0][..]));
         CompiledStergm::new(
             ModelInput::new(&spec, &SMALL),
             p,
@@ -639,10 +651,10 @@ fn too_many_nodes_are_refused() {
 #[test]
 fn a_clone_steps_as_the_original() {
     let (spec, columns) = small();
-    let pers = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let persistence_spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let mut model = CompiledStergm::new(
         ModelInput::new(&spec, &SMALL[..]),
-        Some(ModelInput::new(&pers, &[2.0])),
+        Some(ModelInput::new(&persistence_spec, &[2.0])),
         50,
         columns,
         [Dyad::new(0, 1), Dyad::new(2, 3)],

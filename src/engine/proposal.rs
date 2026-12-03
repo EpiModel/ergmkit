@@ -1,6 +1,6 @@
 //! Proposals of the within-step chain.
 
-use super::DynNet;
+use super::DynamicNetwork;
 use crate::{Dyad, Error};
 use rand::{Rng, RngExt};
 
@@ -27,8 +27,8 @@ impl Toggle {
 
 /// A Metropolis-Hastings proposal for the within-step chain.
 pub(crate) trait Proposal {
-    /// Proposes a toggle of `dn`'s current network.
-    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle;
+    /// Proposes a toggle of `dynamic_network`'s current network.
+    fn propose(&self, dynamic_network: &DynamicNetwork, rng: &mut (impl Rng + ?Sized)) -> Toggle;
 }
 
 /// TNT's probabilities of proposing a toggle forward and back, on `n_dyads`
@@ -85,24 +85,24 @@ impl DiscordTnt {
 impl Proposal for DiscordTnt {
     // The draws and the arithmetic are in a fixed order: the recorded chains
     // (src/tests/golden.rs) depend on it.
-    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
-        let (nw, discord) = (&dn.y, &dn.discord);
+    fn propose(&self, dynamic_network: &DynamicNetwork, rng: &mut (impl Rng + ?Sized)) -> Toggle {
+        let (y, discord) = (&dynamic_network.y, &dynamic_network.discord);
         let df = self.discordance_fraction;
         let n_discord_dyads = discord.n_edges() as f64;
-        let n_dyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
+        let n_dyads = f64::from(y.n_nodes()) * (f64::from(y.n_nodes()) - 1.0) / 2.0;
 
         let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.random_bool(1.0 - df)
         {
-            let (dyad, in_network) = if nw.n_edges() == 0 || rng.random_bool(0.5) {
-                let dyad = nw.random_dyad(rng);
-                (dyad, nw.contains(dyad))
+            let (dyad, in_network) = if y.n_edges() == 0 || rng.random_bool(0.5) {
+                let dyad = y.random_dyad(rng);
+                (dyad, y.contains(dyad))
             } else {
-                (nw.random_edge(rng), true)
+                (y.random_edge(rng), true)
             };
             (dyad, in_network, discord.contains(dyad))
         } else {
             let dyad = discord.random_edge(rng);
-            (dyad, nw.contains(dyad), true)
+            (dyad, y.contains(dyad), true)
         };
 
         let forward_discord = if in_discord {
@@ -115,7 +115,7 @@ impl Proposal for DiscordTnt {
         } else {
             1.0 / (1.0 + n_discord_dyads)
         };
-        let (forward_network, backward_network) = tnt_probs(in_network, nw.n_edges(), n_dyads);
+        let (forward_network, backward_network) = tnt_probs(in_network, y.n_edges(), n_dyads);
         let forward = if discord.n_edges() == 0 {
             forward_network
         } else {
@@ -136,29 +136,29 @@ impl Proposal for DiscordTnt {
 }
 
 /// TNT on the non-edges of y0 alone: the formation chain of a separable step
-/// ([`DynNet::step_separable`]), which runs before any persistence draw, so
-/// that the discord set is the edges formed in the step. Half the time a formed
-/// edge, half the time a dyad drawn uniformly among the non-edges of y0 (formed
-/// or not); the ratio is TNT's, on that subspace. y0 must have a non-edge:
-/// the step runs no chain otherwise.
+/// ([`DynamicNetwork::step_separable`]), which runs before any persistence
+/// draw, so that the discord set is the edges formed in the step. Half the time
+/// a formed edge, half the time a dyad drawn uniformly among the non-edges of
+/// y0 (formed or not); the ratio is TNT's, on that subspace. y0 must have a
+/// non-edge: the step runs no chain otherwise.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FormationTnt;
 
 impl Proposal for FormationTnt {
     // The draws and the arithmetic are in a fixed order, as `DiscordTnt`'s:
     // the same seed gives the same chain.
-    fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
-        let (nw, formed) = (&dn.y, &dn.discord);
-        let n = f64::from(nw.n_nodes());
-        let n_y0_non_edges = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
+    fn propose(&self, dynamic_network: &DynamicNetwork, rng: &mut (impl Rng + ?Sized)) -> Toggle {
+        let (y, formed) = (&dynamic_network.y, &dynamic_network.discord);
+        let n = f64::from(y.n_nodes());
+        let n_y0_non_edges = n * (n - 1.0) / 2.0 - (y.n_edges() - formed.n_edges()) as f64;
         debug_assert!(
             n_y0_non_edges >= 1.0,
             "every dyad is an edge of y0: nothing to form"
         );
         let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
             loop {
-                let dyad = nw.random_dyad(rng);
-                let in_network = nw.contains(dyad);
+                let dyad = y.random_dyad(rng);
+                let in_network = y.contains(dyad);
                 if !in_network || formed.contains(dyad) {
                     break (dyad, in_network);
                 }

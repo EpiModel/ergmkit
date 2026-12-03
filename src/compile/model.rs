@@ -67,9 +67,9 @@ impl Model {
 
     /// Adds the change statistics of `dyad` to `out` (`len()` entries).
     #[inline]
-    pub fn add_change(&self, ctx: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
+    pub fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]) {
         for (term, range) in self.terms.iter().zip(&self.ranges) {
-            term.add_change(ctx, dyad, is_edge, &mut out[range.clone()]);
+            term.add_change(view, dyad, is_edge, &mut out[range.clone()]);
         }
     }
 

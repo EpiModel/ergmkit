@@ -715,7 +715,7 @@ impl ModelSpec {
         let n_stats = self.n_stats()?;
         let attrs = attribute_table(&[self], n_nodes as usize, columns)?;
         let model = self.build(&attrs)?;
-        let mut nw = Network::checked(n_nodes, edges.iter().copied())?;
+        let mut network = Network::checked(n_nodes, edges.iter().copied())?;
         for d in dyads {
             if d.low() == d.high() {
                 return Err(Error::SelfLoop(d.high()));
@@ -724,16 +724,16 @@ impl ModelSpec {
                 return Err(Error::InvalidNode(d.high()));
             }
         }
-        nw.track_degrees();
-        let ctx = NetworkView {
-            degrees: nw.degrees().unwrap_or(&[]),
+        network.track_degrees();
+        let view = NetworkView {
+            degrees: network.degrees().unwrap_or(&[]),
             attrs: &attrs,
         };
         let mut out = Vec::with_capacity(dyads.len() * n_stats);
         let mut row = vec![0.0; model.len()];
         for &d in dyads {
             row.fill(0.0);
-            model.add_change(&ctx, d, nw.contains(d), &mut row);
+            model.add_change(&view, d, network.contains(d), &mut row);
             out.extend_from_slice(&row[..n_stats]);
         }
         Ok(out)

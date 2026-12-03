@@ -12,7 +12,7 @@ use super::{StepFresh, fixed, per_node};
 use crate::compile::term::{DegRange, Edges, NodeFactor, NodeMatch};
 use crate::engine::DiscordTnt;
 use crate::network::Network;
-use crate::{Attributes, Dyad, DynNet, Model, StergmModel};
+use crate::{Attributes, Dyad, DynamicNetwork, Model, StergmModel};
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -26,9 +26,9 @@ fn edges_of(state: u32) -> impl Iterator<Item = Dyad> {
         .map(|k| Dyad::from(DYADS[k]))
 }
 
-fn state_of(nw: &Network) -> u32 {
+fn state_of(network: &Network) -> u32 {
     (0..6)
-        .filter(|&k| nw.contains(Dyad::from(DYADS[k])))
+        .filter(|&k| network.contains(Dyad::from(DYADS[k])))
         .map(|k| 1 << k)
         .sum()
 }
@@ -46,7 +46,7 @@ fn stats_of(state: u32) -> (f64, f64) {
 }
 
 /// 99.9% quantile of the chi-square distribution
-fn chi2_crit(df: usize) -> f64 {
+fn critical_chi2(df: usize) -> f64 {
     match df {
         63 => 103.4,
         15 => 37.7,
@@ -72,22 +72,27 @@ fn chi2(counts: &[u32], p: &[f64]) -> (f64, usize) {
 }
 
 fn check_distribution(separable: bool, discordance_fraction: f64) {
-    let (form, pers) = ([-0.4, -0.8], [1.1]);
+    let (formation_coefs, persistence_coefs) = ([-0.4, -0.8], [1.1]);
     let attrs = Attributes::new(N as usize);
     let model = StergmModel {
         formation: Model::new().with(Edges).with(DegRange::concurrent()),
         persistence: separable.then(|| Model::new().with(Edges)),
     };
-    let coefs = model.coefs(&form, separable.then_some(&pers[..])).unwrap();
+    let coefs = model
+        .coefs(
+            &formation_coefs,
+            separable.then_some(&persistence_coefs[..]),
+        )
+        .unwrap();
     let p: Vec<f64> = (0..64)
         .map(|s| {
             let eta = if separable {
                 let (eu, cu) = stats_of(s | Y0);
                 let (ex, _) = stats_of(s & Y0);
-                form[0] * eu + form[1] * cu + pers[0] * ex
+                formation_coefs[0] * eu + formation_coefs[1] * cu + persistence_coefs[0] * ex
             } else {
                 let (e, c) = stats_of(s);
-                form[0] * e + form[1] * c
+                formation_coefs[0] * e + formation_coefs[1] * c
             };
             eta.exp()
         })
@@ -97,14 +102,15 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
     let mut rng = Xoshiro256StarStar::seed_from_u64(42);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
-        let mut dn = DynNet::new(N, edges_of(Y0));
-        let n_mh = dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        let mut dynamic_network = DynamicNetwork::new(N, edges_of(Y0));
+        let n_mh =
+            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
         assert_eq!(n_mh, 200);
-        counts[state_of(dn.network()) as usize] += 1;
+        counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
     assert!(
-        stat < chi2_crit(df),
+        stat < critical_chi2(df),
         "separable {separable}, discordance_fraction {discordance_fraction}: chi2 = {stat:.1} ({df} df)"
     );
 }
@@ -136,8 +142,10 @@ fn structural_zero() {
             .with(NodeMatch::new(a)),
         persistence: Some(Model::new().with(Edges)),
     };
-    let (form, pers) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
-    let coefs = model.coefs(&form, Some(&pers)).unwrap();
+    let (formation_coefs, persistence_coefs) = ([-0.4, -0.8, f64::NEG_INFINITY], [1.1]);
+    let coefs = model
+        .coefs(&formation_coefs, Some(&persistence_coefs))
+        .unwrap();
     let y0 = 0b00_0010; // dyad 0-2
     let same_class = |s: u32| s & 0b10_0001 != 0; // dyads 0-1 or 2-3
     let p: Vec<f64> = (0..64)
@@ -147,19 +155,19 @@ fn structural_zero() {
             }
             let (eu, cu) = stats_of(s | y0);
             let (ex, _) = stats_of(s & y0);
-            (form[0] * eu + form[1] * cu + pers[0] * ex).exp()
+            (formation_coefs[0] * eu + formation_coefs[1] * cu + persistence_coefs[0] * ex).exp()
         })
         .collect();
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
     let mut counts = [0u32; 64];
     for _ in 0..20_000 {
-        let mut dn = DynNet::new(N, edges_of(y0));
-        dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
-        counts[state_of(dn.network()) as usize] += 1;
+        let mut dynamic_network = DynamicNetwork::new(N, edges_of(y0));
+        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+        counts[state_of(dynamic_network.network()) as usize] += 1;
     }
     let (stat, df) = chi2(&counts, &p);
-    assert!(stat < chi2_crit(df), "chi2 = {stat:.1} ({df} df)");
+    assert!(stat < critical_chi2(df), "chi2 = {stat:.1} ({df} df)");
 }
 
 /// The weighted TNT proposal (non-edges drawn by the propensity of the model's
@@ -177,8 +185,8 @@ fn weighted_tnt_formation() {
             .with(NodeFactor::new(a)),
         persistence: None,
     };
-    let form = [-0.6, -0.7, 0.0, 1.3];
-    let coefs = model.coefs(&form, None).unwrap();
+    let formation_values = [-0.6, -0.7, 0.0, 1.3];
+    let coefs = model.coefs(&formation_values, None).unwrap();
     let codes = [0u32, 0, 0, 1];
     let p: Vec<f64> = (0..64)
         .map(|s| {
@@ -186,30 +194,30 @@ fn weighted_tnt_formation() {
             let ends_1: f64 = edges_of(s)
                 .map(|d| f64::from(codes[d.low() as usize] + codes[d.high() as usize]))
                 .sum();
-            (form[0] * e + form[1] * c + form[3] * ends_1).exp()
+            (formation_values[0] * e + formation_values[1] * c + formation_values[3] * ends_1).exp()
         })
         .collect();
-    let form_coefs = crate::Coefs::new(&model.formation, &form).unwrap();
-    let proposal = WeightedTnt::new(&model.formation, &form_coefs, &attrs, 0.2).unwrap();
+    let formation_coefs = crate::Coefs::new(&model.formation, &formation_values).unwrap();
+    let proposal = WeightedTnt::new(&model.formation, &formation_coefs, &attrs, 0.2).unwrap();
     for start in [Y0, 0] {
         let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
-            let mut dn = DynNet::new(N, edges_of(start));
-            dn.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
-            counts[state_of(dn.network()) as usize] += 1;
+            let mut dynamic_network = DynamicNetwork::new(N, edges_of(start));
+            dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut fixed(200), &mut rng);
+            counts[state_of(dynamic_network.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
-            stat < chi2_crit(df),
+            stat < critical_chi2(df),
             "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)"
         );
     }
 }
 
-/// The separable step (`DynNet::step_separable`: persistence drawn exactly,
-/// formation by MCMC over the non-edges of y0, or exactly by thinning when it
-/// can be) has the step's distribution, the one tergm's chain reaches.
+/// The separable step (`DynamicNetwork::step_separable`: persistence drawn
+/// exactly, formation by MCMC over the non-edges of y0, or exactly by thinning
+/// when it can be) has the step's distribution, the one tergm's chain reaches.
 #[test]
 fn separable_step() {
     for concurrent in [true, false] {
@@ -222,32 +230,44 @@ fn separable_step() {
             formation,
             persistence: Some(Model::new().with(Edges)),
         };
-        let form = if concurrent {
+        let formation_coefs = if concurrent {
             vec![-0.4, -0.8]
         } else {
             vec![-0.4]
         };
-        let pers = [1.1];
-        let coefs = model.coefs(&form, Some(&pers)).unwrap();
+        let persistence_coefs = [1.1];
+        let coefs = model
+            .coefs(&formation_coefs, Some(&persistence_coefs))
+            .unwrap();
         let p: Vec<f64> = (0..64)
             .map(|s| {
                 let (eu, cu) = stats_of(s | Y0);
                 let (ex, _) = stats_of(s & Y0);
-                let c = if concurrent { form[1] * cu } else { 0.0 };
-                (form[0] * eu + c + pers[0] * ex).exp()
+                let c = if concurrent {
+                    formation_coefs[1] * cu
+                } else {
+                    0.0
+                };
+                (formation_coefs[0] * eu + c + persistence_coefs[0] * ex).exp()
             })
             .collect();
         let mut rng = Xoshiro256StarStar::seed_from_u64(17);
         let mut counts = [0u32; 64];
         for _ in 0..20_000 {
-            let mut dn = DynNet::new(N, edges_of(Y0));
-            let n_mh = dn.step_separable_fresh(&model, &coefs, &attrs, &mut fixed(100), &mut rng);
+            let mut dynamic_network = DynamicNetwork::new(N, edges_of(Y0));
+            let n_mh = dynamic_network.step_separable_fresh(
+                &model,
+                &coefs,
+                &attrs,
+                &mut fixed(100),
+                &mut rng,
+            );
             assert_eq!(n_mh, if concurrent { 100 } else { 0 });
-            counts[state_of(dn.network()) as usize] += 1;
+            counts[state_of(dynamic_network.network()) as usize] += 1;
         }
         let (stat, df) = chi2(&counts, &p);
         assert!(
-            stat < chi2_crit(df),
+            stat < critical_chi2(df),
             "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)"
         );
     }
@@ -262,12 +282,12 @@ fn proposals_per_node() {
         persistence: Some(Model::new().with(Edges)),
     };
     let coefs = model.coefs(&[-2.0], Some(&[1.0])).unwrap();
-    let mut dn = DynNet::new(40, []);
+    let mut dynamic_network = DynamicNetwork::new(40, []);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     let proposal = DiscordTnt::new(0.5).unwrap();
     let mut stop = per_node(2.5).unwrap();
     assert_eq!(
-        dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
+        dynamic_network.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng),
         100
     );
     assert!(per_node(0.0).is_err() && per_node(f64::NAN).is_err());

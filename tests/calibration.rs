@@ -30,9 +30,9 @@ fn model(mode: Mode, concurrent: bool) -> CompiledStergm {
         mode,
         ..Control::default()
     };
-    let form = ModelInput::new(&formation, &coefs[..formation.terms.len()]);
+    let formation_input = ModelInput::new(&formation, &coefs[..formation.terms.len()]);
     let mut model = CompiledStergm::new(
-        form,
+        formation_input,
         Some(ModelInput::new(&persistence, &[PERSIST])),
         N,
         vec![],

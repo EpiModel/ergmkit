@@ -21,7 +21,9 @@
 use super::{StepFresh, tergm};
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
-use crate::{Attributes, Coefs, Draw, Dyad, DynNet, EtaParts, Model, StergmModel, TergmControl};
+use crate::{
+    Attributes, Coefs, Draw, Dyad, DynamicNetwork, EtaParts, Model, StergmModel, TergmControl,
+};
 use rand::RngExt;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -160,9 +162,9 @@ impl Digest {
         }
     }
 
-    fn edges(&mut self, dn: &DynNet) {
-        self.word(dn.network().n_edges() as u64);
-        for d in dn.network().edges() {
+    fn edges(&mut self, dynamic_network: &DynamicNetwork) {
+        self.word(dynamic_network.network().n_edges() as u64);
+        for d in dynamic_network.network().edges() {
             let (i, j) = d.nodes();
             self.word(u64::from(i) << 32 | u64::from(j));
         }
@@ -172,22 +174,23 @@ impl Digest {
 /// An exact draw by node types, with the hazards of `cache`: returns the
 /// number of node types.
 fn draw_types(
-    dn: &mut DynNet,
+    dynamic_network: &mut DynamicNetwork,
     model: &Model,
     coefs: &Coefs,
     attrs: &Attributes,
     cache: &mut DrawCache,
     rng: &mut Xoshiro256StarStar,
 ) -> u64 {
-    dn.draw_exact(
-        model,
-        &EtaParts::new(model, attrs, coefs),
-        attrs,
-        Draw::Types,
-        cache,
-        rng,
-    )
-    .unwrap()
+    dynamic_network
+        .draw_exact(
+            model,
+            &EtaParts::new(model, attrs, coefs),
+            attrs,
+            Draw::Types,
+            cache,
+            rng,
+        )
+        .unwrap()
 }
 
 const LEVELS: [(&str, u32); 7] = [
@@ -231,10 +234,10 @@ impl Population {
         attrs
     }
 
-    /// Deletes `n_del` distinct nodes and adds `n_add`; returns the deleted ids.
-    fn churn(&mut self, n_del: u32, n_add: u32) -> Vec<u32> {
+    /// Deletes `n_deleted` distinct nodes and adds `n_add`; returns the deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
-        while ids.len() < n_del as usize {
+        while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
             if !ids.contains(&id) {
                 ids.push(id);
@@ -263,8 +266,8 @@ impl Population {
 struct Spec {
     name: &'static str,
     model: fn(&Attributes) -> Result<StergmModel, crate::Error>,
-    form: Vec<f64>,
-    pers: Option<Vec<f64>>,
+    formation_coefs: Vec<f64>,
+    persistence_coefs: Option<Vec<f64>>,
     discordance_fraction: f64,
 }
 
@@ -283,7 +286,7 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Xoshiro256StarS
 
 fn specs() -> Vec<Spec> {
     let mut rng = Xoshiro256StarStar::seed_from_u64(7);
-    let pers: Vec<f64> = (0..6)
+    let persistence_coefs: Vec<f64> = (0..6)
         .map(|i| {
             if i == 0 {
                 3.5
@@ -300,22 +303,22 @@ fn specs() -> Vec<Spec> {
         Spec {
             name: "main",
             model: emhiv::main,
-            form: ongoing_coefs(24, 4, &mut rng),
-            pers: Some(pers.clone()),
+            formation_coefs: ongoing_coefs(24, 4, &mut rng),
+            persistence_coefs: Some(persistence_coefs.clone()),
             discordance_fraction: 0.5,
         },
         Spec {
             name: "casual",
             model: emhiv::casual,
-            form: ongoing_coefs(23, 3, &mut rng),
-            pers: Some(pers),
+            formation_coefs: ongoing_coefs(23, 3, &mut rng),
+            persistence_coefs: Some(persistence_coefs),
             discordance_fraction: 0.5,
         },
         Spec {
             name: "one-off",
             model: emhiv::one_off,
-            form: one_off,
-            pers: None,
+            formation_coefs: one_off,
+            persistence_coefs: None,
             discordance_fraction: 0.0,
         },
     ]
@@ -353,29 +356,32 @@ fn steps() {
     let mut got = Vec::new();
     for (k, spec) in specs().into_iter().enumerate() {
         let mut pop = Population::new(2_000, 100 + k as u64);
-        let mut dn = DynNet::new(pop.n(), []);
+        let mut dynamic_network = DynamicNetwork::new(pop.n(), []);
         let mut rng = Xoshiro256StarStar::seed_from_u64(1_000 + k as u64);
         let proposal = DiscordTnt::new(spec.discordance_fraction).unwrap();
         let mut stop = tergm(control);
-        let mut form = spec.form.clone();
+        let mut formation_coefs = spec.formation_coefs.clone();
         let mut h = Digest::new();
         for t in 0..24 {
             if t > 0 && t % 4 == 0 {
                 let ids = pop.churn(5, 7);
-                dn.delete_nodes(&ids).unwrap();
-                dn.add_nodes(7);
+                dynamic_network.delete_nodes(&ids).unwrap();
+                dynamic_network.add_nodes(7);
             }
-            form[0] += 0.01 * (f64::from(t % 5) - 2.0);
+            formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
             let attrs = pop.attributes();
             let model = (spec.model)(&attrs).unwrap();
-            let coefs = model.coefs(&form, spec.pers.as_deref()).unwrap();
+            let coefs = model
+                .coefs(&formation_coefs, spec.persistence_coefs.as_deref())
+                .unwrap();
             h.word(
-                dn.step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng)
+                dynamic_network
+                    .step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng)
                     .into(),
             );
-            h.edges(&dn);
+            h.edges(&dynamic_network);
         }
-        got.push((spec.name, dn.network().n_edges(), h.0));
+        got.push((spec.name, dynamic_network.network().n_edges(), h.0));
     }
     assert_eq!(got, expected, "(network, edges, digest) = {got:?}");
 }
@@ -391,17 +397,22 @@ fn exact_draws() {
     let attrs = pop.attributes();
     let model = emhiv::one_off_formation(&attrs).unwrap();
     let coefs = Coefs::new(&model, &one_off_values()).unwrap();
-    let mut dn = DynNet::new(pop.n(), [Dyad::new(0, 1)]);
+    let mut dynamic_network = DynamicNetwork::new(pop.n(), [Dyad::new(0, 1)]);
     let mut cache = DrawCache::default();
     let mut h = Digest::new();
     for seed in 0..5 {
         let mut rng = Xoshiro256StarStar::seed_from_u64(seed);
         h.word(draw_types(
-            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+            &mut dynamic_network,
+            &model,
+            &coefs,
+            &attrs,
+            &mut cache,
+            &mut rng,
         ));
-        h.edges(&dn);
+        h.edges(&dynamic_network);
     }
-    let got = (dn.network().n_edges(), h.0);
+    let got = (dynamic_network.network().n_edges(), h.0);
     assert_eq!(
         got,
         (15_636, 9_091_807_256_390_729_677),
@@ -420,7 +431,7 @@ fn exact_draws() {
 fn cached_exact_draws() {
     let mut pop = Population::new(3_000, 9);
     let mut values = one_off_values();
-    let mut dn = DynNet::new(pop.n(), []);
+    let mut dynamic_network = DynamicNetwork::new(pop.n(), []);
     let mut cache = DrawCache::default();
     let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     let mut redraw = Xoshiro256StarStar::seed_from_u64(4);
@@ -432,8 +443,8 @@ fn cached_exact_draws() {
             3 => pop.redraw("deg.tot", &mut redraw),
             _ if t > 0 => {
                 let ids = pop.churn(4, 6);
-                dn.delete_nodes(&ids).unwrap();
-                dn.add_nodes(6);
+                dynamic_network.delete_nodes(&ids).unwrap();
+                dynamic_network.add_nodes(6);
             }
             _ => {}
         }
@@ -441,11 +452,16 @@ fn cached_exact_draws() {
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
         h.word(draw_types(
-            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+            &mut dynamic_network,
+            &model,
+            &coefs,
+            &attrs,
+            &mut cache,
+            &mut rng,
         ));
-        h.edges(&dn);
+        h.edges(&dynamic_network);
     }
-    let got = (dn.network().n_edges(), h.0);
+    let got = (dynamic_network.network().n_edges(), h.0);
     assert_eq!(
         got,
         (19_824, 18_324_132_015_969_767_720),
@@ -480,12 +496,17 @@ fn kept_cache_draws() {
         let attrs = pop.attributes();
         let model = emhiv::one_off_formation(&attrs).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
-        let mut dn = DynNet::new(pop.n(), []);
+        let mut dynamic_network = DynamicNetwork::new(pop.n(), []);
         h.word(draw_types(
-            &mut dn, &model, &coefs, &attrs, &mut cache, &mut rng,
+            &mut dynamic_network,
+            &model,
+            &coefs,
+            &attrs,
+            &mut cache,
+            &mut rng,
         ));
-        h.edges(&dn);
-        n_edges = dn.network().n_edges();
+        h.edges(&dynamic_network);
+        n_edges = dynamic_network.network().n_edges();
     }
     let got = (n_edges, h.0);
     assert_eq!(

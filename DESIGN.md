@@ -15,23 +15,28 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 
 | symbol | what it is | where |
 |---|---|---|
-| `y` | a network, the one the statistics are evaluated on; in a step, the current network: the chain's network so far | `DynNet` (`engine/mod.rs`), `compile/term/`, `compile/parts.rs` |
+| `y` | a network, the one the statistics are evaluated on; in a step, the current network: the chain's network so far | `DynamicNetwork` (`engine/mod.rs`), `compile/term/`, `compile/parts.rs` |
 | `y0` | the network at the start of the step | `engine/`, `calibration.rs` |
 | `y1` | the network at the end of the step: a step moves y0 to y1 | `calibration.rs` (a step's flows) |
-| `y \| y0`, `y & y0` | the union and the intersection of y and y0 (`y0 \| y1`, `y0 & y1` over a whole step): formation statistics are evaluated on the first, persistence statistics on the second | `DynNet`'s degrees, a term's `NetworkView`, `calibration.rs` |
-| `discord` | the discord set y xor y0: the dyads toggled an odd number of times in the step | `DynNet`, `DiscordTnt` |
+| `y \| y0`, `y & y0` | the union and the intersection of y and y0 (`y0 \| y1`, `y0 & y1` over a whole step): formation statistics are evaluated on the first, persistence statistics on the second | `DynamicNetwork`'s degrees, a term's `NetworkView`, `calibration.rs` |
+| `discord` | the discord set y xor y0: the dyads toggled an odd number of times in the step | `DynamicNetwork`, `DiscordTnt` |
 | `i`, `j` | a dyad's two nodes; a subscript `ij` is per dyad (`eta_ij`), a subscript `i` per node (`a_i`) | `Dyad::new`, the docs' formulas |
 | `theta` | θ, a model's coefficients, one per statistic | `theta` in `math::eta_from`; elsewhere `coefs`, a `Coefs` once checked |
 | `g`, Δg | g(y), a model's statistics of network y; Δg, a toggle's change statistics: g with the dyad as an edge minus g without it | `changes`, `Term::add_change` (`compile/term/`) |
 | `eta` | η, the linear predictor of a toggle, θ · Δg, as in a generalized linear model: the dyad's log-odds of being an edge, given the rest of the network. Not ergm's η(θ), a curved model's canonical parameters, which the crate does not have ([Extending](docs/wiki/9-Extending.md) writes them map(θ)) | `Coefs::eta`, `EtaParts::eta`, `node_eta`, `eta_bound`; `Eta` in types: `EtaDecomposition`, `EtaParts`, `StergmEtaParts` |
 | `alpha` | α, the calibration's significance level, for each one-sided test | `Calibration::alpha` |
+| `pval` | tergm's `MCMC.burnin.pval`: tergm's stopping rule passes its test once Pr(Z > z) > pval, Z standard normal and z the weighted mean of the discord set's growth over its standard error | `TergmControl::pval`, `TergmStop` (`engine/stop.rs`) |
 | `flow` | what a step's formations, or its dissolutions, change a statistic by: a formation statistic's change from y0 to y0 \| y1, or a persistence statistic's (a formation statistic's, without a persistence model) from y0 & y1 to y0. EpiModel's word: its `si.flow` is a step's number of infections, as the `edges` flows are a step's numbers of formations and dissolutions; other statistics weigh them otherwise (`nodecov` sums an attribute over their ends, `isolates` gives 0 or less) | `Flow`, `CalibrationReport::flows` (`calibration.rs`) |
+| `sd` | a standard deviation, R's `sd()` | `Flow::sd` (`calibration.rs`) |
+| `m2` | M2, Welford's running sum of squared deviations from the mean: the sample variance is M2 / (n − 1) | `Moments` (`calibration.rs`) |
 | `dyad`, `Dyad` | an unordered pair of distinct nodes, a possible edge: n(n − 1)/2 of them on n nodes | `dyad.rs`, throughout |
 | `n_nodes`, `n_edges`, `n_dyads` | the numbers of nodes, edges and dyads; in any name, `n_` reads "the number of" (`n_types`, `n_proposals`), and the rest of the name follows the rule | `Network`, the proposals and draws |
+| `mh`, `n_mh` | Metropolis-Hastings (MH), the sampler of the within-step chain; `n_mh`, a step's number of MH proposals, which `CompiledStergm::step` returns | `engine/mod.rs`, the crate docs' example, the tests |
 | `tnt`, `Tnt` | ergm's tie / no tie (TNT) proposal: half the time an edge, half the time any dyad; tergm's discordTNT sometimes proposes a dyad of the discord set instead | `DiscordTnt`, `FormationTnt`, `tnt_probs` (`engine/proposal.rs`) |
 | `mple` | maximum pseudo-likelihood estimation (MPLE): a logistic regression on the dyads' change statistics; not implemented | [Extending](docs/wiki/9-Extending.md) |
 | `absdiff`, `nodecov`, `degrange`, ... | ergm's term names, spelled as ergm spells them, also in the types (`AbsDiff`, `NodeCov`) | `TermSpec` (`spec.rs`), `compile/term/`; [Terms and models](docs/wiki/3-Terms-and-models.md) |
 | `Stergm`, `Tergm` | a separable temporal exponential-family random graph model (STERGM): a formation and a persistence model; tergm, the R package whose time step ergmkit runs | `CompiledStergm`, `StergmModel`, `TergmControl` |
+| `rng` | a random number generator, rand's name for one: any `rand::Rng`, the caller's, passed to everything that draws | `CompiledStergm::step`, the proposals, the stopping rules, the draws |
 
 The [wiki](docs/wiki/Home.md) explains each part, concepts first, then the technical choices, and walks
 through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The main ones:

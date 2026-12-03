@@ -71,7 +71,7 @@ use crate::engine::{DiscordTnt, Stop};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
 use crate::{
-    Attributes, DynNet, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
+    Attributes, DynamicNetwork, Error, Model, ModelSpec, StergmEtaParts, StergmModel, StopControl,
 };
 use rand::Rng;
 #[cfg(feature = "serde")]
@@ -271,13 +271,13 @@ impl Calibration {
                 let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
                 for (k, flow) in flows.iter().enumerate() {
                     let se = (d.var(k) / r).sqrt();
-                    let diff = d.mean[k];
+                    let mean_difference = d.mean[k];
                     let (lo, hi) = if flow.mean == 0.0 {
                         (f64::NAN, f64::NAN)
                     } else {
                         (
-                            (diff - z * se) / flow.mean.abs(),
-                            (diff + z * se) / flow.mean.abs(),
+                            (mean_difference - z * se) / flow.mean.abs(),
+                            (mean_difference + z * se) / flow.mean.abs(),
                         )
                     };
                     lower.push(lo);
@@ -368,19 +368,24 @@ impl<'a> Flows<'a> {
         formation: &ModelSpec,
         persistence: Option<&ModelSpec>,
     ) -> Result<Self, Error> {
-        let form_names = formation.names()?;
-        let diss_names = persistence.unwrap_or(formation).names()?;
-        let (n_form, n_diss) = (form_names.len(), diss_names.len());
-        let names = form_names
+        let formation_names = formation.names()?;
+        let dissolution_names = persistence.unwrap_or(formation).names()?;
+        let (n_formation_flows, n_dissolution_flows) =
+            (formation_names.len(), dissolution_names.len());
+        let names = formation_names
             .into_iter()
             .map(|s| format!("formation: {s}"))
-            .chain(diss_names.into_iter().map(|s| format!("dissolution: {s}")))
+            .chain(
+                dissolution_names
+                    .into_iter()
+                    .map(|s| format!("dissolution: {s}")),
+            )
             .collect();
         let dissolution = model.persistence.as_ref().unwrap_or(&model.formation);
         Ok(Self {
             names,
-            formation: (&model.formation, n_form),
-            dissolution: (dissolution, n_diss),
+            formation: (&model.formation, n_formation_flows),
+            dissolution: (dissolution, n_dissolution_flows),
         })
     }
 
@@ -401,7 +406,7 @@ pub(crate) struct Steps<'a> {
     pub(crate) parts: &'a StergmEtaParts,
     pub(crate) attrs: &'a Attributes,
     /// The current state: every step starts from it, and it does not change.
-    pub(crate) dn: &'a DynNet,
+    pub(crate) dynamic_network: &'a DynamicNetwork,
     pub(crate) proposal: &'a DiscordTnt,
     /// The separable step's formation chain, else tergm's chain.
     pub(crate) separable: bool,
@@ -420,26 +425,27 @@ impl Steps<'_> {
         rows: &mut [Vec<f64>],
         last: &mut [f64],
     ) {
-        let y0 = self.dn.network();
-        let mut dn = self.dn.clone();
+        let y0 = self.dynamic_network.network();
+        let mut dynamic_network = self.dynamic_network.clone();
         for r in rows.iter_mut() {
             r.fill(0.0);
         }
         let mut next = 0;
-        let observe = |k: u32, dn: &DynNet| {
+        let observe = |k: u32, dynamic_network: &DynamicNetwork| {
             // candidates can round to the same number of proposals
             while next < checkpoints.len() && checkpoints[next] == k {
-                flows.add(self.attrs, y0, dn.network(), &mut rows[next]);
+                flows.add(self.attrs, y0, dynamic_network.network(), &mut rows[next]);
                 next += 1;
             }
         };
         if self.separable {
             // the formation chain: `CompiledStergm::calibrate` refuses a
             // formation drawn exactly, the only part of the step that can fail
-            dn.step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
+            dynamic_network
+                .step_separable_observed(self.model, self.parts, self.attrs, stop, rng, observe)
                 .expect("a formation chain, not an exact draw");
         } else {
-            dn.step_chain_observed(
+            dynamic_network.step_chain_observed(
                 self.model,
                 self.parts,
                 self.attrs,
@@ -450,7 +456,7 @@ impl Steps<'_> {
             );
         }
         last.fill(0.0);
-        flows.add(self.attrs, y0, dn.network(), last);
+        flows.add(self.attrs, y0, dynamic_network.network(), last);
     }
 }
 
@@ -541,12 +547,13 @@ impl Moments {
 }
 
 /// Adds to `out` the flows of a step from `y0` (its degrees tracked) to `y1`:
-/// the change of each of the first `n_form` statistics of `formation` from y0
-/// to y0 | y1, then of each of the first `n_diss` of `dissolution` from
-/// y0 & y1 to y0 (the statistics after them are blocks).
+/// the change of each of the first `n_formation_flows` statistics of
+/// `formation` from y0 to y0 | y1, then of each of the first
+/// `n_dissolution_flows` of `dissolution` from y0 & y1 to y0 (the statistics
+/// after them are blocks).
 pub(crate) fn add_flows(
-    (formation, n_form): (&Model, usize),
-    (dissolution, n_diss): (&Model, usize),
+    (formation, n_formation_flows): (&Model, usize),
+    (dissolution, n_dissolution_flows): (&Model, usize),
     attrs: &Attributes,
     y0: &Network,
     y1: &Network,
@@ -568,7 +575,7 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] += 1;
         degrees[d.high() as usize] += 1;
     }
-    for (o, x) in out.iter_mut().zip(&row[..n_form]) {
+    for (o, x) in out.iter_mut().zip(&row[..n_formation_flows]) {
         *o += x;
     }
     degrees.copy_from_slice(start);
@@ -586,7 +593,10 @@ pub(crate) fn add_flows(
         degrees[d.low() as usize] -= 1;
         degrees[d.high() as usize] -= 1;
     }
-    for (o, x) in out[n_form..].iter_mut().zip(&row[..n_diss]) {
+    for (o, x) in out[n_formation_flows..]
+        .iter_mut()
+        .zip(&row[..n_dissolution_flows])
+    {
         *o += x;
     }
 }

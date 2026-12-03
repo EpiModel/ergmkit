@@ -7,7 +7,8 @@ use crate::compile::parts::{EtaDecomposition, MAX_TYPES, Part};
 use crate::compile::term::{DegRange, Edges, NetworkView, NodeCov, NodeFactor, NodeMatch, Term};
 use crate::engine::DiscordTnt;
 use crate::{
-    Attributes, Coefs, Dyad, DynNet, EtaParts, Model, StergmEtaParts, StergmModel, TergmControl,
+    Attributes, Coefs, Dyad, DynamicNetwork, EtaParts, Model, StergmEtaParts, StergmModel,
+    TergmControl,
 };
 #[cfg(feature = "serde")]
 use crate::{ModelSpec, compile::parts::TableAttr};
@@ -85,13 +86,13 @@ fn nodematch_among_64_levels_of_65() {
         .unwrap();
     let levels: Vec<u32> = (0..64).collect();
     let term = NodeMatch::among(a, &levels);
-    let ctx = NetworkView {
+    let view = NetworkView {
         degrees: &[0; 4],
         attrs: &attrs,
     };
     let change = |term: NodeMatch, i, j| {
         let mut out = vec![0.0];
-        term.add_change(&ctx, Dyad::new(i, j), false, &mut out);
+        term.add_change(&view, Dyad::new(i, j), false, &mut out);
         out
     };
     assert_eq!(change(term, 0, 1), [1.0]);
@@ -163,15 +164,15 @@ fn chain(
         add: 1.0,
     };
     let (proposal, mut stop) = (DiscordTnt::new(0.5).unwrap(), tergm(control));
-    let mut dn = DynNet::new(
+    let mut dynamic_network = DynamicNetwork::new(
         attrs.n_nodes() as u32,
         (0..200).map(|v| Dyad::new(2 * v, 2 * v + 1)),
     );
     let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     (0..steps)
         .map(|_| {
-            let k = dn.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);
-            (k, dn.network().n_edges())
+            let k = dynamic_network.step_chain(model, parts, attrs, &proposal, &mut stop, &mut rng);
+            (k, dynamic_network.network().n_edges())
         })
         .collect()
 }

@@ -18,7 +18,7 @@ use rand_xoshiro::Xoshiro256StarStar;
 /// The edge probability of every dyad under `model`
 fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Vec<(Dyad, f64)> {
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::NetworkView {
+    let view = crate::compile::term::NetworkView {
         degrees: &zero,
         attrs,
     };
@@ -28,7 +28,7 @@ fn probabilities(model: &Model, coefs: &Coefs, attrs: &Attributes, n: u32) -> Ve
         for j in i + 1..n {
             let d = Dyad::new(i, j);
             changes.fill(0.0);
-            model.add_change(&ctx, d, false, &mut changes);
+            model.add_change(&view, d, false, &mut changes);
             let eta = coefs.eta(&changes);
             out.push((
                 d,
@@ -94,12 +94,12 @@ fn every_dyad_has_its_probability() {
 
     let draws = 40_000;
     let mut rng = Xoshiro256StarStar::seed_from_u64(11);
-    let mut nw = Network::new(n);
+    let mut network = Network::new(n);
     let mut counts = vec![0u32; p.len()];
     for _ in 0..draws {
-        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng).unwrap();
         for (k, &(d, _)) in p.iter().enumerate() {
-            counts[k] += u32::from(nw.contains(d));
+            counts[k] += u32::from(network.contains(d));
         }
     }
     for (k, &(d, q)) in p.iter().enumerate() {
@@ -144,26 +144,26 @@ fn same_as_the_draw_by_types() {
     values.extend([f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0]); // nodematch role diff
     let coefs = Coefs::new(&model, &values).unwrap();
     let zero = vec![0; n as usize];
-    let ctx = crate::compile::term::NetworkView {
+    let view = crate::compile::term::NetworkView {
         degrees: &zero,
         attrs: &attrs,
     };
-    let stats = |nw: &Network| {
+    let stats = |network: &Network| {
         let mut s = vec![0.0; model.len()];
-        for &d in nw.edges() {
-            model.add_change(&ctx, d, false, &mut s);
+        for &d in network.edges() {
+            model.add_change(&view, d, false, &mut s);
         }
         s
     };
     let draws = 3000;
-    let mut nw = Network::new(n);
+    let mut network = Network::new(n);
     let mut by_types = Vec::new();
     let mut thinned = Vec::new();
     for _ in 0..draws {
-        draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
-        by_types.push(stats(&nw));
-        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
-        thinned.push(stats(&nw));
+        draw_dyadindep(&mut network, &model, &coefs, &attrs, &mut rng).unwrap();
+        by_types.push(stats(&network));
+        draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng).unwrap();
+        thinned.push(stats(&network));
     }
     let mean_var = |x: &[Vec<f64>], s: usize| {
         let m = x.iter().map(|v| v[s]).sum::<f64>() / x.len() as f64;
@@ -190,13 +190,13 @@ fn the_draw_by_types_refuses_numeric_terms() {
     let x = attrs.insert_numeric("x", vec![1.0, 2.0, 3.0, 4.0]).unwrap();
     let model = Model::new().with(Edges).with(AbsDiff::new(x, 1.0));
     let coefs = Coefs::new(&model, &[-1.0, -0.2]).unwrap();
-    let mut nw = Network::new(4);
+    let mut network = Network::new(4);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     assert_eq!(
-        draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng),
+        draw_dyadindep(&mut network, &model, &coefs, &attrs, &mut rng),
         Err(Error::NumericAttributes)
     );
-    assert!(draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).is_ok());
+    assert!(draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng).is_ok());
 }
 
 /// Attribute ranges whose product passes 2^64 have no code per tuple: the
@@ -213,14 +213,14 @@ fn the_draw_by_types_refuses_an_overflowing_code_space() {
         model = model.with(NodeMatch::new(attr));
     }
     let coefs = Coefs::new(&model, &[-1.0, 0.5, 0.5, 0.5]).unwrap();
-    let mut nw = Network::from_edges(3, [Dyad::new(0, 1)]);
+    let mut network = Network::from_edges(3, [Dyad::new(0, 1)]);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     assert!(matches!(
-        draw_dyadindep(&mut nw, &model, &coefs, &attrs, &mut rng),
+        draw_dyadindep(&mut network, &model, &coefs, &attrs, &mut rng),
         Err(Error::Unsupported(_))
     ));
-    assert_eq!(nw.edges(), &[Dyad::new(0, 1)]);
-    assert!(draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).is_ok());
+    assert_eq!(network.edges(), &[Dyad::new(0, 1)]);
+    assert!(draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng).is_ok());
 }
 
 #[test]
@@ -229,10 +229,10 @@ fn the_thinning_draw_refuses_dyad_dependent_terms() {
     let model = Model::new().with(Edges).with(DegRange::concurrent());
     assert!(!model.terms().all(|t| t.split().is_some()));
     let coefs = Coefs::new(&model, &[-1.0, -0.5]).unwrap();
-    let mut nw = Network::new(4);
+    let mut network = Network::new(4);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     assert_eq!(
-        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng),
+        draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng),
         Err(Error::NotDyadIndependent)
     );
 }
@@ -244,18 +244,18 @@ fn the_thinning_draw_refuses_dyad_dependent_terms() {
 fn a_huge_candidate_rate_is_refused() {
     let attrs = Attributes::new(5);
     let model = Model::new().with(Edges);
-    let mut nw = Network::from_edges(5, [Dyad::new(0, 1)]);
+    let mut network = Network::from_edges(5, [Dyad::new(0, 1)]);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     let huge = Coefs::new(&model, &[40.0]).unwrap();
     assert!(matches!(
-        draw_dyadindep_thinned(&mut nw, &model, &huge, &attrs, &mut rng),
+        draw_dyadindep_thinned(&mut network, &model, &huge, &attrs, &mut rng),
         Err(Error::Unsupported(_))
     ));
-    assert_eq!(nw.edges(), &[Dyad::new(0, 1)]);
+    assert_eq!(network.edges(), &[Dyad::new(0, 1)]);
     // about 22,000 candidates per dyad: every dyad is an edge
     let dense = Coefs::new(&model, &[10.0]).unwrap();
-    draw_dyadindep_thinned(&mut nw, &model, &dense, &attrs, &mut rng).unwrap();
-    assert_eq!(nw.n_edges(), 10);
+    draw_dyadindep_thinned(&mut network, &model, &dense, &attrs, &mut rng).unwrap();
+    assert_eq!(network.n_edges(), 10);
 }
 
 /// A numeric nodal term with a -Inf coefficient: a dyad whose two values sum to
@@ -278,15 +278,15 @@ fn numeric_structural_zero() {
     let model = Model::new().with(Edges).with(NodeCov::new(x));
     let coefs = Coefs::new(&model, &[-1.0, f64::NEG_INFINITY]).unwrap();
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
-    let mut nw = Network::new(n);
+    let mut network = Network::new(n);
     let (draws, mut edges) = (400, 0usize);
     for _ in 0..draws {
-        draw_dyadindep_thinned(&mut nw, &model, &coefs, &attrs, &mut rng).unwrap();
+        draw_dyadindep_thinned(&mut network, &model, &coefs, &attrs, &mut rng).unwrap();
         assert!(
-            nw.edges().iter().all(|d| d.high() < 20),
+            network.edges().iter().all(|d| d.high() < 20),
             "an edge with a nonzero value"
         );
-        edges += nw.n_edges();
+        edges += network.n_edges();
     }
     let p = 1.0 / (1.0 + 1f64.exp());
     let expected = 190.0 * p * f64::from(draws);

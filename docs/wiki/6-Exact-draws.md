@@ -30,8 +30,8 @@ thinning instead.
 ## By Poisson thinning: `Draw::Thinning`
 
 The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](4-Linear-predictor-parts.md):
-- η = c + aᵢ + aⱼ + gᵢⱼ, where g is the table and the remainder, bounded by B (the largest table cell plus the
-  remainder terms' `eta_bound`);
+- η = c + aᵢ + aⱼ + T[τᵢ, τⱼ] + r(i, j), where T + r, the table and the remainder, is bounded by B (the largest
+  table cell plus the remainder terms' `eta_bound`);
 - candidate pairs arrive as a Poisson process of rate exp(c + B) W²/2, the nodes drawn in proportion to
   wᵢ = exp(aᵢ) (an alias table);
 - each candidate is kept with probability μᵢⱼ / (exp(c + B) wᵢ wⱼ), where μ = ln(1 + e^η).
@@ -44,7 +44,7 @@ cost nothing extra, which makes it the draw for models with `nodecov` or `absdif
 | | by types | by thinning |
 |---|---|---|
 | attributes | categorical only | any |
-| cost | grows with types² | grows with candidates (about exp(B) / mean(exp(g)) per edge) |
+| cost | grows with types² | grows with candidates (about exp(B) / mean(exp(T + r)) per edge) |
 | kept state | a hazard cache, kept by the compiled model | none (the compiled model's parts) |
 | time, one-off model of an EpiModel HIV model, 100k nodes | 2.25 ms | 4.19 ms |
 
