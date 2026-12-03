@@ -27,7 +27,9 @@ pub(crate) use numeric::{AbsDiff, NodeCov};
 use crate::{Attributes, CatId, Dyad};
 use std::fmt::Debug;
 
-/// What a term can read to compute its change statistics.
+/// What a term reads of the network its statistics are evaluated on (y,
+/// y | y0 or y & y0): its degrees and its node attributes, which statnet
+/// keeps on the network (`nw %v% "age"`) and the crate in `Attributes`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NetworkView<'a> {
     /// The degrees of the network the statistics are evaluated on.
