@@ -88,8 +88,8 @@ impl Proposal for DiscordTnt {
     fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (nw, discord) = (&dn.y, &dn.discord);
         let df = self.discordance_fraction;
-        let nddyads = discord.n_edges() as f64;
-        let ndyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
+        let n_discord_dyads = discord.n_edges() as f64;
+        let n_dyads = f64::from(nw.n_nodes()) * (f64::from(nw.n_nodes()) - 1.0) / 2.0;
 
         let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.random_bool(1.0 - df)
         {
@@ -105,13 +105,17 @@ impl Proposal for DiscordTnt {
             (dyad, nw.contains(dyad), true)
         };
 
-        let forward_discord = if in_discord { 1.0 / nddyads } else { 0.0 };
+        let forward_discord = if in_discord {
+            1.0 / n_discord_dyads
+        } else {
+            0.0
+        };
         let backward_discord = if in_discord {
             0.0
         } else {
-            1.0 / (1.0 + nddyads)
+            1.0 / (1.0 + n_discord_dyads)
         };
-        let (forward_network, backward_network) = tnt_probs(in_network, nw.n_edges(), ndyads);
+        let (forward_network, backward_network) = tnt_probs(in_network, nw.n_edges(), n_dyads);
         let forward = if discord.n_edges() == 0 {
             forward_network
         } else {
@@ -146,9 +150,9 @@ impl Proposal for FormationTnt {
     fn propose(&self, dn: &DynNet, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (nw, formed) = (&dn.y, &dn.discord);
         let n = f64::from(nw.n_nodes());
-        let ndyads = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
+        let n_y0_non_edges = n * (n - 1.0) / 2.0 - (nw.n_edges() - formed.n_edges()) as f64;
         debug_assert!(
-            ndyads >= 1.0,
+            n_y0_non_edges >= 1.0,
             "every dyad is an edge of y0: nothing to form"
         );
         let (dyad, in_network) = if formed.n_edges() == 0 || rng.random_bool(0.5) {
@@ -162,7 +166,7 @@ impl Proposal for FormationTnt {
         } else {
             (formed.random_edge(rng), true)
         };
-        let (forward, backward) = tnt_probs(in_network, formed.n_edges(), ndyads);
+        let (forward, backward) = tnt_probs(in_network, formed.n_edges(), n_y0_non_edges);
         Toggle {
             dyad,
             in_network,

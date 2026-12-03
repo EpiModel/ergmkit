@@ -176,9 +176,9 @@ struct CacheState {
 /// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
 /// once rather than at every draw.
 ///
-/// - `h` and `eta`, per pair of codes in both orders (`n_codes x n_codes`):
-///   the hazard and the linear predictor (-Inf for structural zeros), NaN
-///   until the pair is evaluated.
+/// - `hazards` and `eta`, per pair of codes in both orders
+///   (`n_codes x n_codes`): the hazard and the linear predictor (-Inf for
+///   structural zeros), NaN until the pair is evaluated.
 /// - `change0` and `constant`, per statistic, once `any_pair_evaluated`: the
 ///   change at the first pair evaluated, and whether every pair evaluated
 ///   since had the same one. A change of the coefficients of constant
@@ -186,7 +186,7 @@ struct CacheState {
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
-    h: Vec<f64>,
+    hazards: Vec<f64>,
     eta: Vec<f64>,
     change0: Vec<f64>,
     constant: Vec<bool>,
@@ -203,7 +203,7 @@ impl HazardTable {
         let n = n_codes as usize;
         Some(Self {
             n_codes: n,
-            h: vec![f64::NAN; n * n],
+            hazards: vec![f64::NAN; n * n],
             eta: vec![f64::NAN; n * n],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
@@ -242,8 +242,8 @@ impl HazardTable {
                 let h = log1p_exp(eta);
                 self.eta[i * n + j] = eta;
                 self.eta[j * n + i] = eta;
-                self.h[i * n + j] = h;
-                self.h[j * n + i] = h;
+                self.hazards[i * n + j] = h;
+                self.hazards[j * n + i] = h;
             }
         }
     }
@@ -392,7 +392,7 @@ fn draw(
     let mut hazard_of = |a: usize, b: usize| {
         let (code_a, code_b) = (types.codes[a], types.codes[b]);
         if let Some(t) = table.as_deref() {
-            let h = t.h[t.cell(code_a, code_b)];
+            let h = t.hazards[t.cell(code_a, code_b)];
             if !h.is_nan() {
                 return h;
             }
@@ -407,8 +407,8 @@ fn draw(
             let (ab, ba) = (t.cell(code_a, code_b), t.cell(code_b, code_a));
             t.eta[ab] = eta;
             t.eta[ba] = eta;
-            t.h[ab] = h;
-            t.h[ba] = h;
+            t.hazards[ab] = h;
+            t.hazards[ba] = h;
         }
         changes.fill(0.0);
         h

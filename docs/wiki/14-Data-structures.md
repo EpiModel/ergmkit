@@ -28,7 +28,7 @@ classDiagram
     Parts *-- Plan : plan
     Parts *-- Coefs : coefs
     DynNet *-- Network : y, discord, drawn
-    DynNet *-- Degrees : form, pers
+    DynNet *-- Degrees : formation, persistence
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
     AnyTerm ..> Attributes : reads by CatId, NumId
@@ -333,13 +333,13 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
 More in [The time step](5-Time-step.md).
 
 ```text
-DynNet                                   y₀, the network at the start of the step, is not stored
-  y        Network, degrees tracked      the current network
-  discord  Network                       y xor y₀: the dyads toggled an odd number of times in the step
-  form     Degrees                       one degree per node of y ∪ y₀, which formation statistics read
-  pers     Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
-  drawn    Network                       scratch: where the separable step draws its exact formation; kept
-                                         between steps for its allocation, its edges mean nothing
+DynNet                                       y₀, the network at the start of the step, is not stored
+  y            Network, degrees tracked      the current network
+  discord      Network                       y xor y₀: the dyads toggled an odd number of times in the step
+  formation    Degrees                       one degree per node of y ∪ y₀, which formation statistics read
+  persistence  Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
+  drawn        Network                       scratch: where the separable step draws its exact formation;
+                                             kept between steps for its allocation, its edges mean nothing
 ```
 
 **`Degrees` is not a network.** It is a `Vec<u32>`, one degree per node, for a network whose edges are never
@@ -350,12 +350,12 @@ discord set, and in y ∩ y₀ if it is in y and not in the discord set. What th
 2–3:
 
 ```text
-                 edges            0 1 2 3    ← the degrees of nodes 0 to 3
-y₀               0–1  1–2                    not stored
-y                0–1       2–3    1 1 1 1    the Network's own (track_degrees)
-discord               1–2  2–3               a Network without degrees
-y ∪ y₀  (form)   0–1  1–2  2–3    1 2 2 1    Degrees: the degrees alone, no edges
-y ∩ y₀  (pers)   0–1              1 1 0 0    Degrees
+                       edges            0 1 2 3    ← the degrees of nodes 0 to 3
+y₀                     0–1  1–2                    not stored
+y                      0–1       2–3    1 1 1 1    the Network's own (track_degrees)
+discord                     1–2  2–3               a Network without degrees
+y ∪ y₀  (formation)    0–1  1–2  2–3    1 2 2 1    Degrees: the degrees alone, no edges
+y ∩ y₀  (persistence)  0–1              1 1 0 0    Degrees
 ```
 
 A proposal returns a **`Toggle`**: the dyad, whether it is in y (`in_network`), whether it is in the discord set
@@ -364,14 +364,14 @@ model that scores it and the degrees it changes:
 
 | in y | in discord | in y₀ (`in_y0`) | the toggle | `DynNet::toggle` changes |
 |---|---|---|---|---|
-| no | no | no | forms an edge | y, discord gains it, `form` +1 |
-| yes | yes | no | undoes a formation | y, discord loses it, `form` −1 |
-| yes | no | yes | dissolves an edge of y₀ | y, discord gains it, `pers` −1 |
-| no | yes | yes | restores it | y, discord loses it, `pers` +1 |
+| no | no | no | forms an edge | y, discord gains it, `formation` +1 |
+| yes | yes | no | undoes a formation | y, discord loses it, `formation` −1 |
+| yes | no | yes | dissolves an edge of y₀ | y, discord gains it, `persistence` −1 |
+| no | yes | yes | restores it | y, discord loses it, `persistence` +1 |
 
-At the end of the step (`end_step`), y₀ becomes y: each dyad of the discord set leaves it, `pers` gains the
-formed edges and `form` loses the dissolved ones. Between steps the discord set is empty and the three degree
-sequences are equal.
+At the end of the step (`end_step`), y₀ becomes y: each dyad of the discord set leaves it, `persistence` gains
+the formed edges and `formation` loses the dissolved ones. Between steps the discord set is empty and the three
+degree sequences are equal.
 
 In the separable step, the formation chain (`FormationTnt`) runs first, so the discord set holds the edges
 formed so far; the persistence draw then takes y's other edges, those of y₀.
