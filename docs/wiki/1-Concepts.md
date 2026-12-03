@@ -111,7 +111,7 @@ why a term can be dyadic and still not go to the table.
 | nodal | `Split::Nodal`, `Part::Nodal`, `a` | a shape and a part: one value per node, a dyad's contribution being the sum of its two nodes' (`nodefactor`, `nodecov`), stored as one number per node |
 | dyadic | `Split::Dyadic` | a shape only: a contribution that depends on the two nodes together (`nodematch`, `nodemix`, `absdiff`). A dyadic term goes to the table or to the remainder |
 | node type | `types`, τ | a node's codes of the attributes the table's terms read, combined into one number (in mixed radix, the first attribute varying fastest) |
-| table | `Part::Table`, `T`, `TableAttr` | the part of the categorical dyadic terms: one value per pair of node types, stored as a types × types table. `TableAttr` lists the attributes that make up the types (name, number of levels), and only those: an attribute read only by `nodefactor` is not in it |
+| table | `Part::Table`, `T`, `TableAttribute` | the part of the categorical dyadic terms: one value per pair of node types, stored as a types × types table. `TableAttribute` lists the attributes that make up the types (name, number of levels), and only those: an attribute read only by `nodefactor` is not in it |
 | remainder | `Part::Residual`, `r` | the terms evaluated at each toggle from their change statistics: the dyad-dependent ones (`concurrent`, the degree terms), and those the other parts cannot hold |
 
 A term the other parts cannot hold goes to the remainder:

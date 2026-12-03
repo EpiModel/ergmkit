@@ -11,7 +11,7 @@ use crate::{
     TergmControl,
 };
 #[cfg(feature = "serde")]
-use crate::{ModelSpec, compile::parts::TableAttr};
+use crate::{ModelSpec, compile::parts::TableAttribute};
 use rand::RngExt;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -35,7 +35,7 @@ fn decomposition_from_a_spec() {
         Constant, Table, Nodal, Table, Table, Nodal, Residual, Residual, Residual, Residual, Table,
     ];
     assert_eq!(decomposition.parts, expected);
-    let attr = |name: &str, levels| TableAttr {
+    let attr = |name: &str, levels| TableAttribute {
         name: name.into(),
         levels,
     };

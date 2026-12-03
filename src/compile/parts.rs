@@ -60,7 +60,7 @@ pub(crate) enum Part {
 
 /// An attribute of the type coding: its name and number of levels.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct TableAttr {
+pub(crate) struct TableAttribute {
     /// The attribute's name.
     pub name: String,
     /// Its number of levels.
@@ -75,7 +75,7 @@ pub(crate) struct EtaDecomposition {
     /// The attributes of the table terms. A node's type is
     /// `sum_k code_k * prod_{l < k} levels_l`: the first attribute varies
     /// fastest. Empty without a table.
-    pub table: Vec<TableAttr>,
+    pub table: Vec<TableAttribute>,
 }
 
 impl EtaDecomposition {
@@ -121,7 +121,7 @@ impl EtaDecomposition {
         }
         let table = ids
             .iter()
-            .map(|&id| TableAttr {
+            .map(|&id| TableAttribute {
                 name: attrs.name(id).to_owned(),
                 levels: attrs.levels(id),
             })

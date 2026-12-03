@@ -21,7 +21,7 @@ instead of every term's.
 ## `EtaDecomposition` and `EtaParts`
 
 - **An `EtaDecomposition`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`),
-  and which attributes make up the node types (`TableAttr`: name, levels).
+  and which attributes make up the node types (`TableAttribute`: name, levels).
   - The part follows from the term's shape (`Split::{Constant, Nodal, Dyadic}`, the term's alone): a dyadic
     term goes to the table if it is categorical, to the remainder if not. The words are defined in
     [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part).

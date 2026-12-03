@@ -42,7 +42,7 @@ classDiagram
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `EtaDecomposition`, `Part`, `TableAttr`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `EtaDecomposition`, `Part`, `TableAttribute`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
@@ -240,7 +240,7 @@ in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the par
 classDiagram
     class EtaDecomposition {
         parts: Vec~Part~
-        table: Vec~TableAttr~
+        table: Vec~TableAttribute~
     }
     class Part {
         <<enumeration>>
@@ -249,7 +249,7 @@ classDiagram
         Table
         Residual
     }
-    class TableAttr {
+    class TableAttribute {
         name: String
         levels: u32
     }
@@ -267,7 +267,7 @@ classDiagram
         persistence: Option~EtaParts~
     }
     EtaDecomposition *-- Part : one per term
-    EtaDecomposition *-- TableAttr : the table's attributes
+    EtaDecomposition *-- TableAttribute : the table's attributes
     EtaParts *-- EtaDecomposition
     StergmEtaParts *-- EtaParts
 ```
@@ -292,7 +292,7 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.
-- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
+- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttribute::name`.
 - **`StergmEtaParts`** holds the formation and persistence parts. **`PartsScorer`**
   ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
   the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It
