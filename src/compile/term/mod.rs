@@ -37,7 +37,8 @@ pub(crate) struct NetworkView<'a> {
 }
 
 /// The shape of a dyad-independent term's part of the linear predictor
-/// `eta_ij = coefs . change(ij)`: where [`Plan`](crate::compile::parts::Plan) puts the term
+/// `eta_ij = coefs . change(ij)`: where
+/// [`EtaDecomposition`](crate::compile::parts::EtaDecomposition) puts the term
 /// (constant, nodal, or the table or remainder for a dyadic one), and how the
 /// draw by thinning bounds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

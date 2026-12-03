@@ -49,7 +49,7 @@ The internals are tested inside the crate (`src/tests/`, which reach crate-priva
 | `src/tests/golden.rs` | recorded digests of chains (MH proposal counts and edges in storage order), regression tests on Linux x86-64; the generator's reference stream |
 | `src/tests/distribution.rs` | exact distributions on a 4-node network, against a chi-square: tergm's chain, the separable step, `WeightedTnt`, a structural zero; proposals per node |
 | `src/tests/thinning.rs` | every dyad's probability under thinning, thinning against the draw by types, a numeric structural zero |
-| `src/tests/parts.rs` | plans from specs; the chain on parts against the per-term chain |
+| `src/tests/parts.rs` | decompositions from specs; the chain on parts against the per-term chain |
 | `src/tests/compiled.rs` | a compiled model, built from specs, against the per-term chain on models built term by term, through coefficient changes, attribute changes, departures and arrivals, and separably |
 | `src/tests/spec.rs` | a model from a spec against the same model built term by term |
 | `src/tests/calibration.rs` | a calibration's flows against the statistics' changes counted by hand; its decision on made-up replicates |

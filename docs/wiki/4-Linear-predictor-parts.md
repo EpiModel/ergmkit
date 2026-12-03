@@ -18,25 +18,28 @@ attributes. Its parts can therefore be computed once, before the chain runs:
 A toggle then costs two node values, two types and a table cell, plus the remainder's change statistics,
 instead of every term's.
 
-## `Plan` and `Parts`
+## `EtaDecomposition` and `Parts`
 
-- **A `Plan`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`), and which
-  attributes make up the node types (`TableAttr`: name, levels).
+- **An `EtaDecomposition`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`),
+  and which attributes make up the node types (`TableAttr`: name, levels).
   - The part follows from the term's shape (`Split::{Constant, Nodal, Dyadic}`, the term's alone): a dyadic
     term goes to the table if it is categorical, to the remainder if not. The words are defined in
     [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part).
   - It depends on the model and on which coefficients are −∞, not on the population. The tests make it from a
-    spec alone (`ModelSpec::plan`, test-only).
+    spec alone (`ModelSpec::eta_decomposition`, test-only).
   - A table stops at `MAX_TYPES` (1,024) types; beyond, its terms go to the remainder.
   - A numeric nodal term with a −∞ coefficient goes to the remainder, since −∞ × 0 would be NaN.
-  - `Plan::residual` puts every term in the remainder: the per-term predictor, the tests' reference.
-- **`Parts`** are a plan's values for a population and coefficients: `Parts::new(model, attrs, coefs)`.
+  - `EtaDecomposition::residual` puts every term in the remainder: the per-term predictor, the tests'
+    reference.
+- **`Parts`** are a decomposition's values for a population and coefficients:
+  `Parts::new(model, attrs, coefs)`.
   - Building them costs O(n × nodal terms) plus O(types² × table terms): about 1–2 ms at 100k nodes, with the
     attribute table and the network.
   - The constant and the table come from the terms' own change statistics, at the dyad of a `NodePair`
     (*src/compile/pair.rs*): two nodes without edges, taking the codes of each pair of types. A term has one
     formula, the one the chains use.
-  - `Parts::with_plan` builds them for another plan, such as `Plan::residual` (test-only).
+  - `Parts::with_decomposition` builds them for another decomposition, such as `EtaDecomposition::residual`
+    (test-only).
 - **`StergmParts`** holds the formation and persistence parts of a `StergmModel`.
 
 ## Built once, kept

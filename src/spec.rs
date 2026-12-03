@@ -793,15 +793,18 @@ impl ModelSpec {
         Ok(model)
     }
 
-    /// The plan of the spec's model with coefficients `values`
-    /// (one per statistic): which part of the linear predictor each term goes
+    /// The decomposition of the linear predictor of the spec's model with
+    /// coefficients `values` (one per statistic): which part each term goes
     /// to, and the node types of its table. It needs no population.
     ///
     /// # Errors
     ///
     /// As [`build`](Self::build) and [`coefs`](Self::coefs).
     #[cfg(all(test, feature = "serde"))]
-    pub(crate) fn plan(&self, values: &[f64]) -> Result<crate::compile::parts::Plan, Error> {
+    pub(crate) fn eta_decomposition(
+        &self,
+        values: &[f64],
+    ) -> Result<crate::compile::parts::EtaDecomposition, Error> {
         let columns = self
             .attributes
             .iter()
@@ -817,7 +820,9 @@ impl ModelSpec {
         let table = attribute_table(&[self], 0, columns)?;
         let model = self.build(&table)?;
         let coefs = self.coefs(&model, values)?;
-        Ok(crate::compile::parts::Plan::new(&model, &table, &coefs))
+        Ok(crate::compile::parts::EtaDecomposition::new(
+            &model, &table, &coefs,
+        ))
     }
 
     /// The coefficients of `model` (made by [`build`](Self::build)) from those

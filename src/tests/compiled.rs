@@ -1,11 +1,12 @@
 //! Compiled models, built from specs, give the chains of the per-term linear
-//! predictor (every term evaluated at each toggle, `Plan::residual`) on models
-//! built by hand: the same MH proposals and edges, step after step, while
-//! coefficients, attributes and the population change (the compiled model
-//! updated in place, the reference rebuilt).
+//! predictor (every term evaluated at each toggle,
+//! `EtaDecomposition::residual`) on models built by hand: the same MH
+//! proposals and edges, step after step, while coefficients, attributes and
+//! the population change (the compiled model updated in place, the reference
+//! rebuilt).
 
 use super::tergm;
-use crate::compile::parts::Plan;
+use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
 use crate::{
@@ -351,7 +352,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         let attrs = pop.attributes();
         let m = build(&attrs);
         let coefs = m.coefs(&form, pers).unwrap();
-        let per_term = |m: &Model, c: &Coefs| Parts::with_plan(Plan::residual(m), m, &attrs, c);
+        let per_term = |m: &Model, c: &Coefs| {
+            Parts::with_decomposition(EtaDecomposition::residual(m), m, &attrs, c)
+        };
         let parts = StergmParts::from_parts(
             per_term(&m.formation, coefs.formation()),
             m.persistence

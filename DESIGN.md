@@ -42,7 +42,7 @@ through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The mai
 | `u32` codes, `f64` values | narrower storage gained a few % of a step, measured at 100k | [Performance](docs/wiki/10-Performance.md) |
 | terms as an enum, no custom terms | static dispatch in the hot loop; a new term is a new spec term, as a new function is a new language feature in Stan | [Terms and models](docs/wiki/3-Terms-and-models.md) |
 | -Inf coefficients as structural zeros | a zero-probability dyad is never formed, and no NaN | [Terms and models](docs/wiki/3-Terms-and-models.md) |
-| the linear predictor in precomputed parts (`Plan`, `Parts`, internal) | 17–40% faster steps; one decomposition for steps, thinning and the separable step | [The linear predictor in parts](docs/wiki/4-Linear-predictor-parts.md) |
+| the linear predictor in precomputed parts (`EtaDecomposition`, `Parts`, internal) | 17–40% faster steps; one decomposition for steps, thinning and the separable step | [The linear predictor in parts](docs/wiki/4-Linear-predictor-parts.md) |
 | compiled models only, parts kept and updated in place | one path to test and document; a binding never re-sends or re-codes the attributes; a one-call simulation is compile, step, drop | [The time step](docs/wiki/5-Time-step.md) |
 | proposals behind a crate-private trait, stopping rules one enum, no scorer trait | static dispatch in the hot loop; the mode and the stopping rule are chosen at run time from the `Control` | [The time step](docs/wiki/5-Time-step.md) |
 | tergm's rule, proposals per node, or a fixed number (`StopControl`) | tergm's rule takes too few proposals at large sizes | [The time step](docs/wiki/5-Time-step.md) |

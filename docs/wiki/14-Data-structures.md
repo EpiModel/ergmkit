@@ -25,7 +25,7 @@ classDiagram
     StergmModel *-- Model : formation, persistence
     StergmParts *-- Parts : formation, persistence
     Model *-- AnyTerm : terms
-    Parts *-- Plan : plan
+    Parts *-- EtaDecomposition : decomposition
     Parts *-- Coefs : coefs
     DynNet *-- Network : y, discord, drawn
     DynNet *-- Degrees : formation, persistence
@@ -42,7 +42,7 @@ classDiagram
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `Plan`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `EtaDecomposition`, `Part`, `TableAttr`, `Parts`, `StergmParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
@@ -238,7 +238,7 @@ in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the par
 
 ```mermaid
 classDiagram
-    class Plan {
+    class EtaDecomposition {
         parts: Vec~Part~
         table: Vec~TableAttr~
     }
@@ -254,7 +254,7 @@ classDiagram
         levels: u32
     }
     class Parts {
-        plan: Plan
+        decomposition: EtaDecomposition
         ids: Vec~CatId~
         coefs: Coefs
         constant: f64
@@ -266,14 +266,14 @@ classDiagram
         formation: Parts
         persistence: Option~Parts~
     }
-    Plan *-- Part : one per term
-    Plan *-- TableAttr : the table's attributes
-    Parts *-- Plan
+    EtaDecomposition *-- Part : one per term
+    EtaDecomposition *-- TableAttr : the table's attributes
+    Parts *-- EtaDecomposition
     StergmParts *-- Parts
 ```
 
-A `Plan` has one `Part` per term and lists the table's attributes; `Parts` hold its values for a population and
-coefficients:
+An `EtaDecomposition` has one `Part` per term and lists the table's attributes; `Parts` hold its values for a
+population and coefficients:
 
 ```text
 η(i, j) = constant + nodal[i] + nodal[j] + table[types[i] · t + types[j]] + the remainder's θ · Δg
@@ -288,7 +288,7 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **A node's type** is its codes of the table's attributes in mixed radix, the first attribute varying fastest.
   With `nodematch("age.grp")` (5 levels) and `nodemix("race")` (3 levels), the type is age.grp + 5 × race:
   15 types and a table of 225 cells. A node of age group 3 and race 2 has type 3 + 5 × 2 = 13.
-  `Plan::codes_of_type` is the inverse: type 13 has the codes (3, 2).
+  `EtaDecomposition::codes_of_type` is the inverse: type 13 has the codes (3, 2).
 - **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.

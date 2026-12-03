@@ -51,7 +51,8 @@ impl Term for NodeCov {
     }
 
     /// The part is 0 or -Inf with a -Inf coefficient (the only case where
-    /// it is not a nodal value: see [`Plan`](crate::compile::parts::Plan)).
+    /// it is not a nodal value: see
+    /// [`EtaDecomposition`](crate::compile::parts::EtaDecomposition)).
     fn eta_bound(&self, _: &Attributes, coefs: &[f64]) -> f64 {
         if coefs[0] == f64::NEG_INFINITY {
             0.0

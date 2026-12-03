@@ -70,7 +70,7 @@ Everything after this point is the crate.
      discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both equal
      to y's between steps.
 5. The parts: `StergmParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one `Parts` per model
-   - `Plan::new(model, attrs, coefs)`: each term's `split()` says where it goes:
+   - `EtaDecomposition::new(model, attrs, coefs)`: each term's `split()` says where it goes:
 
      | term | `split()` | part |
      |---|---|---|
@@ -83,10 +83,10 @@ Everything after this point is the crate.
      The table's attributes are those the table terms read; a node's type is its codes of them in mixed radix
      (the first attribute varies fastest). Beyond `MAX_TYPES` (1,024) types, the table terms go to the
      remainder.
-   - `Parts::with_plan`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a `NodePair`
-     (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then the table
-     terms for every pair of types, the two nodes taking their codes (`Plan::codes_of_type`);
-     `all_nodal` (`add_node_etas`, term by term), `all_types`.
+   - `Parts::with_decomposition`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a
+     `NodePair` (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then
+     the table terms for every pair of types, the two nodes taking their codes
+     (`EtaDecomposition::codes_of_type`); `all_nodal` (`add_node_etas`, term by term), `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
@@ -263,7 +263,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
 |---|---|
 | *src/tests/golden.rs* | recorded digests, regression tests on Linux x86-64: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
 | *tests/compiled.rs* | the same digests from specs, through `CompiledStergm`: the spec path builds the same models and the compiled model runs the same chains |
-| *src/tests/compiled.rs* | a compiled model against the per-term chain (`Plan::residual`, parts rebuilt every step), through every update, in both modes |
+| *src/tests/compiled.rs* | a compiled model against the per-term chain (`EtaDecomposition::residual`, parts rebuilt every step), through every update, in both modes |
 | *src/tests/distribution.rs* | exact step distributions on a 4-node network: tergm's chain, the separable step, `WeightedTnt` |
 | *src/tests/parts.rs*, *src/tests/thinning.rs* | the parts against the per-term predictor; the exact draws' per-dyad probabilities |
 | *src/tests/calibration.rs*, *tests/calibration.rs* | the calibration's flows and decision; a calibration end to end |

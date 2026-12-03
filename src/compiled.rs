@@ -582,8 +582,10 @@ impl CompiledStergm {
     /// none).
     pub fn n_types(&self) -> (usize, usize) {
         (
-            self.parts.formation().plan().n_types(),
-            self.parts.persistence().map_or(0, |p| p.plan().n_types()),
+            self.parts.formation().decomposition().n_types(),
+            self.parts
+                .persistence()
+                .map_or(0, |p| p.decomposition().n_types()),
         )
     }
 }

@@ -26,8 +26,8 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
    against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
-   `Plan::residual`, every term evaluated at every toggle) is the test that catches a wrong `split`, `node_eta`
-   or `attributes`: add the term to its models.
+   `EtaDecomposition::residual`, every term evaluated at every toggle) is the test that catches a wrong
+   `split`, `node_eta` or `attributes`: add the term to its models.
 
 **A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
 stays `None`, so it goes to the remainder.
