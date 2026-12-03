@@ -98,7 +98,7 @@ pub mod spec;
 #[cfg(test)]
 mod tests;
 
-pub use calibration::{Calibration, CalibrationReport, Flow, Rung};
+pub use calibration::{Calibration, CalibrationReport, Candidate, Flow};
 pub use compiled::{CompiledStergm, Control, Draw, Mode, ModelInput};
 pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};

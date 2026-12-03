@@ -41,8 +41,8 @@ The first release.
   million per dyad, is an error; so is a draw by types whose code space passes 2^64. Both are checked before
   any change: the network stays as it was.
 - **Room to grow:** `Error`, `TermSpec`, `Mode`, `Draw` and `StopControl` are non-exhaustive, as are the
-  calibration's report types (`CalibrationReport`, `Flow`, `Rung`): a new variant or field is not a breaking
-  change.
+  calibration's report types (`CalibrationReport`, `Flow`, `Candidate`): a new variant or field is not a
+  breaking change.
 - **Controls as data:** with the `serde` feature, `Control`, `Mode`, `Draw`, `StopControl`, `TergmControl` and
   `Calibration` read and write (a field left out takes its default, an unknown one is an error), and a
   calibration's report writes.

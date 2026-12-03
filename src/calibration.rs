@@ -128,7 +128,7 @@ pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
-    pub rungs: Vec<Rung>,
+    pub rungs: Vec<Candidate>,
     /// The smallest candidate equivalent to the reference on every tested
     /// flow; `None` if none is, or no flow is tested.
     pub threshold: Option<f64>,
@@ -161,7 +161,7 @@ pub struct Flow {
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[non_exhaustive]
-pub struct Rung {
+pub struct Candidate {
     /// The candidate's number of proposals per node.
     pub per_node: f64,
     /// Per flow: the candidate's mean.
@@ -263,7 +263,7 @@ impl Calibration {
                 }
             })
             .collect();
-        let rungs: Vec<Rung> = self
+        let rungs: Vec<Candidate> = self
             .ladder
             .iter()
             .zip(candidates.iter().zip(differences))
@@ -285,7 +285,7 @@ impl Calibration {
                     equivalent.push(lo > -self.margin && hi < self.margin);
                 }
                 let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
-                Rung {
+                Candidate {
                     per_node,
                     mean: c.mean.clone(),
                     lower,

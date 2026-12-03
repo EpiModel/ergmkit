@@ -52,7 +52,7 @@ classDiagram
 | `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
-| `Calibration`, `CalibrationReport`, `Flow`, `Rung` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
+| `Calibration`, `CalibrationReport`, `Flow`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -471,7 +471,7 @@ classDiagram
     }
     class CalibrationReport {
         flows: Vec~Flow~
-        rungs: Vec~Rung~
+        rungs: Vec~Candidate~
         threshold: Option~f64~
         per_node: Option~f64~
     }
@@ -482,7 +482,7 @@ classDiagram
         tested: bool
         needed: Option~u64~
     }
-    class Rung {
+    class Candidate {
         per_node: f64
         mean: Vec~f64~
         lower: Vec~f64~
@@ -492,7 +492,7 @@ classDiagram
     }
     Calibration ..> CalibrationReport : calibrate
     CalibrationReport *-- Flow : one per flow
-    CalibrationReport *-- Rung : one per candidate
+    CalibrationReport *-- Candidate : one per candidate
 ```
 
 Each replicate steps a clone of the model's `DynNet`, so the compiled model does not change. The flows of the
