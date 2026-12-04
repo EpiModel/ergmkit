@@ -10,11 +10,11 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
 
 **A dyad-independent term** (another `nodemix` variant, `attrcov`, `smalldiff`):
 1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
-   `is_dyad_independent() → true`, `attributes()` (the categorical columns it reads), `is_categorical()`, and
-   `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the parts, both exact draws and
-   the separable step. `attributes()` must list every categorical column the term reads: the parts follow it,
-   so a missing one gives a stale table, and a stale `reads()` (the parts are not refreshed when that column
-   changes).
+   `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
+   `is_categorical()`, and `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the
+   parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column the term
+   reads: the parts follow it, so a missing one gives a stale table, and a stale `reads()` (the parts are not
+   refreshed when that column changes).
 2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
    `AnyTerm` variant, the dispatch and the `From` impl).
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments

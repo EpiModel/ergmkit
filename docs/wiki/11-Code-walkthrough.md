@@ -107,8 +107,8 @@ Everything after this point is the crate.
 ### `Sampler::Chain`: tergm's chain
 
 - `DynamicNetwork::step_chain(model, parts, attributes, proposal, stop, rng)` in *src/engine/mod.rs*
-  - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and a scratch vector
-    for the remainder's change statistics;
+  - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and `changes`, a
+    vector for the remainder's change statistics;
   - `chain(scorer, proposal, stop, rng)`:
     - `Stop::start(n_nodes)`: resets tergm's sums, or fixes the count (`PerNode`: round(c × n), at least 1);
     - then, until the rule says stop:
@@ -247,7 +247,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
 2. **The term**, in *src/compile/term/* (`dyadic.rs`, `degree.rs` or `numeric.rs`): a struct with
    `impl Term`:
    - `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its slice;
-   - `is_dyad_independent()`, `attributes()`, `is_categorical()`;
+   - `is_dyad_independent()`, `attribute_ids()`, `is_categorical()`;
    - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
      the parts, both exact draws and the separable step then take it with no other change.
 3. **The enum**, in *src/compile/term/mod.rs*: its name in the `built_in!` list, which writes the `AnyTerm`

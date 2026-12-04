@@ -265,7 +265,7 @@ fn run(big: bool, persistence: bool) {
 
 #[allow(clippy::too_many_lines)] // one scenario of changes between steps, read top to bottom
 fn run_with(big: bool, persistence: bool, separable: bool) {
-    let control = TergmControl {
+    let tergm_control = TergmControl {
         min_proposals: 1_000,
         max_proposals: 20_000,
         pval: 0.2,
@@ -276,7 +276,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     let mut formation_coefs = formation_coefs(&mut coef_rng, big);
     let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let persistence_coefs = persistence.then_some(&persistence_coefs[..]);
-    let df = if persistence { 0.5 } else { 0.0 };
+    let discordance_fraction = if persistence { 0.5 } else { 0.0 };
     let build = |attributes: &Attributes| {
         let m = model(attributes, big);
         if persistence {
@@ -296,9 +296,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     } else {
         Sampler::Chain
     };
-    let ctl = Control {
-        stop: StopControl::Tergm(control),
-        discordance_fraction: df,
+    let control = Control {
+        stop: StopControl::Tergm(tergm_control),
+        discordance_fraction,
         sampler,
     };
     let mut compiled = CompiledStergm::new(
@@ -307,13 +307,13 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         pop.n(),
         pop.columns(big),
         [],
-        ctl,
+        control,
     )
     .unwrap();
     let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
     let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
-    let proposal = DiscordTnt::new(df).unwrap();
-    let mut stop = tergm(control);
+    let proposal = DiscordTnt::new(discordance_fraction).unwrap();
+    let mut stop = tergm(tergm_control);
     for t in 0..16 {
         if t > 0 && t % 4 == 0 {
             let (ids, new) = pop.churn(6, 8);

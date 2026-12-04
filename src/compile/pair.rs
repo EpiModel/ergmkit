@@ -9,7 +9,7 @@
 //! computed this way: a term has one formula, the one the chains use.
 
 use crate::compile::term::{NetworkView, Term};
-use crate::{Attributes, CatId, Dyad, Model};
+use crate::{Attributes, CategoricalId, Dyad, Model};
 
 /// A population of two nodes without edges, with the attribute columns of a
 /// population: set the two nodes' attributes, then read the change statistics
@@ -31,7 +31,7 @@ impl NodePair {
 
     /// Node `end` (0 or 1) takes the codes `codes` of the categorical columns
     /// `ids`.
-    pub fn set_codes(&mut self, end: usize, ids: &[CatId], codes: &[u32]) {
+    pub fn set_codes(&mut self, end: usize, ids: &[CategoricalId], codes: &[u32]) {
         for (&id, &code) in ids.iter().zip(codes) {
             self.attributes.set_code(id, end, code);
         }

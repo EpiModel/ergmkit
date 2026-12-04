@@ -33,7 +33,7 @@ use crate::compile::model::distinct;
 use crate::compile::pair::NodePair;
 use crate::compile::term::{AnyTerm, NetworkView, Split, Term};
 use crate::math::eta_from;
-use crate::{Attributes, CatId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
+use crate::{Attributes, CategoricalId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
 use std::ops::Range;
 
 /// The most node types of a table: beyond, the table terms go to the remainder
@@ -94,7 +94,9 @@ impl EtaDecomposition {
                     Part::Nodal
                 }
                 // without attributes there are no node types: the general case
-                Some(Split::Dyadic) if term.is_categorical() && !term.attributes().is_empty() => {
+                Some(Split::Dyadic)
+                    if term.is_categorical() && !term.attribute_ids().is_empty() =>
+                {
                     Part::Table
                 }
                 _ => Part::Residual,
@@ -105,7 +107,7 @@ impl EtaDecomposition {
                 .terms()
                 .zip(&parts)
                 .filter(|(_, p)| **p == Part::Table)
-                .flat_map(|(term, _)| term.attributes()),
+                .flat_map(|(term, _)| term.attribute_ids()),
         );
         let n_types = ids
             .iter()
@@ -175,7 +177,7 @@ impl EtaDecomposition {
 pub(crate) struct EtaParts {
     decomposition: EtaDecomposition,
     // the decomposition's table attributes in the population's table
-    ids: Vec<CatId>,
+    ids: Vec<CategoricalId>,
     // the decomposition's number of node types
     n_types: usize,
     // the remainder's terms: their positions in the model, in its order
@@ -370,11 +372,11 @@ impl EtaParts {
     }
 
     /// Whether a nodal or table term reads the categorical column `id`.
-    pub(crate) fn reads(&self, model: &Model, id: CatId) -> bool {
+    pub(crate) fn reads(&self, model: &Model, id: CategoricalId) -> bool {
         self.ids.contains(&id)
             || self
                 .terms_of(model, Part::Nodal)
-                .any(|(t, _)| t.attributes().contains(&id))
+                .any(|(t, _)| t.attribute_ids().contains(&id))
     }
 
     /// The coefficients.
@@ -437,7 +439,8 @@ impl EtaParts {
         self.refresh(model, attributes, &added);
     }
 
-    /// The linear predictor of toggling `dyad`; `scratch` has the model's
+    /// The linear predictor of toggling `dyad`; `changes`, where the
+    /// remainder's terms write their change statistics, has the model's
     /// length and is zero between calls.
     #[inline]
     pub(crate) fn eta(
@@ -446,7 +449,7 @@ impl EtaParts {
         view: &NetworkView<'_>,
         dyad: Dyad,
         is_edge: bool,
-        scratch: &mut [f64],
+        changes: &mut [f64],
     ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
@@ -456,7 +459,7 @@ impl EtaParts {
         }
         for &k in &self.residual {
             let (term, range) = model.term(k);
-            let out = &mut scratch[range.clone()];
+            let out = &mut changes[range.clone()];
             term.add_change(view, dyad, is_edge, out);
             eta += eta_from(0.0, out, &self.coefs.values()[range]);
             out.fill(0.0);
@@ -469,7 +472,7 @@ impl EtaParts {
 fn table_ids(
     decomposition: &EtaDecomposition,
     attributes: &Attributes,
-) -> Result<Vec<CatId>, Error> {
+) -> Result<Vec<CategoricalId>, Error> {
     decomposition
         .table
         .iter()

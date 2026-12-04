@@ -9,26 +9,26 @@ use crate::Error;
 
 /// Position of a categorical column in an [`Attributes`] table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct CatId(usize);
+pub(crate) struct CategoricalId(usize);
 
 /// A categorical attribute: its column and its number of levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Categorical {
     /// The column.
-    pub id: CatId,
+    pub id: CategoricalId,
     /// Number of levels: codes are `0..levels`.
     pub levels: u32,
 }
 
 /// Position of a numeric column in an [`Attributes`] table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NumId(usize);
+pub(crate) struct NumericId(usize);
 
 /// A numeric attribute: its column among the numeric ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Numeric {
     /// The column.
-    pub id: NumId,
+    pub id: NumericId,
 }
 
 /// A categorical attribute: its name, its number of levels, one code per node.
@@ -89,7 +89,7 @@ impl Attributes {
         };
         let index = upsert(&mut self.categorical, column, |c| &c.name);
         Ok(Categorical {
-            id: CatId(index),
+            id: CategoricalId(index),
             levels,
         })
     }
@@ -105,7 +105,7 @@ impl Attributes {
             .enumerate()
             .find(|(_, c)| c.name == name)
             .map(|(i, c)| Categorical {
-                id: CatId(i),
+                id: CategoricalId(i),
                 levels: c.levels,
             })
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
@@ -140,7 +140,9 @@ impl Attributes {
             },
             |c| &c.name,
         );
-        Ok(Numeric { id: NumId(index) })
+        Ok(Numeric {
+            id: NumericId(index),
+        })
     }
 
     /// The numeric attribute `name`.
@@ -152,12 +154,12 @@ impl Attributes {
         self.numeric
             .iter()
             .position(|c| c.name == name)
-            .map(|i| Numeric { id: NumId(i) })
+            .map(|i| Numeric { id: NumericId(i) })
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
 
     /// The values of a numeric column.
-    pub fn values(&self, id: NumId) -> &[f64] {
+    pub fn values(&self, id: NumericId) -> &[f64] {
         &self.numeric[id.0].values
     }
 
@@ -211,23 +213,23 @@ impl Attributes {
     }
 
     /// The name of a column.
-    pub fn name(&self, id: CatId) -> &str {
+    pub fn name(&self, id: CategoricalId) -> &str {
         &self.categorical[id.0].name
     }
 
     /// The number of levels of a column.
-    pub fn levels(&self, id: CatId) -> u32 {
+    pub fn levels(&self, id: CategoricalId) -> u32 {
         self.categorical[id.0].levels
     }
 
     /// The codes of a column.
-    pub fn codes(&self, id: CatId) -> &[u32] {
+    pub fn codes(&self, id: CategoricalId) -> &[u32] {
         &self.categorical[id.0].codes
     }
 
     /// The code of `node`.
     #[inline]
-    pub fn code(&self, id: CatId, node: u32) -> u32 {
+    pub fn code(&self, id: CategoricalId, node: u32) -> u32 {
         self.categorical[id.0].codes[node as usize]
     }
 
@@ -297,7 +299,7 @@ impl Attributes {
     }
 
     /// Sets the code of `node` in the column `id`, a code in range.
-    pub(crate) fn set_code(&mut self, id: CatId, node: usize, code: u32) {
+    pub(crate) fn set_code(&mut self, id: CategoricalId, node: usize, code: u32) {
         let column = &mut self.categorical[id.0];
         debug_assert!(code < column.levels, "a code in range");
         column.codes[node] = code;

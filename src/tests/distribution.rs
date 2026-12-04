@@ -46,8 +46,8 @@ fn stats_of(state: u32) -> (f64, f64) {
 }
 
 /// 99.9% quantile of the chi-square distribution
-fn critical_chi2(df: usize) -> f64 {
-    match df {
+fn critical_chi2(degrees_of_freedom: usize) -> f64 {
+    match degrees_of_freedom {
         63 => 103.4,
         15 => 37.7,
         _ => unreachable!(),
@@ -114,24 +114,25 @@ fn check_distribution(separable: bool, discordance_fraction: f64) {
         assert_eq!(n_mh, 200);
         counts[state_of(dynamic_network.network()) as usize] += 1;
     }
-    let (stat, df) = chi2(&counts, &p);
+    let (stat, degrees_of_freedom) = chi2(&counts, &p);
     assert!(
-        stat < critical_chi2(df),
-        "separable {separable}, discordance_fraction {discordance_fraction}: chi2 = {stat:.1} ({df} df)"
+        stat < critical_chi2(degrees_of_freedom),
+        "separable {separable}, discordance_fraction {discordance_fraction}: \
+         chi2 = {stat:.1} ({degrees_of_freedom} degrees of freedom)"
     );
 }
 
 #[test]
 fn form_and_persist() {
-    for df in [0.5, 0.2, 0.0] {
-        check_distribution(true, df);
+    for discordance_fraction in [0.5, 0.2, 0.0] {
+        check_distribution(true, discordance_fraction);
     }
 }
 
 #[test]
 fn formation_only() {
-    for df in [0.0, 0.5] {
-        check_distribution(false, df);
+    for discordance_fraction in [0.0, 0.5] {
+        check_distribution(false, discordance_fraction);
     }
 }
 
@@ -181,8 +182,11 @@ fn structural_zero() {
         );
         counts[state_of(dynamic_network.network()) as usize] += 1;
     }
-    let (stat, df) = chi2(&counts, &p);
-    assert!(stat < critical_chi2(df), "chi2 = {stat:.1} ({df} df)");
+    let (stat, degrees_of_freedom) = chi2(&counts, &p);
+    assert!(
+        stat < critical_chi2(degrees_of_freedom),
+        "chi2 = {stat:.1} ({degrees_of_freedom} degrees of freedom)"
+    );
 }
 
 /// The weighted TNT proposal (non-edges drawn by the propensity of the model's
@@ -231,10 +235,11 @@ fn weighted_tnt_formation() {
             );
             counts[state_of(dynamic_network.network()) as usize] += 1;
         }
-        let (stat, df) = chi2(&counts, &p);
+        let (stat, degrees_of_freedom) = chi2(&counts, &p);
         assert!(
-            stat < critical_chi2(df),
-            "weighted TNT from {start:#b}: chi2 = {stat:.1} ({df} df)"
+            stat < critical_chi2(degrees_of_freedom),
+            "weighted TNT from {start:#b}: \
+             chi2 = {stat:.1} ({degrees_of_freedom} degrees of freedom)"
         );
     }
 }
@@ -289,10 +294,10 @@ fn separable_step() {
             assert_eq!(n_mh, if concurrent { 100 } else { 0 });
             counts[state_of(dynamic_network.network()) as usize] += 1;
         }
-        let (stat, df) = chi2(&counts, &p);
+        let (stat, degrees_of_freedom) = chi2(&counts, &p);
         assert!(
-            stat < critical_chi2(df),
-            "concurrent {concurrent}: chi2 = {stat:.1} ({df} df)"
+            stat < critical_chi2(degrees_of_freedom),
+            "concurrent {concurrent}: chi2 = {stat:.1} ({degrees_of_freedom} degrees of freedom)"
         );
     }
 }

@@ -24,7 +24,7 @@ pub(crate) use degree::{DegRange, Isolates};
 pub(crate) use dyadic::{Edges, NodeFactor, NodeMatch, NodeMix};
 pub(crate) use numeric::{AbsDiff, NodeCov};
 
-use crate::{Attributes, CatId, Dyad};
+use crate::{Attributes, CategoricalId, Dyad};
 use std::fmt::Debug;
 
 /// What a term reads of the network its statistics are evaluated on (y,
@@ -70,9 +70,9 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// of its two nodes. Exact draws need every term to be.
     fn is_dyad_independent(&self) -> bool;
 
-    /// The categorical attributes the term reads: the parts follow them, a
-    /// table's node types and what to recompute when a column changes.
-    fn attributes(&self) -> Vec<CatId> {
+    /// The ids of the categorical attributes the term reads: the parts follow
+    /// them, a table's node types and what to recompute when a column changes.
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         Vec::new()
     }
 
@@ -166,8 +166,8 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.is_dyad_independent())
     }
 
-    fn attributes(&self) -> Vec<CatId> {
-        dispatch!(self, t => t.attributes())
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
+        dispatch!(self, t => t.attribute_ids())
     }
 
     fn is_categorical(&self) -> bool {

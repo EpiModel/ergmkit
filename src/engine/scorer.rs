@@ -15,7 +15,7 @@ pub(crate) struct PartsScorer<'a> {
     parts: &'a StergmEtaParts,
     attributes: &'a Attributes,
     // zero between calls
-    scratch: Vec<f64>,
+    changes: Vec<f64>,
 }
 
 impl<'a> PartsScorer<'a> {
@@ -34,7 +34,7 @@ impl<'a> PartsScorer<'a> {
             model,
             parts,
             attributes,
-            scratch: vec![0.0; len],
+            changes: vec![0.0; len],
         }
     }
 
@@ -63,13 +63,13 @@ impl<'a> PartsScorer<'a> {
             degrees,
             attributes: self.attributes,
         };
-        let ip = parts.eta(
+        let eta = parts.eta(
             model,
             &view,
             toggle.dyad,
             toggle.in_network,
-            &mut self.scratch[..model.len()],
+            &mut self.changes[..model.len()],
         );
-        if toggle.in_network { -ip } else { ip }
+        if toggle.in_network { -eta } else { eta }
     }
 }

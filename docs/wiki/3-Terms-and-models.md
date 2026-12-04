@@ -38,7 +38,7 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `len()` | number of statistics |
 | `add_change(view, dyad, is_edge, out)` | adds the toggle's change statistics to `out` (the term's slice) |
 | `is_dyad_independent()` | whether the changes depend only on the two nodes' attributes |
-| `attributes()` | the categorical columns it reads (node types group by them) |
+| `attribute_ids()` | the ids of the categorical columns it reads (node types group by them) |
 | `is_categorical()` | whether it reads only categorical attributes |
 | `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
 | `node_eta`, `add_node_etas` | a nodal term's value at one node, or at every node |

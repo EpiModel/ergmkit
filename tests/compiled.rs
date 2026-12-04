@@ -248,7 +248,7 @@ fn specs_give_the_reference_chains() {
         add: 1.0,
     });
     let mut got = Vec::new();
-    for (k, (name, spec, mut formation_coefs, persistence_coefs, df)) in
+    for (k, (name, spec, mut formation_coefs, persistence_coefs, discordance_fraction)) in
         networks.into_iter().enumerate()
     {
         let specs: Vec<&ModelSpec> = std::iter::once(&spec)
@@ -257,7 +257,7 @@ fn specs_give_the_reference_chains() {
         let mut pop = Population::new(2_000, 100 + k as u64);
         let control = Control {
             stop,
-            discordance_fraction: df,
+            discordance_fraction,
             sampler: Sampler::Chain,
         };
         let persistence = persistence_coefs
