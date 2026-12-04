@@ -17,12 +17,12 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | page | concept | technical |
 |---|---|---|
 | [Concepts](1-Concepts.md) | everything, briefly | — |
-| [Choosing a sampler](13-Choosing-a-sampler.md) | which sampler to use in which case, and why | `Control`: `Mode`, `StopControl`, `discordance_fraction` |
+| [Choosing a sampler](13-Choosing-a-sampler.md) | which sampler to use in which case, and why | `Control`: `Sampler`, `StopControl`, `discordance_fraction` |
 | [Networks and attributes](2-Networks-and-attributes.md) | the graph, node attributes | `Dyad`, the read-only `Network`, columns by name |
 | [Terms and models](3-Terms-and-models.md) | statistics, change statistics, coefficients | the terms of the specs, structural zeros |
-| [The time step](5-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Mode`, `StopControl`, the separable step |
+| [The time step](5-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Sampler`, `StopControl`, the separable step |
 | [Stopping rules](12-Stopping-rules.md) | how many proposals a step needs: a tutorial | tergm's rule, `PerNode`, `Fixed`; calibrating with `CompiledStergm::calibrate` |
-| [Exact draws](6-Exact-draws.md) | dyad-independent models without MCMC | `Mode::Exact`: thinning, draw by node types |
+| [Exact draws](6-Exact-draws.md) | dyad-independent models without MCMC | `Sampler::Exact`: thinning, draw by node types |
 | [Specs and bindings](7-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
 | [Reproducibility and tests](8-Reproducibility-and-tests.md) | the same chain from the same seed on one platform, the same distributions across platforms | what fixes a chain, golden digests as regression tests, exact distributions |
 | [Performance](10-Performance.md) | where the time goes | measurements at 100k and 1M nodes |
@@ -31,7 +31,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 
 | page | what |
 |---|---|
-| [Code walkthrough](11-Code-walkthrough.md) | what happens in the code when a model is compiled, stepped in each mode and changed between steps; where a new term goes |
+| [Code walkthrough](11-Code-walkthrough.md) | what happens in the code when a model is compiled, stepped with each sampler and changed between steps; where a new term goes |
 | [Data structures](14-Data-structures.md) | each structure, what it holds and what owns it, with diagrams and links to the source |
 | [Terms and models](3-Terms-and-models.md) | the `Term` trait, `AnyTerm`, `Model`, `Coefs` (internal) |
 | [The linear predictor in parts](4-Linear-predictor-parts.md) | `EtaDecomposition`, `EtaParts`: the precomputation behind every step (internal) |

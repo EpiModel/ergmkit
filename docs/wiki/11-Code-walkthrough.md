@@ -25,8 +25,8 @@ week.
     levels, the control vector, the nodes' ids.
 - `rs_compile` in *src/rust/src/lib.rs* (R package)
   - `control(v)`: the 7-number control vector becomes a `Control`: `per_node` 0 means `StopControl::Tergm`,
-    otherwise `StopControl::PerNode`; `mode` 0–3 becomes `Mode::Chain`, `Separable`, `Exact(Draw::Thinning)`,
-    `Exact(Draw::Types)`;
+    otherwise `StopControl::PerNode`; the last number, 0–3, becomes `Sampler::Chain`, `Separable`,
+    `Exact(Draw::Thinning)`, `Exact(Draw::Types)`;
   - `parse(json)`: serde reads the JSON into a `ModelSpec` (`TermSpec` goes through `RawTerm`, which refuses
     unknown fields), then `ModelSpec::validate`;
   - `columns(spec, attrs, levels)`: per attribute, `spec_levels` builds a `Levels` encoder from the R levels,
@@ -92,7 +92,7 @@ Everything after this point is the crate.
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
      once, by bisection, the z below which Pr(Z > z) > pval; `PerNode` and `Fixed` become a count;
-   - the mode against the model: `engine::can_step_separably` (a dyad-independent persistence model),
+   - the sampler against the model: `engine::can_step_separably` (a dyad-independent persistence model),
      `engine::can_draw` (no persistence; dyad-independent; for `Draw::Types`, categorical only).
 7. The model keeps the specs (to map coefficients later), the `StergmModel`, the parts, the attributes, the
    `DynamicNetwork`, the control, the proposal, the `Stop`, and an empty `DrawCache`.
@@ -102,9 +102,9 @@ Everything after this point is the crate.
 `compiled_step(model, nsteps, seed)` in *R/compiled.R* → `rs_compiled_step` in *src/rust/src/lib.rs*:
 `rng(seed)` makes a `Xoshiro256StarStar` (`rand_xoshiro`'s, a dependency of the binding: ergmkit takes any
 `rand::Rng`), `CompiledStergm::step(&mut rng)` runs once per step, and `edgelist` returns the network sorted and
-1-based, with the proposal counts. `CompiledStergm::step` dispatches on `control.mode`.
+1-based, with the proposal counts. `CompiledStergm::step` dispatches on `control.sampler`.
 
-### `Mode::Chain`: tergm's chain
+### `Sampler::Chain`: tergm's chain
 
 - `DynamicNetwork::step_chain(model, parts, attributes, proposal, stop, rng)` in *src/engine/mod.rs*
   - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and a scratch vector
@@ -136,7 +136,7 @@ Everything after this point is the crate.
 
 The returned count is the number of proposals.
 
-### `Mode::Separable`
+### `Sampler::Separable`
 
 - `DynamicNetwork::step_separable(model, parts, attributes, stop, rng)` in *src/engine/mod.rs*
   1. **Formation.** If `thinning::can_draw(&model.formation)` (every term splits), an exact draw
@@ -152,7 +152,7 @@ The returned count is the number of proposals.
 
 The returned count is the formation chain's (0 for an exact formation draw).
 
-### `Mode::Exact(draw)`
+### `Sampler::Exact(draw)`
 
 - `DynamicNetwork::draw_exact(model, parts, attributes, draw, cache, rng)` in *src/engine/mod.rs*, on the
   formation model
@@ -207,7 +207,7 @@ A calibration steps copies of the model many times from its current state and co
   side makes data frames.
 - `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*:
   - `Calibration::validate` in *src/calibration.rs*: the settings' ranges;
-  - refuses a mode without proposals: an exact draw, or a separable step whose formation model
+  - refuses a sampler without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
   - `Flows::of` in *src/calibration.rs*: the flows' names, `formation: <name>` for each statistic of the
     formation spec and `dissolution: <name>` for each of the persistence spec (the formation spec's without
@@ -218,7 +218,7 @@ A calibration steps copies of the model many times from its current state and co
   - the checkpoints: each candidate c of the ladder as round(c × n) proposals, and `Stop::new(Fixed(...))`
     for the reference's number;
   - `replicates` times, `Steps::replicate`:
-    - a clone of the `DynamicNetwork`, stepped in the model's mode (`step_chain_observed` or
+    - a clone of the `DynamicNetwork`, stepped with the model's sampler (`step_chain_observed` or
       `step_separable_observed`) with the reference's proposals: the compiled model's own network never
       moves;
     - after each checkpoint's number of proposals, then at the end, `Flows::add` → `add_flows`: from y₀'s
@@ -265,7 +265,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
 |---|---|
 | *src/tests/golden.rs* | recorded digests, regression tests on Linux x86-64: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
 | *tests/compiled.rs* | the same digests from specs, through `CompiledStergm`: the spec path builds the same models and the compiled model runs the same chains |
-| *src/tests/compiled.rs* | a compiled model against the per-term chain (`EtaDecomposition::residual`, parts rebuilt every step), through every update, in both modes |
+| *src/tests/compiled.rs* | a compiled model against the per-term chain (`EtaDecomposition::residual`, parts rebuilt every step), through every update, with tergm's chain and with the separable step |
 | *src/tests/distribution.rs* | exact step distributions on a 4-node network: tergm's chain, the separable step, `WeightedTnt` |
 | *src/tests/parts.rs*, *src/tests/thinning.rs* | the parts against the per-term predictor; the exact draws' per-dyad probabilities |
 | *src/tests/calibration.rs*, *tests/calibration.rs* | the calibration's flows and decision; a calibration end to end |

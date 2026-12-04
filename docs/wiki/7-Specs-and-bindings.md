@@ -29,14 +29,14 @@ arguments); the model is validated when the spec is used. The same feature makes
 calibration's settings data, and writes a calibration's report, so a binding can save how a run was made:
 
 ```json
-{"stop": {"per_node": 2.0}, "discordance_fraction": 0.5, "mode": {"exact": "types"}}
+{"stop": {"per_node": 2.0}, "discordance_fraction": 0.5, "sampler": {"exact": "types"}}
 ```
 
-`mode` is `"chain"`, `"separable"` or `{"exact": "thinning" | "types"}`; `stop` is `{"tergm": {...}}`,
+`sampler` is `"chain"`, `"separable"` or `{"exact": "thinning" | "types"}`; `stop` is `{"tergm": {...}}`,
 `{"per_node": c}` or `{"fixed": k}`. A field left out takes its default, an unknown one is an error, and the
 values are checked when the control is given to a model (`new`, `set_control`).
 
-The enums that may grow (`TermSpec`, `Mode`, `Draw`, `StopControl`, `Error`) are non-exhaustive: a binding's
+The enums that may grow (`TermSpec`, `Sampler`, `Draw`, `StopControl`, `Error`) are non-exhaustive: a binding's
 `match` on one needs a wildcard arm.
 
 ## Bindings

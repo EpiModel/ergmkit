@@ -1,11 +1,11 @@
 # Choosing a sampler
 
-**Concept.** A compiled model's `Control` is its sampler. It has three parts:
-- the `mode`: how a step is drawn;
-- the `stop` rule: how many Metropolis–Hastings proposals, in the modes that make them;
+**Concept.** A compiled model's `Control` says how it steps. It has three parts:
+- the `sampler`: tergm's chain, the separable step, or an exact draw;
+- the `stop` rule: how many Metropolis–Hastings proposals, for the samplers that make them;
 - discordTNT's `discordance_fraction`, used by tergm's chain only.
 
-The right one depends on three questions:
+The right sampler depends on three questions:
 - does the network have a persistence model?
 - are its models dyad-independent?
 - must the simulation follow tergm's algorithm?
@@ -16,7 +16,7 @@ from measurements on an EpiModel HIV model's three networks (main, casual and on
 
 ## In short
 
-| case | `mode` | `stop` | R |
+| case | `sampler` | `stop` | R |
 |---|---|---|---|
 | parity with tergm | `Chain` | `Tergm` (the default) | `stergm_control()`, or `as_stergm_control(ctl)` |
 | persistence and formation dyad-independent | `Separable` | none: the step is exact | `stergm_control(separable = TRUE)` |
@@ -28,16 +28,16 @@ from measurements on an EpiModel HIV model's three networks (main, casual and on
 
 - **"Persistence"** means the network's relations can last more than one step. **"Duration 1"** means there is
   no persistence model: one-off contacts.
-- **c** comes from `calibrate`, run once per model in the mode the simulation uses (section 4).
+- **c** comes from `calibrate`, run once per model with the sampler the simulation uses (section 4).
 
 ```rust
-use ergmkit::{Control, Draw, Mode, StopControl};
+use ergmkit::{Control, Draw, Sampler, StopControl};
 
 let c = 1.0; // from `calibrate`
 let parity = Control::default();
-let separable = Control { mode: Mode::Separable, stop: StopControl::PerNode(c), ..Control::default() };
+let separable = Control { sampler: Sampler::Separable, stop: StopControl::PerNode(c), ..Control::default() };
 let chain = Control { stop: StopControl::PerNode(c), ..Control::default() };
-let exact = Control { mode: Mode::Exact(Draw::Thinning), ..Control::default() };
+let exact = Control { sampler: Sampler::Exact(Draw::Thinning), ..Control::default() };
 let duration_one = Control { stop: StopControl::PerNode(c), discordance_fraction: 0.0, ..Control::default() };
 ```
 
@@ -50,8 +50,9 @@ A model is dyad-independent when all of its terms are ([Concepts](1-Concepts.md#
 Persistence models built from mean durations, such as `offset(edges)` plus offsets on `nodematch` in EpiModel,
 are dyad-independent.
 
-The crate checks the mode: `CompiledStergm::new` and `set_control` refuse a mode that does not fit the model,
-with an error that says why. A program can therefore ask for the separable step and fall back to tergm's chain.
+The crate checks the sampler: `CompiledStergm::new` and `set_control` refuse a sampler that does not fit the
+model, with an error that says why. A program can therefore ask for the separable step and fall back to tergm's
+chain.
 
 ## 1. Parity with tergm: tergm's chain and rule
 
@@ -79,7 +80,8 @@ threshold from a calibration of tergm's chain. Below the threshold, the simulati
 
 **When:** the network has a persistence model, and that model is dyad-independent.
 
-Given y₀, formation acts on y₀'s non-edges and persistence on its edges. `Mode::Separable` draws the two apart:
+Given y₀, formation acts on y₀'s non-edges and persistence on its edges. `Sampler::Separable` draws the two
+apart:
 - **persistence** exactly, one Bernoulli per edge of y₀;
 - **formation** exactly if its model is dyad-independent too, with no proposals and no stopping rule.
   Otherwise, formation runs by MCMC over y₀'s non-edges, with `PerNode(c)` proposals.
@@ -102,14 +104,14 @@ At 1M nodes, inside an EpiModel simulation, a main network step took:
 Its draws are not tergm's, so for parity use tergm's chain.
 
 **With a dyad-dependent persistence model,** an edge's survival depends on which other edges survive, so the
-persistence part has no exact draw. Use tergm's chain with `PerNode(c)`, calibrated in that mode.
+persistence part has no exact draw. Use tergm's chain with `PerNode(c)`, calibrated with that sampler.
 
 ## 3. Duration 1: an exact draw
 
 **When:** the network has no persistence model, and its formation model is dyad-independent.
 
 Without persistence, the model says nothing about y₀: each step is a fresh draw from the formation model.
-`Mode::Exact` makes that draw exactly, without MCMC.
+`Sampler::Exact` makes that draw exactly, without MCMC.
 
 **Why.** tergm's chain starts from y₀ and must dissolve nearly all of its edges in one step. On the one-off
 network, the model keeps 0.004% of y₀'s edges, by chance alone. Steps of tergm's chain keep:
@@ -134,18 +136,18 @@ for which the crate has no fast sampler.
 
 ## 4. How many proposals
 
-These rules apply in the modes that make proposals: tergm's chain, and the separable step with a dyad-dependent
-formation model.
-- **`PerNode(c)`, with c from `calibrate`.** Run it once per model, in the mode the simulation uses, on a
+These rules apply to the samplers that make proposals: tergm's chain, and the separable step with a
+dyad-dependent formation model.
+- **`PerNode(c)`, with c from `calibrate`.** Run it once per model, with the sampler the simulation uses, on a
   network at equilibrium such as the fit's. The work grows with the population, so the dynamics per node stay
-  the same at every size: c measured at 10k holds at 1M. Calibrate again for new coefficients, a new mode or a
-  new model, but not for a new size. [Stopping rules](12-Stopping-rules.md) is the tutorial.
+  the same at every size: c measured at 10k holds at 1M. Calibrate again for new coefficients, a new sampler
+  or a new model, but not for a new size. [Stopping rules](12-Stopping-rules.md) is the tutorial.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 
 The calibration recommends its threshold times 2. On the EpiModel HIV model's networks, the recommendations
 were:
-- **main:** 2 per node in both modes;
+- **main:** 2 per node with both samplers;
 - **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
 
 Other models can need more. What costs proposals is fast, constrained turnover: in that model, the youngest

@@ -90,7 +90,7 @@ population that does not change.
 
 ### Which chain the rule stops
 
-| `Mode` | the chain the rule stops |
+| `Sampler` | the chain the rule stops |
 |---|---|
 | `Chain` | tergm's chain, over formation and persistence |
 | `Separable` | the formation chain over y₀'s non-edges (persistence is drawn exactly); none if every formation term is dyad-independent (formation is drawn exactly too) |
@@ -107,7 +107,7 @@ equilibrium, and used at every step.
 
 ### Running it
 
-Compile the model on its fit's network, in the mode the simulation will use, then calibrate it:
+Compile the model on its fit's network, with the sampler the simulation will use, then calibrate it:
 
 Any `rand::Rng` works; this uses `rand_xoshiro`'s generator, which you add as a dependency.
 
@@ -210,7 +210,7 @@ Not tested: 23 of 30 flows (too noisy for the margin, or of mean 0); the closest
 The same on the model's three networks, from their fits' networks, 8 seeds each (the thresholds, and how
 many seeds gave each):
 
-| network | mode | 10k, 4,000 replicates | 100k, 400 replicates | 100k, 4,000 replicates |
+| network | sampler | 10k, 4,000 replicates | 100k, 400 replicates | 100k, 4,000 replicates |
 |---|---|---|---|---|
 | main | tergm's chain | 1 (8 of 8) | 1 (7), 2 (1) | 1 |
 | main | separable | 0.5 (8 of 8) | 0.5 (8 of 8) | 1 |
@@ -262,7 +262,7 @@ smaller size with the same dynamics per node.
 
 ### When to calibrate again
 
-- **Yes:** for new coefficients (a new fit), a new mode, or a different model.
+- **Yes:** for new coefficients (a new fit), a new sampler, or a different model.
 - **No:** for a different size. Per node, c holds: the EpiModel HIV model's thresholds are the same at 10k
   and 100k, and one proposal per node kept its fit at 1M.
 
@@ -273,7 +273,7 @@ smaller size with the same dynamics per node.
 - **The reference must have converged.** If the largest candidate fails, the reference may be too short:
   raise `reference`, and extend the ladder. Duration-1 networks without persistence show the extreme case:
   the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep some (see
-  below). For them, a dyad-independent model is better drawn exactly (`Mode::Exact`).
+  below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
 - **Rare flows are not tested** unless the replicates resolve them: see `needed`.
 
 ## 4. Why not stop on a test inside the step
@@ -292,7 +292,7 @@ margin in the units of the flows, and one decision per model.
 ## 5. Which rule, in short
 
 - `Tergm` for parity with tergm;
-- `PerNode(c)`, calibrated, in every other mode that makes proposals;
+- `PerNode(c)`, calibrated, with every other sampler that makes proposals;
 - `Fixed(k)` for tests and benchmarks.
 
-Which mode fits which model is on [Choosing a sampler](13-Choosing-a-sampler.md).
+Which sampler fits which model is on [Choosing a sampler](13-Choosing-a-sampler.md).
