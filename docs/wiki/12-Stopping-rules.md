@@ -292,7 +292,7 @@ margin in the units of the flows, and one decision per model.
 ## 5. Which rule, in short
 
 - `Tergm` for parity with tergm;
-- `PerNode(c)`, calibrated, with every other sampler that makes proposals;
+- `PerNode(c)`, calibrated, outside parity, with any sampler that makes proposals;
 - `Fixed(k)` for tests and benchmarks.
 
 Which sampler fits which model is on [Choosing a sampler](13-Choosing-a-sampler.md).

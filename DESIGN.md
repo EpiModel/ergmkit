@@ -31,7 +31,7 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `m2` | M2, Welford's running sum of squared deviations from the mean: the sample variance is M2 / (n − 1) | `Moments` (`calibration.rs`) |
 | `dyad`, `Dyad` | an unordered pair of distinct nodes, a possible edge: n(n − 1)/2 of them on n nodes | `dyad.rs`, throughout |
 | `n_nodes`, `n_edges`, `n_dyads` | the numbers of nodes, edges and dyads; in any name, `n_` reads "the number of" (`n_types`, `n_proposals`), and the rest of the name follows the rule | `Network`, the proposals and draws |
-| `mh`, `n_mh` | Metropolis-Hastings (MH), the sampler of the within-step chain; `n_mh`, a step's number of MH proposals, which `CompiledStergm::step` returns | `engine/mod.rs`, the crate docs' example, the tests |
+| `mh`, `n_mh` | Metropolis-Hastings (MH), the algorithm of the within-step chain; `n_mh`, a step's number of MH proposals, which `CompiledStergm::step` returns | `engine/mod.rs`, the crate docs' example, the tests |
 | `tnt`, `Tnt` | ergm's tie / no tie (TNT) proposal: half the time an edge, half the time any dyad; tergm's discordTNT sometimes proposes a dyad of the discord set instead | `DiscordTnt`, `FormationTnt`, `tnt_probs` (`engine/proposal.rs`) |
 | `mple` | maximum pseudo-likelihood estimation (MPLE): a logistic regression on the dyads' change statistics; not implemented | [Extending](docs/wiki/9-Extending.md) |
 | `absdiff`, `nodecov`, `degrange`, ... | ergm's term names, spelled as ergm spells them, also in the types (`AbsDiff`, `NodeCov`) | `TermSpec` (`spec.rs`), `compile/term/`; [Terms and models](docs/wiki/3-Terms-and-models.md) |
