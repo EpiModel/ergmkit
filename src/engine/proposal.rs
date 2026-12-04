@@ -87,23 +87,23 @@ impl Proposal for DiscordTnt {
     // (src/tests/golden.rs) depend on it.
     fn propose(&self, dynamic_network: &DynamicNetwork, rng: &mut (impl Rng + ?Sized)) -> Toggle {
         let (y, discord) = (&dynamic_network.y, &dynamic_network.discord);
-        let df = self.discordance_fraction;
+        let discordance_fraction = self.discordance_fraction;
         let n_discord_dyads = discord.n_edges() as f64;
         let n_dyads = f64::from(y.n_nodes()) * (f64::from(y.n_nodes()) - 1.0) / 2.0;
 
-        let (dyad, in_network, in_discord) = if discord.n_edges() == 0 || rng.random_bool(1.0 - df)
-        {
-            let (dyad, in_network) = if y.n_edges() == 0 || rng.random_bool(0.5) {
-                let dyad = y.random_dyad(rng);
-                (dyad, y.contains(dyad))
+        let (dyad, in_network, in_discord) =
+            if discord.n_edges() == 0 || rng.random_bool(1.0 - discordance_fraction) {
+                let (dyad, in_network) = if y.n_edges() == 0 || rng.random_bool(0.5) {
+                    let dyad = y.random_dyad(rng);
+                    (dyad, y.contains(dyad))
+                } else {
+                    (y.random_edge(rng), true)
+                };
+                (dyad, in_network, discord.contains(dyad))
             } else {
-                (y.random_edge(rng), true)
+                let dyad = discord.random_edge(rng);
+                (dyad, y.contains(dyad), true)
             };
-            (dyad, in_network, discord.contains(dyad))
-        } else {
-            let dyad = discord.random_edge(rng);
-            (dyad, y.contains(dyad), true)
-        };
 
         let forward_discord = if in_discord {
             1.0 / n_discord_dyads
@@ -119,12 +119,13 @@ impl Proposal for DiscordTnt {
         let forward = if discord.n_edges() == 0 {
             forward_network
         } else {
-            df * forward_discord + (1.0 - df) * forward_network
+            discordance_fraction * forward_discord + (1.0 - discordance_fraction) * forward_network
         };
         let backward = if discord.n_edges() == 1 && in_discord {
             backward_network
         } else {
-            df * backward_discord + (1.0 - df) * backward_network
+            discordance_fraction * backward_discord
+                + (1.0 - discordance_fraction) * backward_network
         };
         Toggle {
             dyad,

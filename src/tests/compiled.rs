@@ -276,7 +276,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     let mut formation_coefs = formation_coefs(&mut coef_rng, big);
     let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
     let persistence_coefs = persistence.then_some(&persistence_coefs[..]);
-    let df = if persistence { 0.5 } else { 0.0 };
+    let discordance_fraction = if persistence { 0.5 } else { 0.0 };
     let build = |attributes: &Attributes| {
         let m = model(attributes, big);
         if persistence {
@@ -298,7 +298,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     };
     let ctl = Control {
         stop: StopControl::Tergm(control),
-        discordance_fraction: df,
+        discordance_fraction,
         sampler,
     };
     let mut compiled = CompiledStergm::new(
@@ -312,7 +312,7 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     .unwrap();
     let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
     let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
-    let proposal = DiscordTnt::new(df).unwrap();
+    let proposal = DiscordTnt::new(discordance_fraction).unwrap();
     let mut stop = tergm(control);
     for t in 0..16 {
         if t > 0 && t % 4 == 0 {
