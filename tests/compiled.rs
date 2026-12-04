@@ -608,7 +608,7 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
         let mut rng = Xoshiro256StarStar::seed_from_u64(1);
         model.step(&mut rng).unwrap();
         let before = model.network().edges().to_vec();
-        assert!(!before.is_empty());
+        assert_ne!(before, [] as [Dyad; 0]);
         // exp(800) overflows
         model
             .set_coefs(&[800.0], separable.then_some(&[3.0][..]))
