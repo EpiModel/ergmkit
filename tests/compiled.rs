@@ -739,14 +739,11 @@ fn common_traits() {
     );
 }
 
-/// The controls and the calibration's settings as data: what they write reads
-/// back, a field left out takes its default, an unknown one is an error; a
-/// report writes.
+/// The controls as data: what they write reads back, a field left out takes its
+/// default, an unknown one is an error.
 #[cfg(feature = "serde")]
 #[test]
 fn controls_round_trip_as_json() {
-    use ergmkit::Calibration;
-
     let stops = [
         StopControl::default(),
         StopControl::PerNode(2.5),
@@ -801,6 +798,14 @@ fn controls_round_trip_as_json() {
     ] {
         assert!(serde_json::from_str::<Control>(bad).is_err(), "{bad}");
     }
+}
+
+/// The calibration's settings as data: what they write reads back, a field left
+/// out takes its default, an unknown one is an error; a report writes.
+#[cfg(feature = "serde")]
+#[test]
+fn calibration_settings_and_reports_as_json() {
+    use ergmkit::Calibration;
 
     let calibration = Calibration {
         ladder: vec![0.5, 1.0],
@@ -820,7 +825,11 @@ fn controls_round_trip_as_json() {
             ..Calibration::default()
         }
     );
-    assert!(serde_json::from_str::<Calibration>(r#"{"rungs": [1]}"#).is_err());
+    let refused = serde_json::from_str::<Calibration>(r#"{"candidates": [1]}"#).unwrap_err();
+    assert!(
+        refused.to_string().contains("unknown field `candidates`"),
+        "{refused}"
+    );
     // reading does not check the settings: `validate` does
     let unchecked: Calibration = serde_json::from_str(r#"{"replicates": 1}"#).unwrap();
     assert!(matches!(
@@ -846,7 +855,7 @@ fn controls_round_trip_as_json() {
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(1))
         .unwrap();
     let json: serde_json::Value = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["rungs"].as_array().unwrap().len(), 2);
-    assert_eq!(json["rungs"][0]["per_node"], 0.5);
+    assert_eq!(json["candidates"].as_array().unwrap().len(), 2);
+    assert_eq!(json["candidates"][0]["per_node"], 0.5);
     assert_eq!(json["flows"][0]["name"], "formation: edges");
 }

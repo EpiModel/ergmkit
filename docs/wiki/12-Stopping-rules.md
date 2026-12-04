@@ -170,7 +170,7 @@ The model itself does not change: every step of the calibration runs on a copy o
    every candidate shares the reference's own sampling error. Since more
    proposals never take a step further from its distribution, a failure above a pass means the replicates
    are few, not that the passing candidate is short. The recommendation is the threshold times `safety` (2
-   by default: the next rung up).
+   by default: the next candidate up).
 
 ### Reading the report
 
@@ -223,7 +223,7 @@ laptop), and 15 to 18 minutes at 100k with 4,000. These runs read each candidate
 on the way of the reference's steps, as now, the same calibrations take 31% less time, with the same
 thresholds.
 
-- **The decision is stable:** the same threshold in nearly every seed, one rung off at most, and the same
+- **The decision is stable:** the same threshold in nearly every seed, one candidate off at most, and the same
   at 10k and 100k.
 - **Casual turns over faster than main, yet needs fewer proposals:** what costs proposals is the youngest
   age group's fast and constrained partnerships.
@@ -236,7 +236,7 @@ thresholds.
   dyad-independent, so it is better drawn exactly.
 
 In Rust, the same is in the `CalibrationReport`: `flows` (each flow's name, the reference's mean and standard
-deviation, whether it is tested, the replicates it needs), `rungs` (per candidate: the means, the intervals
+deviation, whether it is tested, the replicates it needs), `candidates` (per candidate: the means, the intervals
 relative to the reference's mean, which flows are equivalent, whether it passes), `threshold` and `per_node`.
 In R, `cal$flows`, `cal$rungs` (one row per candidate and flow) and `cal$candidates`.
 

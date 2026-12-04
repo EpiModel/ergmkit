@@ -230,7 +230,7 @@ A calibration steps copies of the model many times from its current state and co
     take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
   - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
     replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
-    the paired difference relative to the reference's mean; the threshold: the first rung that passes.
+    the paired difference relative to the reference's mean; the threshold: the first candidate that passes.
 
 ## 5. Adding a term
 

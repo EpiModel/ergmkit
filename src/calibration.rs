@@ -128,7 +128,7 @@ pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
-    pub rungs: Vec<Candidate>,
+    pub candidates: Vec<Candidate>,
     /// The smallest candidate equivalent to the reference on every tested
     /// flow; `None` if none is, or no flow is tested.
     pub threshold: Option<f64>,
@@ -236,7 +236,7 @@ impl Calibration {
         &self,
         names: Vec<String>,
         reference: &Moments,
-        candidates: &[Moments],
+        candidate_moments: &[Moments],
         differences: &[Moments],
     ) -> CalibrationReport {
         let z = normal_upper_quantile(self.alpha);
@@ -263,10 +263,10 @@ impl Calibration {
                 }
             })
             .collect();
-        let rungs: Vec<Candidate> = self
+        let candidates: Vec<Candidate> = self
             .ladder
             .iter()
-            .zip(candidates.iter().zip(differences))
+            .zip(candidate_moments.iter().zip(differences))
             .map(|(&per_node, (c, d))| {
                 let (mut lower, mut upper, mut equivalent) = (vec![], vec![], vec![]);
                 for (k, flow) in flows.iter().enumerate() {
@@ -296,13 +296,13 @@ impl Calibration {
             })
             .collect();
         let threshold = if flows.iter().any(|f| f.tested) {
-            rungs.iter().find(|r| r.passes).map(|r| r.per_node)
+            candidates.iter().find(|c| c.passes).map(|c| c.per_node)
         } else {
             None
         };
         CalibrationReport {
             flows,
-            rungs,
+            candidates,
             threshold,
             per_node: threshold.map(|t| t * self.safety),
         }
