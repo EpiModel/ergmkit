@@ -94,7 +94,9 @@ impl EtaDecomposition {
                     Part::Nodal
                 }
                 // without attributes there are no node types: the general case
-                Some(Split::Dyadic) if term.is_categorical() && !term.attributes().is_empty() => {
+                Some(Split::Dyadic)
+                    if term.is_categorical() && !term.attribute_ids().is_empty() =>
+                {
                     Part::Table
                 }
                 _ => Part::Residual,
@@ -105,7 +107,7 @@ impl EtaDecomposition {
                 .terms()
                 .zip(&parts)
                 .filter(|(_, p)| **p == Part::Table)
-                .flat_map(|(term, _)| term.attributes()),
+                .flat_map(|(term, _)| term.attribute_ids()),
         );
         let n_types = ids
             .iter()
@@ -374,7 +376,7 @@ impl EtaParts {
         self.ids.contains(&id)
             || self
                 .terms_of(model, Part::Nodal)
-                .any(|(t, _)| t.attributes().contains(&id))
+                .any(|(t, _)| t.attribute_ids().contains(&id))
     }
 
     /// The coefficients.

@@ -54,7 +54,7 @@ impl Types {
     ///
     /// [`Error::Unsupported`] if the code space does not fit in 64 bits.
     pub(crate) fn of(attributes: &Attributes, model: &Model) -> Result<Self, Error> {
-        let ids = model.attributes();
+        let ids = model.attribute_ids();
         let radix: Vec<u64> = ids
             .iter()
             .map(|&id| u64::from(attributes.codes(id).iter().copied().max().unwrap_or(0)) + 1)

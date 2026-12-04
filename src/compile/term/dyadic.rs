@@ -104,7 +104,7 @@ impl Term for NodeMatch {
         true
     }
 
-    fn attributes(&self) -> Vec<CategoricalId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
@@ -156,7 +156,7 @@ impl Term for NodeMix {
         true
     }
 
-    fn attributes(&self) -> Vec<CategoricalId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
@@ -202,7 +202,7 @@ impl Term for NodeFactor {
         true
     }
 
-    fn attributes(&self) -> Vec<CategoricalId> {
+    fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
 
