@@ -122,7 +122,7 @@ pub use rand;
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
-pub(crate) use compile::attributes::{Attributes, CatId, Categorical, Numeric};
+pub(crate) use compile::attributes::{Attributes, Categorical, CategoricalId, Numeric};
 pub(crate) use compile::model::{Coefs, Model, StergmCoefs, StergmModel};
 pub(crate) use compile::parts::{EtaParts, StergmEtaParts};
 pub(crate) use engine::DynamicNetwork;

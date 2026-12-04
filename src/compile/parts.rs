@@ -33,7 +33,7 @@ use crate::compile::model::distinct;
 use crate::compile::pair::NodePair;
 use crate::compile::term::{AnyTerm, NetworkView, Split, Term};
 use crate::math::eta_from;
-use crate::{Attributes, CatId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
+use crate::{Attributes, CategoricalId, Coefs, Dyad, Error, Model, StergmCoefs, StergmModel};
 use std::ops::Range;
 
 /// The most node types of a table: beyond, the table terms go to the remainder
@@ -175,7 +175,7 @@ impl EtaDecomposition {
 pub(crate) struct EtaParts {
     decomposition: EtaDecomposition,
     // the decomposition's table attributes in the population's table
-    ids: Vec<CatId>,
+    ids: Vec<CategoricalId>,
     // the decomposition's number of node types
     n_types: usize,
     // the remainder's terms: their positions in the model, in its order
@@ -370,7 +370,7 @@ impl EtaParts {
     }
 
     /// Whether a nodal or table term reads the categorical column `id`.
-    pub(crate) fn reads(&self, model: &Model, id: CatId) -> bool {
+    pub(crate) fn reads(&self, model: &Model, id: CategoricalId) -> bool {
         self.ids.contains(&id)
             || self
                 .terms_of(model, Part::Nodal)
@@ -469,7 +469,7 @@ impl EtaParts {
 fn table_ids(
     decomposition: &EtaDecomposition,
     attributes: &Attributes,
-) -> Result<Vec<CatId>, Error> {
+) -> Result<Vec<CategoricalId>, Error> {
     decomposition
         .table
         .iter()

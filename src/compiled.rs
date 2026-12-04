@@ -22,7 +22,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Attributes, CatId, Columns, Dyad, DynamicNetwork, Error, ModelSpec, StergmEtaParts,
+    Attributes, CategoricalId, Columns, Dyad, DynamicNetwork, Error, ModelSpec, StergmEtaParts,
     StergmModel, StopControl,
 };
 
@@ -303,7 +303,7 @@ impl CompiledStergm {
 
     /// Updates the parts that read the categorical column `id`, after
     /// it changed at `nodes`.
-    fn refresh(&mut self, id: CatId, nodes: &[u32]) {
+    fn refresh(&mut self, id: CategoricalId, nodes: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
             if p.reads(m, id) {
                 p.refresh(m, &self.attributes, nodes);

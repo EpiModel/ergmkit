@@ -1,7 +1,7 @@
 //! ERGM models: lists of terms, and their coefficients.
 
 use crate::compile::term::{AnyTerm, NetworkView, Term};
-use crate::{CatId, Dyad, Error};
+use crate::{CategoricalId, Dyad, Error};
 use std::ops::Range;
 
 /// An ERGM's statistics: its terms, in order. A spec builds it
@@ -79,13 +79,13 @@ impl Model {
     }
 
     /// The attributes the terms read, in order of first use.
-    pub fn attributes(&self) -> Vec<CatId> {
+    pub fn attributes(&self) -> Vec<CategoricalId> {
         distinct(self.terms.iter().flat_map(Term::attributes))
     }
 }
 
 /// The distinct `ids`, in order of first use.
-pub(crate) fn distinct(ids: impl Iterator<Item = CatId>) -> Vec<CatId> {
+pub(crate) fn distinct(ids: impl Iterator<Item = CategoricalId>) -> Vec<CategoricalId> {
     let mut distinct = Vec::new();
     for id in ids {
         if !distinct.contains(&id) {

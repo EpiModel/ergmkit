@@ -31,14 +31,14 @@ classDiagram
     DynamicNetwork *-- Degrees : formation, persistence
     Network *-- Dyad : edges
     Network *-- EdgeIndex : index
-    AnyTerm ..> Attributes : reads by CatId, NumId
+    AnyTerm ..> Attributes : reads by CategoricalId, NumericId
 ```
 
 | structure | what it holds | source |
 |---|---|---|
 | `CompiledStergm` (public) | everything below, from step to step | [`src/compiled.rs`](../../src/compiled.rs) |
 | `ModelSpec`, `AttributeSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttributeColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
-| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attributes.rs`](../../src/compile/attributes.rs) |
+| `Attributes`, `Categorical`, `Numeric`, `CategoricalId`, `NumericId` | the attribute table, and the handles terms keep into it | [`src/compile/attributes.rs`](../../src/compile/attributes.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
@@ -140,19 +140,19 @@ classDiagram
 [`src/compile/attributes.rs`](../../src/compile/attributes.rs). One column per attribute, one row per node:
 
 ```text
-Attributes { n_nodes: 6 }                    node    0     1     2     3     4     5
-  categorical  CatId(0)  "age.grp"  5 levels codes   0     3     1     4     2     0     u32 in 0..levels
-               CatId(1)  "race"     3 levels codes   2     0     1     1     0     2
-  numeric      NumId(0)  "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  finite f64
+Attributes { n_nodes: 6 }                            node    0     1     2     3     4     5
+  categorical  CategoricalId(0)  "age.grp"  5 levels codes   0     3     1     4     2     0     u32 in 0..levels
+               CategoricalId(1)  "race"     3 levels codes   2     0     1     1     0     2
+  numeric      NumericId(0)      "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  finite f64
 
-  Categorical { id: CatId(1), levels: 3 }    the handle NodeFactor("race") keeps
+  Categorical { id: CategoricalId(1), levels: 3 }    the handle NodeFactor("race") keeps
 ```
 
 - **Columns, not rows:** a `CategoricalColumn` is a name, a number of levels and a `Vec<u32>` of codes; a
   `NumericColumn` a name and a `Vec<f64>`. A term reads one column for many nodes.
-- **Handles:** `CatId` and `NumId` are positions in the table. `insert_categorical` and `get_categorical`
-  return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric` a `Numeric`.
-  Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
+- **Handles:** `CategoricalId` and `NumericId` are positions in the table. `insert_categorical` and
+  `get_categorical` return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric`
+  a `Numeric`. Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
 - **Order:** the attributes the specs declare, in order of first appearance (`spec::attribute_table`).
 - **Changes:** `set_codes` and `set_codes_at` replace codes; `subset` keeps some nodes (departures);
   `push_nodes` appends some (arrivals); `with_nodes` makes a table with the same columns and every code and
@@ -255,7 +255,7 @@ classDiagram
     }
     class EtaParts {
         decomposition: EtaDecomposition
-        ids: Vec~CatId~
+        ids: Vec~CategoricalId~
         coefs: Coefs
         constant: f64
         nodal: Vec~f64~
