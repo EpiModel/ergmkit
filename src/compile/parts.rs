@@ -437,7 +437,7 @@ impl EtaParts {
         self.refresh(model, attributes, &added);
     }
 
-    /// The linear predictor of toggling `dyad`; `scratch` has the model's
+    /// The linear predictor of toggling `dyad`; `changes` has the model's
     /// length and is zero between calls.
     #[inline]
     pub(crate) fn eta(
@@ -446,7 +446,7 @@ impl EtaParts {
         view: &NetworkView<'_>,
         dyad: Dyad,
         is_edge: bool,
-        scratch: &mut [f64],
+        changes: &mut [f64],
     ) -> f64 {
         let (i, j) = (dyad.low() as usize, dyad.high() as usize);
         let mut eta = self.constant + self.nodal[i] + self.nodal[j];
@@ -456,7 +456,7 @@ impl EtaParts {
         }
         for &k in &self.residual {
             let (term, range) = model.term(k);
-            let out = &mut scratch[range.clone()];
+            let out = &mut changes[range.clone()];
             term.add_change(view, dyad, is_edge, out);
             eta += eta_from(0.0, out, &self.coefs.values()[range]);
             out.fill(0.0);

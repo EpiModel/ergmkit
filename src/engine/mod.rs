@@ -343,7 +343,7 @@ impl DynamicNetwork {
             degrees: self.persistence.degrees(),
             attributes,
         };
-        let mut scratch = vec![0.0; persistence.len()];
+        let mut changes = vec![0.0; persistence.len()];
         let kept: Vec<(Dyad, f64)> = self
             .y
             .edges()
@@ -352,7 +352,7 @@ impl DynamicNetwork {
             .map(|&d| {
                 (
                     d,
-                    logistic(parts.eta(persistence, &network_view, d, true, &mut scratch)),
+                    logistic(parts.eta(persistence, &network_view, d, true, &mut changes)),
                 )
             })
             .collect();

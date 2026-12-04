@@ -46,7 +46,7 @@ classDiagram
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
-| `DynamicNetwork` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
+| `DynamicNetwork` | a step's state: y, the discord set, two degree sequences; the network the separable step draws its exact formation into | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
 | `Toggle`, `DiscordTnt`, `FormationTnt` | a proposed toggle; the proposals | [`src/engine/proposal.rs`](../../src/engine/proposal.rs) |
 | `PartsScorer` | a toggle's score, from the parts | [`src/engine/scorer.rs`](../../src/engine/scorer.rs) |
 | `Control`, `Sampler`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
@@ -218,7 +218,7 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
               └ Edges: 0..1
 ```
 
-- `Coefs`, a change vector and the parts' scratch space all have `Model::len()` entries, in this order. A term
+- `Coefs` and a change vector (`changes`) have `Model::len()` entries each, in this order. A term
   writes its change statistics into its own range (`Term::add_change`), and the linear predictor sums them in
   statistic order (`math::eta_from`), so the chains are reproducible.
 - `AnyTerm` is an enum, one variant per built-in term, so the hot loop dispatches statically. Each term holds
@@ -295,7 +295,7 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **`ids`** are the table attributes' positions in the attribute table, found by `TableAttribute::name`.
 - **`StergmEtaParts`** holds the formation and persistence parts. **`PartsScorer`**
   ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
-  the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It
+  the attributes, and keeps `changes`, a vector for the remainder's change statistics (zero between calls). It
   scores a toggle with the persistence parts for a dyad of y₀ and the formation parts otherwise.
 
 ## Network and dyads
@@ -338,7 +338,7 @@ DynamicNetwork                               y₀, the network at the start of t
   discord      Network                       y xor y₀: the dyads toggled an odd number of times in the step
   formation    Degrees                       one degree per node of y ∪ y₀, which formation statistics read
   persistence  Degrees                       one degree per node of y ∩ y₀, which persistence statistics read
-  drawn        Network                       scratch: where the separable step draws its exact formation;
+  drawn        Network                       where the separable step draws its exact formation:
                                              kept between steps for its allocation, its edges mean nothing
 ```
 

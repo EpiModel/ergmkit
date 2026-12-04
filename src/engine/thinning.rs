@@ -141,7 +141,7 @@ pub(crate) fn draw_thinned(
         degrees: &[],
         attributes,
     };
-    let mut scratch = vec![0.0; model.len()];
+    let mut changes = vec![0.0; model.len()];
 
     // the candidates are the arrivals of a Poisson process on [0, rate]
     let mut candidates = 0;
@@ -154,7 +154,7 @@ pub(crate) fn draw_thinned(
             continue;
         }
         let dyad = Dyad::new(i, j);
-        let eta = parts.eta(model, &network_view, dyad, false, &mut scratch);
+        let eta = parts.eta(model, &network_view, dyad, false, &mut changes);
         if eta == f64::NEG_INFINITY {
             continue;
         }
