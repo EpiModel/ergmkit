@@ -337,23 +337,23 @@ fn controls_must_fit_the_model() {
             control,
         )
     };
-    let sampler = |sampler: Sampler| Control {
+    let with_sampler = |sampler: Sampler| Control {
         sampler,
         ..Control::default()
     };
-    assert!(new(true, sampler(Sampler::Separable)).is_ok());
+    assert!(new(true, with_sampler(Sampler::Separable)).is_ok());
     assert!(matches!(
-        new(false, sampler(Sampler::Separable)),
+        new(false, with_sampler(Sampler::Separable)),
         Err(Error::Unsupported(_))
     ));
-    assert!(new(false, sampler(Sampler::Exact(Draw::Thinning))).is_ok());
+    assert!(new(false, with_sampler(Sampler::Exact(Draw::Thinning))).is_ok());
     assert!(matches!(
-        new(true, sampler(Sampler::Exact(Draw::Thinning))),
+        new(true, with_sampler(Sampler::Exact(Draw::Thinning))),
         Err(Error::Unsupported(_))
     ));
     // absdiff reads a numeric attribute: no draw by types
     assert!(matches!(
-        new(false, sampler(Sampler::Exact(Draw::Types))),
+        new(false, with_sampler(Sampler::Exact(Draw::Types))),
         Err(Error::NumericAttributes)
     ));
     let bad = [
@@ -380,7 +380,7 @@ fn controls_must_fit_the_model() {
     let mut model = new(true, Control::default()).unwrap();
     assert!(
         model
-            .set_control(sampler(Sampler::Exact(Draw::Thinning)))
+            .set_control(with_sampler(Sampler::Exact(Draw::Thinning)))
             .is_err()
     );
     assert_eq!(model.control(), Control::default());
@@ -795,6 +795,7 @@ fn controls_round_trip_as_json() {
     for bad in [
         r#"{"sampler": "chain", "burnin": 3}"#,
         r#"{"sampler": "exact"}"#,
+        r#"{"mode": "separable"}"#,
         r#"{"stop": {"tergm": {"pvalue": 0.1}}}"#,
     ] {
         assert!(serde_json::from_str::<Control>(bad).is_err(), "{bad}");
