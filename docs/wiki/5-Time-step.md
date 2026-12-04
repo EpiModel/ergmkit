@@ -39,18 +39,18 @@ network, and the step's controls. It is the crate's one entry point.
 
 | field | what |
 |---|---|
-| `mode: Mode` | `Chain`: tergm's single chain; `Separable`: the separable step; `Exact(Draw)`: a fresh exact draw ([Exact draws](6-Exact-draws.md)) |
+| `sampler: Sampler` | `Chain`: tergm's single chain; `Separable`: the separable step; `Exact(Draw)`: a fresh exact draw ([Exact draws](6-Exact-draws.md)) |
 | `stop: StopControl` | how many MH proposals: tergm's chain, and the separable step's formation chain |
 | `discordance_fraction` | discordTNT's share of proposals among the dyads toggled earlier in the step, in [0, 1); tergm's chain only |
 
 `Control::default()` is tergm's chain with tergm's defaults and fraction 0.5. EpiModel uses fraction 0 for
-duration-1 networks. A mode that does not fit the model is refused, by `new` and by `set_control`
+duration-1 networks. A sampler that does not fit the model is refused, by `new` and by `set_control`
 (`Error::Unsupported`, or `Error::NotDyadIndependent` and `Error::NumericAttributes` for an exact draw):
 - `Separable` needs a persistence model, dyad-independent;
 - `Exact` needs no persistence model and a dyad-independent formation model (categorical attributes only, by
   types).
 
-Which mode and rule fit which model, and why: [Choosing a sampler](13-Choosing-a-sampler.md).
+Which sampler and rule fit which model, and why: [Choosing a sampler](13-Choosing-a-sampler.md).
 
 ## How many proposals: `StopControl`
 
@@ -70,7 +70,7 @@ enough at 10k and 100k (validated in ergmkit #2). With it, the per-node dynamics
 and 1M. `PerNode` and `Fixed` stop at a number fixed at the start of the step, so where they stop never depends
 on the chain's path.
 
-**Which c.** `calibrate(&Calibration, &mut rng)` measures it for a compiled model, in its mode: many
+**Which c.** `calibrate(&Calibration, &mut rng)` measures it for a compiled model, with its sampler: many
 independent steps from its network at a ladder of numbers per node, against a long reference, compared on
 their formations and dissolutions. [Stopping rules](12-Stopping-rules.md) is a tutorial on the three rules and
 the calibration.
@@ -78,7 +78,7 @@ the calibration.
 ## The separable step
 
 Given y₀, formation acts only on y₀'s non-edges and persistence only on its edges, so the two parts are
-independent. `Mode::Separable` draws them apart:
+independent. `Sampler::Separable` draws them apart:
 - **formation**, exactly by thinning if every term allows it (the draw kept off y₀'s edges); otherwise by MCMC
   over y₀'s non-edges alone (TNT on that subspace), for as long as `stop` says;
 - **persistence** (dyad-independent), exactly: each edge of y₀ persists with probability logistic(η), one
@@ -86,7 +86,7 @@ independent. `Mode::Separable` draws them apart:
 
 Its target is the step's distribution. `src/tests/distribution.rs` checks it exactly on a 4-node network, with
 MCMC formation and with exact formation. Its draws are not tergm's: parity with tergm becomes statistical, and
-tergm's chain stays the parity mode.
+tergm's chain stays the sampler for parity.
 
 **Validated** one step at a time from an EpiModel HIV model's networks at 10k and 100k, 400–1,000 steps per
 method:
@@ -107,7 +107,7 @@ Between steps:
 Without persistence, tergm's chain starts from the previous network and runs the formation model alone. Its
 rule stops long before the network turns over: at 100k nodes, about half of last step's one-off edges survive,
 where the model says almost none should. More proposals help only slowly: 64 per node still keeps 0.7%, against
-0.004% for the exact draw. `Mode::Exact` draws the network afresh at every step
+0.004% for the exact draw. `Sampler::Exact` draws the network afresh at every step
 ([Exact draws](6-Exact-draws.md)), the direct way to the model's distribution.
 
 ## Inside: `DynamicNetwork` and tergm's chain

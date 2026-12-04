@@ -49,7 +49,7 @@ classDiagram
 | `DynamicNetwork` | a step's state: y, the discord set, two degree sequences; a scratch network for the separable step's exact formation | [`src/engine/mod.rs`](../../src/engine/mod.rs) |
 | `Toggle`, `DiscordTnt`, `FormationTnt` | a proposed toggle; the proposals | [`src/engine/proposal.rs`](../../src/engine/proposal.rs) |
 | `PartsScorer` | a toggle's score, from the parts | [`src/engine/scorer.rs`](../../src/engine/scorer.rs) |
-| `Control`, `Mode`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
+| `Control`, `Sampler`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
 | `Calibration`, `CalibrationReport`, `Flow`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
@@ -386,9 +386,9 @@ classDiagram
     class Control {
         stop: StopControl
         discordance_fraction: f64
-        mode: Mode
+        sampler: Sampler
     }
-    class Mode {
+    class Sampler {
         <<enumeration>>
         Chain
         Separable
@@ -419,9 +419,9 @@ classDiagram
         Tergm: TergmStop
         Count: per_node, proposals
     }
-    Control *-- Mode
+    Control *-- Sampler
     Control *-- StopControl
-    Mode *-- Draw
+    Sampler *-- Draw
     StopControl *-- TergmControl
     Control ..> DiscordTnt : set_control
     Control ..> Stop : set_control

@@ -3,7 +3,7 @@
 
 use ergmkit::{
     AttributeColumn, AttributeSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error,
-    Mode, ModelInput, ModelSpec, TermSpec,
+    ModelInput, ModelSpec, Sampler, TermSpec,
 };
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -232,7 +232,7 @@ fn blocks_are_structural_zeros() {
     for draw in [Draw::Types, Draw::Thinning] {
         let columns: Columns = vec![("sex".to_owned(), AttributeColumn::Codes(codes.clone()))];
         let control = Control {
-            mode: Mode::Exact(draw),
+            sampler: Sampler::Exact(draw),
             ..Control::default()
         };
         let mut model = CompiledStergm::new(

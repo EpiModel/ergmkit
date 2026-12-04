@@ -29,7 +29,7 @@ use crate::{
 /// How a compiled STERGM steps.
 ///
 /// With the `serde` feature it reads and writes as data, a field left out
-/// taking its default: `{"mode": "separable", "stop": {"per_node": 2.0}}`.
+/// taking its default: `{"sampler": "separable", "stop": {"per_node": 2.0}}`.
 /// Reading does not check the settings:
 /// [`CompiledStergm::new`](CompiledStergm::new) and
 /// [`set_control`](CompiledStergm::set_control) do.
@@ -48,7 +48,7 @@ pub struct Control {
     /// networks.
     pub discordance_fraction: f64,
     /// tergm's chain, the separable step, or an exact draw.
-    pub mode: Mode,
+    pub sampler: Sampler,
 }
 
 impl Default for Control {
@@ -57,14 +57,14 @@ impl Default for Control {
         Self {
             stop: StopControl::default(),
             discordance_fraction: 0.5,
-            mode: Mode::Chain,
+            sampler: Sampler::Chain,
         }
     }
 }
 
 /// How a time step is drawn.
 ///
-/// More modes may come: match with a wildcard arm. As data (the `serde`
+/// More samplers may come: match with a wildcard arm. As data (the `serde`
 /// feature): `"chain"`, `"separable"`, `{"exact": "thinning"}`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(
@@ -73,23 +73,23 @@ impl Default for Control {
     serde(rename_all = "snake_case")
 )]
 #[non_exhaustive]
-pub enum Mode {
+pub enum Sampler {
     /// tergm's single chain over formation and persistence (discordTNT), or
     /// over the formation model alone on the current network without a
-    /// persistence model (EpiModel's duration-1 networks). The mode for parity
-    /// with tergm, and for a dyad-dependent persistence model.
+    /// persistence model (EpiModel's duration-1 networks). The sampler for
+    /// parity with tergm, and for a dyad-dependent persistence model.
     #[default]
     Chain,
     /// Persistence drawn exactly (one Bernoulli per edge), formation exactly
     /// if every formation term is dyad-independent, otherwise by MCMC over the
     /// non-edges of the previous network. Needs a dyad-independent persistence
-    /// model. The mode for such models outside parity: the step's
+    /// model. The sampler for such models outside parity: the step's
     /// distribution, with at most as many proposals as tergm's chain, often
     /// half.
     Separable,
     /// A fresh exact draw from the formation model at every step, for a
     /// duration-1 network: no persistence model, and a dyad-independent
-    /// formation model. The mode for such networks: tergm's chain from the
+    /// formation model. The sampler for such networks: tergm's chain from the
     /// previous network keeps many of its edges.
     Exact(Draw),
 }
@@ -220,10 +220,10 @@ impl CompiledStergm {
     fn check_control(model: &StergmModel, control: Control) -> Result<(DiscordTnt, Stop), Error> {
         let proposal = DiscordTnt::new(control.discordance_fraction)?;
         let stop = Stop::new(control.stop)?;
-        match control.mode {
-            Mode::Chain => {}
-            Mode::Separable => engine::can_step_separably(model)?,
-            Mode::Exact(draw) => {
+        match control.sampler {
+            Sampler::Chain => {}
+            Sampler::Separable => engine::can_step_separably(model)?,
+            Sampler::Exact(draw) => {
                 if model.persistence.is_some() {
                     return Err(Error::Unsupported(
                         "an exact draw replaces the network at every step: no persistence model",
@@ -241,10 +241,10 @@ impl CompiledStergm {
     ///
     /// If a setting is out of range (`discordance_fraction` outside [0, 1),
     /// tergm's controls, proposals per node not finite and positive, 0 fixed
-    /// proposals), or the mode does not fit the model: the separable step needs
-    /// a dyad-independent persistence model, an exact draw no persistence model
-    /// and a dyad-independent formation model (categorical attributes only, by
-    /// types). Then nothing changes.
+    /// proposals), or the sampler does not fit the model: the separable step
+    /// needs a dyad-independent persistence model, an exact draw no persistence
+    /// model and a dyad-independent formation model (categorical attributes
+    /// only, by types). Then nothing changes.
     pub fn set_control(&mut self, control: Control) -> Result<(), Error> {
         let (proposal, stop) = Self::check_control(&self.model, control)?;
         self.control = control;
@@ -483,7 +483,7 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// tergm's chain ([`Mode::Chain`]) never fails. The others can, on what
+    /// tergm's chain ([`Sampler::Chain`]) never fails. The others can, on what
     /// [`set_control`](Self::set_control) cannot check because it depends on
     /// the coefficients and the nodes, which change after it; the error comes
     /// before any change, so the network is left as it was:
@@ -496,8 +496,8 @@ impl CompiledStergm {
     ///   codes multiply to more than 2^64 ([`Error::Unsupported`]): draw by
     ///   thinning instead.
     pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {
-        match self.control.mode {
-            Mode::Chain => Ok(self.dynamic_network.step_chain(
+        match self.control.sampler {
+            Sampler::Chain => Ok(self.dynamic_network.step_chain(
                 &self.model,
                 &self.parts,
                 &self.attributes,
@@ -505,14 +505,14 @@ impl CompiledStergm {
                 &mut self.stop,
                 rng,
             )),
-            Mode::Separable => self.dynamic_network.step_separable(
+            Sampler::Separable => self.dynamic_network.step_separable(
                 &self.model,
                 &self.parts,
                 &self.attributes,
                 &mut self.stop,
                 rng,
             ),
-            Mode::Exact(draw) => {
+            Sampler::Exact(draw) => {
                 self.dynamic_network.draw_exact(
                     &self.model.formation,
                     self.parts.formation(),
@@ -526,8 +526,8 @@ impl CompiledStergm {
         }
     }
 
-    /// Calibrates the number of proposals per node of this model's steps, in
-    /// its mode: tergm's chain, or the separable step's formation chain (see
+    /// Calibrates the number of proposals per node of this model's steps, with
+    /// its sampler: tergm's chain, or the separable step's formation chain (see
     /// [`Calibration`] and the module `calibration`). Every step starts from
     /// the current state, which does not change: the model should be at
     /// equilibrium, on the network of its fit for instance. Each of the
@@ -545,10 +545,10 @@ impl CompiledStergm {
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         calibration.validate()?;
-        let separable = match self.control.mode {
-            Mode::Chain => false,
-            Mode::Separable if !thinning::can_draw(&self.model.formation) => true,
-            Mode::Separable | Mode::Exact(_) => {
+        let separable = match self.control.sampler {
+            Sampler::Chain => false,
+            Sampler::Separable if !thinning::can_draw(&self.model.formation) => true,
+            Sampler::Separable | Sampler::Exact(_) => {
                 return Err(Error::Unsupported(
                     "calibration: the steps of this model make no proposals",
                 ));

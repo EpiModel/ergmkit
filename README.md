@@ -20,13 +20,13 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 
 | setting | values |
 |---|---|
-| `mode` (`Mode`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
+| `sampler` (`Sampler`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
 | `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
 [Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
 
-| case | `mode` | `stop` |
+| case | `sampler` | `stop` |
 |---|---|---|
 | parity with tergm | `Chain` | `Tergm` (the default) |
 | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
@@ -34,7 +34,7 @@ networks, and updates its precomputed parts in place. How it steps is its `Contr
 | duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
 | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 
-c is a number of proposals per node from `calibrate`, once per model, in the mode the simulation uses.
+c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
 
 The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
 through the code.
@@ -216,7 +216,7 @@ src/
   spec.rs         the language: ModelSpec, AttributeSpec, TermSpec, BlockSpec, AttributeColumn and Columns;
                   ergm's names, coefficients by name, change statistics, JSON with `serde`; the attribute
                   table from named columns (GivenColumns: the one intake of columns)
-  compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Mode and Draw
+  compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Sampler and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
   error.rs        Error: everything the checks reject
   dyad.rs         Dyad (unordered pair, smaller id first)
@@ -274,7 +274,7 @@ examples/
   tergm's, so parity with tergm is statistical.
 - **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
   keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
-  duration-1 networks, but no control reaches it. It stays until it is either made a mode (a fallback for
+  duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for
   dyad-dependent duration-1 models) or dropped.
 - **R:** the package ergmkit, in its own repository (ergmkit-R).
 - **Changes** between versions: `CHANGELOG.md`.

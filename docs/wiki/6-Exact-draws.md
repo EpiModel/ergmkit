@@ -4,11 +4,11 @@
 logistic(η). Such a network can be drawn exactly, without MCMC, in time proportional to the nodes and the
 edges, not the n²/2 dyads.
 
-**For users:** a model compiled without persistence and with `Control { mode: Mode::Exact(draw), .. }` replaces
-its network with a fresh exact draw at every `step` (which returns 0 proposals): `Draw::Thinning` (the default)
-or `Draw::Types`. The formation model must be dyad-independent (`Error::NotDyadIndependent`), and for a draw by
-types read categorical attributes only (`Error::NumericAttributes`). The separable step uses the thinning draw
-for its formation part when the formation model allows it.
+**For users:** a model compiled without persistence and with `Control { sampler: Sampler::Exact(draw), .. }`
+replaces its network with a fresh exact draw at every `step` (which returns 0 proposals): `Draw::Thinning` (the
+default) or `Draw::Types`. The formation model must be dyad-independent (`Error::NotDyadIndependent`), and for a
+draw by types read categorical attributes only (`Error::NumericAttributes`). The separable step uses the
+thinning draw for its formation part when the formation model allows it.
 
 ## By node types: `Draw::Types`
 

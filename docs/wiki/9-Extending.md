@@ -107,7 +107,7 @@ from step 1. Each network's model is compiled on its t0 network.
 **The alternative: a reset with the API as it is.** A separate model per network is compiled once with the
 cross-sectional coefficients and no persistence model, then stepped once. Without a persistence model, the
 formation model is scored on the network itself, so the step is an ERGM chain.
-- **A dyad-independent model** is drawn exactly (`Mode::Exact`, [Exact draws](6-Exact-draws.md)).
+- **A dyad-independent model** is drawn exactly (`Sampler::Exact`, [Exact draws](6-Exact-draws.md)).
 - **A dyad-dependent model** runs a chain from the empty network, so no old edge survives. It uses
   `discordance_fraction` 0 and `StopControl::PerNode`.
 - **The check, against ergm.** At 10k, the draws were compared with ergm's long chain from each model (1000
