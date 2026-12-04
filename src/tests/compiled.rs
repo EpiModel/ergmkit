@@ -11,7 +11,7 @@ use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMa
 use crate::engine::DiscordTnt;
 use crate::{
     AttributeColumn, AttributeSpec, Attributes, Coefs, Columns, CompiledStergm, Control, Dyad,
-    DynamicNetwork, EtaParts, Mode, Model, ModelInput, ModelSpec, StergmEtaParts, StergmModel,
+    DynamicNetwork, EtaParts, Model, ModelInput, ModelSpec, Sampler, StergmEtaParts, StergmModel,
     StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
@@ -291,15 +291,15 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
 
     let mut reference = DynamicNetwork::new(pop.n(), []);
     let (formation_spec, persistence_spec) = specs(big);
-    let mode = if separable {
-        Mode::Separable
+    let sampler = if separable {
+        Sampler::Separable
     } else {
-        Mode::Chain
+        Sampler::Chain
     };
     let ctl = Control {
         stop: StopControl::Tergm(control),
         discordance_fraction: df,
-        mode,
+        sampler,
     };
     let mut compiled = CompiledStergm::new(
         ModelInput::new(&formation_spec, &formation_coefs),
@@ -474,7 +474,7 @@ fn a_separable_step_from_a_complete_network_only_dissolves() {
         .flat_map(|i| (i + 1..n).map(move |j| Dyad::new(i, j)))
         .collect();
     let control = Control {
-        mode: Mode::Separable,
+        sampler: Sampler::Separable,
         ..Control::default()
     };
     for (coef, seed) in [(1.0, 1), (1.0, 2), (f64::NEG_INFINITY, 3)] {

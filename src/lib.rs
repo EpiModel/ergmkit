@@ -16,7 +16,7 @@
 //!   model kept from step to step, and [`CompiledStergm::step`] runs a time
 //!   step. Between steps it takes new coefficients, attributes, departures and
 //!   arrivals. How it steps is its [`Control`]: tergm's chain, the separable
-//!   step, or an exact draw ([`Mode`]), and how many proposals
+//!   step, or an exact draw ([`Sampler`]), and how many proposals
 //!   ([`StopControl`]).
 //!   [`CompiledStergm::calibrate`] measures how many proposals per node its
 //!   steps need ([`Calibration`]);
@@ -27,7 +27,7 @@
 //! Which sampler fits which model, with c from
 //! [`CompiledStergm::calibrate`] (the wiki's "Choosing a sampler" says why):
 //!
-//! | case | [`Mode`] | [`StopControl`] |
+//! | case | [`Sampler`] | [`StopControl`] |
 //! |---|---|---|
 //! | parity with tergm | `Chain` | `Tergm` (the default) |
 //! | a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
@@ -83,7 +83,7 @@
 //! The [wiki](https://github.com/EpiModel/ergmkit/tree/main/docs/wiki) walks
 //! through both.
 //!
-//! The enums that may grow ([`Error`], [`TermSpec`], [`Mode`], [`Draw`],
+//! The enums that may grow ([`Error`], [`TermSpec`], [`Sampler`], [`Draw`],
 //! [`StopControl`]) are non-exhaustive: a `match` on one needs a wildcard arm.
 //! With the `serde` feature, the specs, the controls and the calibration's
 //! settings read and write as data, and its report writes.
@@ -101,7 +101,7 @@ pub mod spec;
 mod tests;
 
 pub use calibration::{Calibration, CalibrationReport, Candidate, Flow};
-pub use compiled::{CompiledStergm, Control, Draw, Mode, ModelInput};
+pub use compiled::{CompiledStergm, Control, Draw, ModelInput, Sampler};
 pub use dyad::Dyad;
 pub use engine::{StopControl, TergmControl};
 pub use error::Error;

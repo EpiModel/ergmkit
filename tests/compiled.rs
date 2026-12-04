@@ -4,8 +4,8 @@
 //! model refuses.
 
 use ergmkit::{
-    AttributeColumn, AttributeSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
-    ModelInput, ModelSpec, StopControl, TergmControl, TermSpec,
+    AttributeColumn, AttributeSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error,
+    ModelInput, ModelSpec, Sampler, StopControl, TergmControl, TermSpec,
 };
 use rand::RngExt;
 use rand::SeedableRng;
@@ -258,7 +258,7 @@ fn specs_give_the_reference_chains() {
         let control = Control {
             stop,
             discordance_fraction: df,
-            mode: Mode::Chain,
+            sampler: Sampler::Chain,
         };
         let persistence = persistence_coefs
             .as_deref()
@@ -337,23 +337,23 @@ fn controls_must_fit_the_model() {
             control,
         )
     };
-    let mode = |mode: Mode| Control {
-        mode,
+    let sampler = |sampler: Sampler| Control {
+        sampler,
         ..Control::default()
     };
-    assert!(new(true, mode(Mode::Separable)).is_ok());
+    assert!(new(true, sampler(Sampler::Separable)).is_ok());
     assert!(matches!(
-        new(false, mode(Mode::Separable)),
+        new(false, sampler(Sampler::Separable)),
         Err(Error::Unsupported(_))
     ));
-    assert!(new(false, mode(Mode::Exact(Draw::Thinning))).is_ok());
+    assert!(new(false, sampler(Sampler::Exact(Draw::Thinning))).is_ok());
     assert!(matches!(
-        new(true, mode(Mode::Exact(Draw::Thinning))),
+        new(true, sampler(Sampler::Exact(Draw::Thinning))),
         Err(Error::Unsupported(_))
     ));
     // absdiff reads a numeric attribute: no draw by types
     assert!(matches!(
-        new(false, mode(Mode::Exact(Draw::Types))),
+        new(false, sampler(Sampler::Exact(Draw::Types))),
         Err(Error::NumericAttributes)
     ));
     let bad = [
@@ -380,7 +380,7 @@ fn controls_must_fit_the_model() {
     let mut model = new(true, Control::default()).unwrap();
     assert!(
         model
-            .set_control(mode(Mode::Exact(Draw::Thinning)))
+            .set_control(sampler(Sampler::Exact(Draw::Thinning)))
             .is_err()
     );
     assert_eq!(model.control(), Control::default());
@@ -509,7 +509,7 @@ fn exact_draws_follow_the_population() {
     );
     for draw in [Draw::Thinning, Draw::Types] {
         let control = Control {
-            mode: Mode::Exact(draw),
+            sampler: Sampler::Exact(draw),
             ..Control::default()
         };
         let codes = AttributeColumn::Codes((0..400).map(|v| v % 3).collect());
@@ -588,10 +588,10 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
     let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     for separable in [false, true] {
         let control = Control {
-            mode: if separable {
-                Mode::Separable
+            sampler: if separable {
+                Sampler::Separable
             } else {
-                Mode::Exact(Draw::Thinning)
+                Sampler::Exact(Draw::Thinning)
             },
             ..Control::default()
         };
@@ -749,18 +749,18 @@ fn controls_round_trip_as_json() {
         StopControl::PerNode(2.5),
         StopControl::Fixed(5000),
     ];
-    let every_mode = [
-        Mode::Chain,
-        Mode::Separable,
-        Mode::Exact(Draw::Thinning),
-        Mode::Exact(Draw::Types),
+    let every_sampler = [
+        Sampler::Chain,
+        Sampler::Separable,
+        Sampler::Exact(Draw::Thinning),
+        Sampler::Exact(Draw::Types),
     ];
     for stop in stops {
-        for mode in every_mode {
+        for sampler in every_sampler {
             let control = Control {
                 stop,
                 discordance_fraction: 0.25,
-                mode,
+                sampler,
             };
             let text = serde_json::to_string(&control).unwrap();
             let back: Control = serde_json::from_str(&text).unwrap();
@@ -769,17 +769,18 @@ fn controls_round_trip_as_json() {
     }
     let control = Control {
         stop: StopControl::PerNode(2.0),
-        mode: Mode::Exact(Draw::Types),
+        sampler: Sampler::Exact(Draw::Types),
         ..Control::default()
     };
     assert_eq!(
         serde_json::to_string(&control).unwrap(),
-        r#"{"stop":{"per_node":2.0},"discordance_fraction":0.5,"mode":{"exact":"types"}}"#
+        r#"{"stop":{"per_node":2.0},"discordance_fraction":0.5,"sampler":{"exact":"types"}}"#
     );
     let partial: Control =
-        serde_json::from_str(r#"{"mode": "separable", "stop": {"tergm": {"pval": 0.1}}}"#).unwrap();
+        serde_json::from_str(r#"{"sampler": "separable", "stop": {"tergm": {"pval": 0.1}}}"#)
+            .unwrap();
     let expected = Control {
-        mode: Mode::Separable,
+        sampler: Sampler::Separable,
         stop: StopControl::Tergm(TergmControl {
             pval: 0.1,
             ..TergmControl::default()
@@ -792,8 +793,8 @@ fn controls_round_trip_as_json() {
         Control::default()
     );
     for bad in [
-        r#"{"mode": "chain", "burnin": 3}"#,
-        r#"{"mode": "exact"}"#,
+        r#"{"sampler": "chain", "burnin": 3}"#,
+        r#"{"sampler": "exact"}"#,
         r#"{"stop": {"tergm": {"pvalue": 0.1}}}"#,
     ] {
         assert!(serde_json::from_str::<Control>(bad).is_err(), "{bad}");

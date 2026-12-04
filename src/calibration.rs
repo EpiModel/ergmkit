@@ -56,7 +56,7 @@
 //!
 //! The code follows these stages.
 //! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
-//! its mode makes proposals and calls `Calibration::run`, which takes the
+//! its sampler makes proposals and calls `Calibration::run`, which takes the
 //! flows of a step (`Flows`), makes the replicates (`Steps::replicate`: one
 //! step, read at every candidate on the way to the reference), accumulates
 //! their moments (`Tally`), and decides (`Calibration::report`).
