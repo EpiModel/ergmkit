@@ -125,11 +125,15 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     let needed = report.flows[1].needed.unwrap();
     assert!(needed > u64::from(n), "{needed}");
     assert_eq!(
-        report.rungs.iter().map(|r| r.passes).collect::<Vec<_>>(),
+        report
+            .candidates
+            .iter()
+            .map(|c| c.passes)
+            .collect::<Vec<_>>(),
         [false, false, true, true]
     );
-    assert!(!report.rungs[2].equivalent[1]);
-    assert!(report.rungs[0].lower[2].is_nan());
+    assert!(!report.candidates[2].equivalent[1]);
+    assert!(report.candidates[0].lower[2].is_nan());
     assert_eq!(report.threshold, Some(1.0));
     assert_eq!(report.per_node, Some(2.0));
 
@@ -142,7 +146,11 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     ];
     let report = decide(&candidates);
     assert_eq!(
-        report.rungs.iter().map(|r| r.passes).collect::<Vec<_>>(),
+        report
+            .candidates
+            .iter()
+            .map(|c| c.passes)
+            .collect::<Vec<_>>(),
         [false, true, false, true]
     );
     assert_eq!(report.threshold, Some(0.5));
@@ -164,9 +172,9 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     };
     let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
     let paired = one.report(names.clone(), &reference, &c, &d);
-    assert!(paired.rungs[0].passes);
+    assert!(paired.candidates[0].passes);
     assert!(
-        (paired.rungs[0].upper[0] - paired.rungs[0].lower[0]) < 0.003,
+        (paired.candidates[0].upper[0] - paired.candidates[0].lower[0]) < 0.003,
         "{paired:?}"
     );
     // no flow resolved: no threshold

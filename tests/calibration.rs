@@ -88,7 +88,7 @@ fn too_few_proposals_fall_short() {
     );
 
     // 8 proposals per step cannot make 19 formations and as many dissolutions
-    let short = &report.rungs[0];
+    let short = &report.candidates[0];
     assert!(
         !short.passes && short.mean[0] < 0.5 * report.flows[0].mean,
         "{short:?}"
@@ -245,16 +245,16 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         close(&flows, &mean(reference[0], reference[1])),
         "{flows:?} {reference:?}"
     );
-    for (rung, &c) in report.rungs.iter().zip(&calibration.ladder) {
+    for (candidate, &c) in report.candidates.iter().zip(&calibration.ladder) {
         let mut rng = first.clone();
         let one = step_flows(c, &mut rng);
         let mut rng = first.clone();
         step_flows(4.0, &mut rng);
         let two = step_flows(c, &mut rng);
         assert!(
-            close(&rung.mean, &mean(one, two)),
+            close(&candidate.mean, &mean(one, two)),
             "{c}: {:?} {one:?} {two:?}",
-            rung.mean
+            candidate.mean
         );
     }
 }

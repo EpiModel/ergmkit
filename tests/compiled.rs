@@ -820,7 +820,7 @@ fn controls_round_trip_as_json() {
             ..Calibration::default()
         }
     );
-    assert!(serde_json::from_str::<Calibration>(r#"{"rungs": [1]}"#).is_err());
+    assert!(serde_json::from_str::<Calibration>(r#"{"candidates": [1]}"#).is_err());
     // reading does not check the settings: `validate` does
     let unchecked: Calibration = serde_json::from_str(r#"{"replicates": 1}"#).unwrap();
     assert!(matches!(
@@ -846,7 +846,7 @@ fn controls_round_trip_as_json() {
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(1))
         .unwrap();
     let json: serde_json::Value = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["rungs"].as_array().unwrap().len(), 2);
-    assert_eq!(json["rungs"][0]["per_node"], 0.5);
+    assert_eq!(json["candidates"].as_array().unwrap().len(), 2);
+    assert_eq!(json["candidates"][0]["per_node"], 0.5);
     assert_eq!(json["flows"][0]["name"], "formation: edges");
 }
