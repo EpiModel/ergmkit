@@ -547,9 +547,9 @@ impl ModelSpec {
         }
     }
 
-    /// The codes of `labels` among the levels of `attr`.
-    fn codes(&self, attr: &str, labels: &[String]) -> Result<Vec<u32>, Error> {
-        let levels = self.categorical(attr)?;
+    /// The codes of `labels` among the levels of `name`.
+    fn codes(&self, name: &str, labels: &[String]) -> Result<Vec<u32>, Error> {
+        let levels = self.categorical(name)?;
         labels
             .iter()
             .map(|l| {
@@ -557,7 +557,7 @@ impl ModelSpec {
                     .iter()
                     .position(|m| m == l)
                     .map(|k| k as u32)
-                    .ok_or_else(|| invalid(format!("attribute `{attr}` has no level `{l}`")))
+                    .ok_or_else(|| invalid(format!("attribute `{name}` has no level `{l}`")))
             })
             .collect()
     }
