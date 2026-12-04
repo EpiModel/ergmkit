@@ -471,7 +471,7 @@ classDiagram
     }
     class CalibrationReport {
         flows: Vec~Flow~
-        rungs: Vec~Candidate~
+        candidates: Vec~Candidate~
         threshold: Option~f64~
         per_node: Option~f64~
     }

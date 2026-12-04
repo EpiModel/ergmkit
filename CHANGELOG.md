@@ -45,7 +45,8 @@ The first release.
   breaking change.
 - **Controls as data:** with the `serde` feature, `Control`, `Mode`, `Draw`, `StopControl`, `TergmControl` and
   `Calibration` read and write (a field left out takes its default, an unknown one is an error), and a
-  calibration's report writes.
+  calibration's report writes: `flows`, `candidates` (one per number of the ladder), `threshold` and
+  `per_node`.
 - **Reproducible chains:** on one platform, the same seed, inputs, ergmkit version and dependency versions
   give the same chain. Across platforms, versions and dependency updates, chains are statistically equivalent:
   they sample the same distributions, which the statistical tests check on Linux, macOS and Windows. They are
