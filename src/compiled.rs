@@ -301,7 +301,7 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Updates the parts that read the categorical attribute `id`, after
+    /// Updates the parts that read the categorical column `id`, after
     /// it changed at `nodes`.
     fn refresh(&mut self, id: CatId, nodes: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
