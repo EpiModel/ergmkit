@@ -63,13 +63,13 @@ impl<'a> PartsScorer<'a> {
             degrees,
             attributes: self.attributes,
         };
-        let ip = parts.eta(
+        let eta = parts.eta(
             model,
             &view,
             toggle.dyad,
             toggle.in_network,
             &mut self.changes[..model.len()],
         );
-        if toggle.in_network { -ip } else { ip }
+        if toggle.in_network { -eta } else { eta }
     }
 }
