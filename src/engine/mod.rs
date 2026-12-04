@@ -266,11 +266,13 @@ impl DynamicNetwork {
         rng: &mut (impl Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> Result<u32, Error> {
-        let (Some(pm), Some(pp)) = (&model.persistence, parts.persistence()) else {
+        let (Some(persistence), Some(persistence_parts)) =
+            (&model.persistence, parts.persistence())
+        else {
             panic!("a separable step needs a persistence model");
         };
         debug_assert!(
-            pm.is_dyad_independent(),
+            persistence.is_dyad_independent(),
             "a separable step needs a dyad-independent persistence model"
         );
         let n_mh = if thinning::can_draw(&model.formation) {
@@ -279,7 +281,7 @@ impl DynamicNetwork {
         } else {
             self.form_by_chain(model, parts, attributes, stop, rng, &mut observe)
         };
-        self.dissolve_exactly(pm, pp, attributes, rng);
+        self.dissolve_exactly(persistence, persistence_parts, attributes, rng);
         self.end_step();
         Ok(n_mh)
     }
