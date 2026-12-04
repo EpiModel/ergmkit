@@ -149,7 +149,7 @@ pub struct CompiledStergm {
     persistence: Option<ModelSpec>,
     model: StergmModel,
     parts: StergmEtaParts,
-    attrs: Attributes,
+    attributes: Attributes,
     dynamic_network: DynamicNetwork,
     control: Control,
     proposal: DiscordTnt,
@@ -189,10 +189,10 @@ impl CompiledStergm {
         let specs: Vec<&ModelSpec> = std::iter::once(formation.spec)
             .chain(persistence.map(|p| p.spec))
             .collect();
-        let attrs = attribute_table(&specs, n_nodes as usize, columns)?;
+        let attributes = attribute_table(&specs, n_nodes as usize, columns)?;
         let model = StergmModel {
-            formation: formation.spec.build(&attrs)?,
-            persistence: persistence.map(|p| p.spec.build(&attrs)).transpose()?,
+            formation: formation.spec.build(&attributes)?,
+            persistence: persistence.map(|p| p.spec.build(&attributes)).transpose()?,
         };
         let persistence_values = persistence
             .map(|p| p.spec.model_coefs(p.coefs))
@@ -200,14 +200,14 @@ impl CompiledStergm {
         let formation_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
         let dynamic_network = DynamicNetwork::of(Network::checked(n_nodes, edges)?);
-        let parts = StergmEtaParts::new(&model, &coefs, &attrs);
+        let parts = StergmEtaParts::new(&model, &coefs, &attributes);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
             formation: formation.spec.clone(),
             persistence: persistence.map(|p| p.spec.clone()),
             model,
             parts,
-            attrs,
+            attributes,
             dynamic_network,
             control,
             proposal,
@@ -296,17 +296,17 @@ impl CompiledStergm {
             ));
         }
         for ((p, m), c) in self.parts.each_with(&self.model).zip(coefs.each()) {
-            p.set_coefs(m, &self.attrs, c);
+            p.set_coefs(m, &self.attributes, c);
         }
         Ok(())
     }
 
-    /// Updates the parts that read the categorical attribute `attr`, after
+    /// Updates the parts that read the categorical column `id`, after
     /// it changed at `nodes`.
-    fn refresh(&mut self, attr: CatId, nodes: &[u32]) {
+    fn refresh(&mut self, id: CatId, nodes: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
-            if p.reads(m, attr) {
-                p.refresh(m, &self.attrs, nodes);
+            if p.reads(m, id) {
+                p.refresh(m, &self.attributes, nodes);
             }
         }
     }
@@ -315,7 +315,7 @@ impl CompiledStergm {
     /// ids, in order) and the arrivals after them.
     fn renumber(&mut self, kept: &[u32]) {
         for (p, m) in self.parts.each_with(&self.model) {
-            p.renumber(m, &self.attrs, kept);
+            p.renumber(m, &self.attributes, kept);
         }
     }
 
@@ -327,16 +327,16 @@ impl CompiledStergm {
     /// If the model reads no categorical attribute `name`, or the codes do not
     /// cover the nodes or are out of range (then nothing changes).
     pub fn set_codes(&mut self, name: &str, codes: Vec<u32>) -> Result<(), Error> {
-        let attr = self.attrs.get_categorical(name)?;
-        let old = self.attrs.codes(attr.id).to_vec();
-        self.attrs.set_codes(attr, codes)?;
-        let new = self.attrs.codes(attr.id);
+        let attribute = self.attributes.get_categorical(name)?;
+        let old = self.attributes.codes(attribute.id).to_vec();
+        self.attributes.set_codes(attribute, codes)?;
+        let new = self.attributes.codes(attribute.id);
         let changed: Vec<u32> = (0..old.len())
             .filter(|&v| old[v] != new[v])
             .map(|v| v as u32)
             .collect();
         if !changed.is_empty() {
-            self.refresh(attr.id, &changed);
+            self.refresh(attribute.id, &changed);
         }
         Ok(())
     }
@@ -351,9 +351,9 @@ impl CompiledStergm {
     /// differ in length, a node is outside the population or a code out of
     /// range (then nothing changes).
     pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
-        let attr = self.attrs.get_categorical(name)?;
-        self.attrs.set_codes_at(attr, nodes, codes)?;
-        self.refresh(attr.id, nodes);
+        let attribute = self.attributes.get_categorical(name)?;
+        self.attributes.set_codes_at(attribute, nodes, codes)?;
+        self.refresh(attribute.id, nodes);
         Ok(())
     }
 
@@ -365,14 +365,14 @@ impl CompiledStergm {
     /// If the model reads no numeric attribute `name`, or the values do not
     /// cover the nodes or are not finite (then nothing changes).
     pub fn set_values(&mut self, name: &str, values: Vec<f64>) -> Result<(), Error> {
-        let attr = self.attrs.get_numeric(name)?;
-        if self.attrs.values(attr.id) == values.as_slice() {
+        let attribute = self.attributes.get_numeric(name)?;
+        if self.attributes.values(attribute.id) == values.as_slice() {
             return Ok(());
         }
-        self.attrs.insert_numeric(name, values)?;
+        self.attributes.insert_numeric(name, values)?;
         // the nodal values only: a numeric attribute makes no node type
         for (p, m) in self.parts.each_with(&self.model) {
-            p.refresh_nodal(m, &self.attrs);
+            p.refresh_nodal(m, &self.attributes);
         }
         Ok(())
     }
@@ -386,12 +386,12 @@ impl CompiledStergm {
     /// If an id is outside the population or repeated, or fewer than 2 nodes
     /// would remain (then nothing changes).
     pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
-        let kept = kept_nodes(self.attrs.n_nodes(), ids)?;
+        let kept = kept_nodes(self.attributes.n_nodes(), ids)?;
         if kept.len() < 2 {
             return Err(Error::TooFewNodes(kept.len() as u32));
         }
         self.dynamic_network.keep_nodes(&kept);
-        self.attrs = self.attrs.subset(&kept);
+        self.attributes = self.attributes.subset(&kept);
         self.renumber(&kept);
         Ok(())
     }
@@ -406,10 +406,11 @@ impl CompiledStergm {
     /// code or value out of range, or the population would pass `u32::MAX`
     /// nodes ([`Error::TooManyNodes`]); then nothing changes.
     pub fn add_nodes(&mut self, n_new: u32, columns: Columns) -> Result<(), Error> {
-        check_n_nodes(self.attrs.n_nodes(), n_new)?;
+        check_n_nodes(self.attributes.n_nodes(), n_new)?;
         let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
-        let kept: Vec<u32> = (0..self.attrs.n_nodes() as u32).collect();
-        self.attrs.push_nodes(n_new as usize, &codes, &values)?;
+        let kept: Vec<u32> = (0..self.attributes.n_nodes() as u32).collect();
+        self.attributes
+            .push_nodes(n_new as usize, &codes, &values)?;
         self.dynamic_network.add_nodes(n_new);
         self.renumber(&kept);
         Ok(())
@@ -433,16 +434,16 @@ impl CompiledStergm {
         columns: Columns,
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<(), Error> {
-        let kept = kept_nodes(self.attrs.n_nodes(), deleted)?;
+        let kept = kept_nodes(self.attributes.n_nodes(), deleted)?;
         check_n_nodes(kept.len(), n_new)?;
         let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
-        let mut attrs = self.attrs.subset(&kept);
-        attrs.push_nodes(n_new as usize, &codes, &values)?;
-        if attrs.n_nodes() < 2 {
-            return Err(Error::TooFewNodes(attrs.n_nodes() as u32));
+        let mut attributes = self.attributes.subset(&kept);
+        attributes.push_nodes(n_new as usize, &codes, &values)?;
+        if attributes.n_nodes() < 2 {
+            return Err(Error::TooFewNodes(attributes.n_nodes() as u32));
         }
-        let network = Network::checked(attrs.n_nodes() as u32, edges)?;
-        self.attrs = attrs;
+        let network = Network::checked(attributes.n_nodes() as u32, edges)?;
+        self.attributes = attributes;
         self.renumber(&kept);
         self.dynamic_network = DynamicNetwork::of(network);
         Ok(())
@@ -452,7 +453,10 @@ impl CompiledStergm {
     /// ones (codes), then the numeric ones (values). Without arrivals, the
     /// columns may be left out.
     fn arrivals(&self, columns: Columns, n_new: u32) -> Result<Arrivals, Error> {
-        let (categorical, numeric) = (self.attrs.categorical_names(), self.attrs.numeric_names());
+        let (categorical, numeric) = (
+            self.attributes.categorical_names(),
+            self.attributes.numeric_names(),
+        );
         let mut given = GivenColumns::new(columns, |name| {
             categorical.contains(&name) || numeric.contains(&name)
         })?;
@@ -496,7 +500,7 @@ impl CompiledStergm {
             Mode::Chain => Ok(self.dynamic_network.step_chain(
                 &self.model,
                 &self.parts,
-                &self.attrs,
+                &self.attributes,
                 &self.proposal,
                 &mut self.stop,
                 rng,
@@ -504,7 +508,7 @@ impl CompiledStergm {
             Mode::Separable => self.dynamic_network.step_separable(
                 &self.model,
                 &self.parts,
-                &self.attrs,
+                &self.attributes,
                 &mut self.stop,
                 rng,
             ),
@@ -512,7 +516,7 @@ impl CompiledStergm {
                 self.dynamic_network.draw_exact(
                     &self.model.formation,
                     self.parts.formation(),
-                    &self.attrs,
+                    &self.attributes,
                     draw,
                     &mut self.cache,
                     rng,
@@ -554,7 +558,7 @@ impl CompiledStergm {
         let steps = Steps {
             model: &self.model,
             parts: &self.parts,
-            attrs: &self.attrs,
+            attributes: &self.attributes,
             dynamic_network: &self.dynamic_network,
             proposal: &self.proposal,
             separable,
@@ -569,7 +573,7 @@ impl CompiledStergm {
 
     /// The number of nodes.
     pub fn n_nodes(&self) -> u32 {
-        self.attrs.n_nodes() as u32
+        self.attributes.n_nodes() as u32
     }
 
     /// The formation model's spec.

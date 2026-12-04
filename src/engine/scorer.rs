@@ -13,18 +13,18 @@ use crate::{Attributes, Model, StergmModel};
 pub(crate) struct PartsScorer<'a> {
     model: &'a StergmModel,
     parts: &'a StergmEtaParts,
-    attrs: &'a Attributes,
+    attributes: &'a Attributes,
     // zero between calls
     scratch: Vec<f64>,
 }
 
 impl<'a> PartsScorer<'a> {
-    /// The scorer of `model` with its `parts`, on the population of `attrs`:
-    /// made for a step, it borrows them.
+    /// The scorer of `model` with its `parts`, on the population of
+    /// `attributes`: made for a step, it borrows them.
     pub(crate) fn new(
         model: &'a StergmModel,
         parts: &'a StergmEtaParts,
-        attrs: &'a Attributes,
+        attributes: &'a Attributes,
     ) -> Self {
         let len = model
             .formation
@@ -33,7 +33,7 @@ impl<'a> PartsScorer<'a> {
         Self {
             model,
             parts,
-            attrs,
+            attributes,
             scratch: vec![0.0; len],
         }
     }
@@ -61,7 +61,7 @@ impl<'a> PartsScorer<'a> {
         };
         let view = NetworkView {
             degrees,
-            attrs: self.attrs,
+            attributes: self.attributes,
         };
         let ip = parts.eta(
             model,

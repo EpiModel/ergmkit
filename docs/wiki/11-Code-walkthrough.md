@@ -31,9 +31,9 @@ week.
     unknown fields), then `ModelSpec::validate`;
   - `columns(spec, attrs, levels)`: per attribute, `spec_levels` builds a `Levels` encoder from the R levels,
     and `column` codes the raw values as R's `match()` would (`Levels::encode`: numbers, strings, logicals,
-    factors) into an `AttrColumn::Codes`, or reads a numeric one into `AttrColumn::Values`. The result is
-    `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation spec
-    already has them;
+    factors) into an `AttributeColumn::Codes`, or reads a numeric one into `AttributeColumn::Values`. The
+    result is `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation
+    spec already has them;
   - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
     errors name R's ids;
   - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the ids and the attributes' levels (for
@@ -52,9 +52,9 @@ Everything after this point is the crate.
    - matches the columns by name (`spec::GivenColumns`, which the arrivals of `add_nodes` and `rebuild` go
      through too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
      twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
-   - fills an `Attributes` table (*src/compile/attrs.rs*): `insert_categorical` (name, number of levels,
+   - fills an `Attributes` table (*src/compile/attributes.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
-2. `ModelSpec::build(&attrs)` in *src/spec.rs*, for each spec
+2. `ModelSpec::build(&attributes)` in *src/spec.rs*, for each spec
    - one `AnyTerm` per `TermSpec`: `TermSpec::NodeMatch { diff: true }` becomes `NodeMatch::diff(age)`,
      `Concurrent` becomes `DegRange::concurrent()`, and so on (*src/compile/term/*);
    - then one `NodeMix` per block;
@@ -69,9 +69,9 @@ Everything after this point is the crate.
    - `DynamicNetwork::of(network)` in *src/engine/mod.rs*: y (the checked network, then `track_degrees`), an
      empty discord set, and two `Degrees` (one degree per node, no edges): those of y ∪ y₀ and y ∩ y₀, both
      equal to y's between steps.
-5. The parts: `StergmEtaParts::new(&model, &coefs, &attrs)` in *src/compile/parts.rs*, one
+5. The parts: `StergmEtaParts::new(&model, &coefs, &attributes)` in *src/compile/parts.rs*, one
    `EtaParts` per model
-   - `EtaDecomposition::new(model, attrs, coefs)`: each term's `split()` says where it goes:
+   - `EtaDecomposition::new(model, attributes, coefs)`: each term's `split()` says where it goes:
 
      | term | `split()` | part |
      |---|---|---|
@@ -106,7 +106,7 @@ Everything after this point is the crate.
 
 ### `Mode::Chain`: tergm's chain
 
-- `DynamicNetwork::step_chain(model, parts, attrs, proposal, stop, rng)` in *src/engine/mod.rs*
+- `DynamicNetwork::step_chain(model, parts, attributes, proposal, stop, rng)` in *src/engine/mod.rs*
   - `PartsScorer::new` in *src/engine/scorer.rs*: the models, the parts, the attributes, and a scratch vector
     for the remainder's change statistics;
   - `chain(scorer, proposal, stop, rng)`:
@@ -138,7 +138,7 @@ The returned count is the number of proposals.
 
 ### `Mode::Separable`
 
-- `DynamicNetwork::step_separable(model, parts, attrs, stop, rng)` in *src/engine/mod.rs*
+- `DynamicNetwork::step_separable(model, parts, attributes, stop, rng)` in *src/engine/mod.rs*
   1. **Formation.** If `thinning::can_draw(&model.formation)` (every term splits), an exact draw
      (`form_exactly`): `thinning::draw_thinned` into a `Network` kept for that, on the formation parts, and
      each drawn dyad that is not an edge of y₀ is toggled in as formed. Otherwise (`form_by_chain`) the chain
@@ -154,8 +154,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
 
 ### `Mode::Exact(draw)`
 
-- `DynamicNetwork::draw_exact(model, parts, attrs, draw, cache, rng)` in *src/engine/mod.rs*, on the formation
-  model
+- `DynamicNetwork::draw_exact(model, parts, attributes, draw, cache, rng)` in *src/engine/mod.rs*, on the
+  formation model
   - `Draw::Types` → `draw_dyadindep_cached` in *src/engine/dyadindep.rs*:
     - `Types::of`: nodes grouped by their tuple of every attribute the model reads, types in order of first
       appearance;

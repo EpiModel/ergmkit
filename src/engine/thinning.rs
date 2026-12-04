@@ -63,7 +63,7 @@ pub(crate) fn draw_dyadindep_thinned(
     network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
@@ -72,8 +72,8 @@ pub(crate) fn draw_dyadindep_thinned(
     draw_thinned(
         network,
         model,
-        &EtaParts::new(model, attrs, coefs),
-        attrs,
+        &EtaParts::new(model, attributes, coefs),
+        attributes,
         rng,
     )
 }
@@ -93,7 +93,7 @@ pub(crate) fn draw_thinned(
     network: &mut Network,
     model: &Model,
     parts: &EtaParts,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u64, Error> {
     if !can_draw(model) {
@@ -108,7 +108,7 @@ pub(crate) fn draw_thinned(
         table.iter().copied().fold(f64::NEG_INFINITY, f64::max)
     };
     for (term, range) in parts.terms_of(model, Part::Residual) {
-        bound += term.eta_bound(attrs, &coefs.values()[range]);
+        bound += term.eta_bound(attributes, &coefs.values()[range]);
     }
     let n = network.n_nodes();
     let constant = parts.constant();
@@ -139,7 +139,7 @@ pub(crate) fn draw_thinned(
     // no degrees: the terms that read them have no split, so never get here
     let network_view = NetworkView {
         degrees: &[],
-        attrs,
+        attributes,
     };
     let mut scratch = vec![0.0; model.len()];
 

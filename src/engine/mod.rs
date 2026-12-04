@@ -164,16 +164,17 @@ impl DynamicNetwork {
         &mut self,
         model: &Model,
         parts: &EtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         draw: Draw,
         cache: &mut DrawCache,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<u64, Error> {
         let n = match draw {
             Draw::Types => {
-                draw_dyadindep_cached(&mut self.y, model, parts.coefs(), attrs, rng, cache)?.into()
+                draw_dyadindep_cached(&mut self.y, model, parts.coefs(), attributes, rng, cache)?
+                    .into()
             }
-            Draw::Thinning => thinning::draw_thinned(&mut self.y, model, parts, attrs, rng)?,
+            Draw::Thinning => thinning::draw_thinned(&mut self.y, model, parts, attributes, rng)?,
         };
         self.reset_degrees();
         Ok(n)
@@ -185,12 +186,12 @@ impl DynamicNetwork {
         &mut self,
         model: &StergmModel,
         parts: &StergmEtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
     ) -> u32 {
-        self.step_chain_observed(model, parts, attrs, proposal, stop, rng, |_, _| {})
+        self.step_chain_observed(model, parts, attributes, proposal, stop, rng, |_, _| {})
     }
 
     /// [`step_chain`](Self::step_chain), calling `observe(k, self)` after the
@@ -201,14 +202,14 @@ impl DynamicNetwork {
         &mut self,
         model: &StergmModel,
         parts: &StergmEtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         proposal: &impl Proposal,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
     ) -> u32 {
         let n_proposals = self.chain(
-            &mut PartsScorer::new(model, parts, attrs),
+            &mut PartsScorer::new(model, parts, attributes),
             proposal,
             stop,
             rng,
@@ -246,11 +247,11 @@ impl DynamicNetwork {
         &mut self,
         model: &StergmModel,
         parts: &StergmEtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<u32, Error> {
-        self.step_separable_observed(model, parts, attrs, stop, rng, |_, _| {})
+        self.step_separable_observed(model, parts, attributes, stop, rng, |_, _| {})
     }
 
     /// [`step_separable`](Self::step_separable), calling `observe(k, self)`
@@ -260,7 +261,7 @@ impl DynamicNetwork {
         &mut self,
         model: &StergmModel,
         parts: &StergmEtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
         mut observe: impl FnMut(u32, &Self),
@@ -273,12 +274,12 @@ impl DynamicNetwork {
             "a separable step needs a dyad-independent persistence model"
         );
         let n_mh = if thinning::can_draw(&model.formation) {
-            self.form_exactly(&model.formation, parts.formation(), attrs, rng)?;
+            self.form_exactly(&model.formation, parts.formation(), attributes, rng)?;
             0
         } else {
-            self.form_by_chain(model, parts, attrs, stop, rng, &mut observe)
+            self.form_by_chain(model, parts, attributes, stop, rng, &mut observe)
         };
-        self.dissolve_exactly(pm, pp, attrs, rng);
+        self.dissolve_exactly(pm, pp, attributes, rng);
         self.end_step();
         Ok(n_mh)
     }
@@ -289,10 +290,10 @@ impl DynamicNetwork {
         &mut self,
         formation: &Model,
         parts: &EtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<(), Error> {
-        thinning::draw_thinned(&mut self.drawn, formation, parts, attrs, rng)?;
+        thinning::draw_thinned(&mut self.drawn, formation, parts, attributes, rng)?;
         for k in 0..self.drawn.n_edges() {
             let dyad = self.drawn.edges()[k];
             if !self.y.contains(dyad) {
@@ -310,7 +311,7 @@ impl DynamicNetwork {
         &mut self,
         model: &StergmModel,
         parts: &StergmEtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         stop: &mut Stop,
         rng: &mut (impl Rng + ?Sized),
         observe: &mut impl FnMut(u32, &Self),
@@ -320,7 +321,7 @@ impl DynamicNetwork {
             return 0;
         }
         self.chain(
-            &mut PartsScorer::new(model, parts, attrs),
+            &mut PartsScorer::new(model, parts, attributes),
             &FormationTnt,
             stop,
             rng,
@@ -335,12 +336,12 @@ impl DynamicNetwork {
         &mut self,
         persistence: &Model,
         parts: &EtaParts,
-        attrs: &Attributes,
+        attributes: &Attributes,
         rng: &mut (impl Rng + ?Sized),
     ) {
         let network_view = NetworkView {
             degrees: self.persistence.degrees(),
-            attrs,
+            attributes,
         };
         let mut scratch = vec![0.0; persistence.len()];
         let kept: Vec<(Dyad, f64)> = self

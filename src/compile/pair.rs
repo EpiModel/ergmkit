@@ -16,15 +16,15 @@ use crate::{Attributes, CatId, Dyad, Model};
 /// of the dyad between them.
 #[derive(Clone, Debug)]
 pub(crate) struct NodePair {
-    attrs: Attributes,
+    attributes: Attributes,
     degrees: [u32; 2],
 }
 
 impl NodePair {
-    /// Two nodes with the columns of `attrs`, every code and value 0.
-    pub fn new(attrs: &Attributes) -> Self {
+    /// Two nodes with the columns of `attributes`, every code and value 0.
+    pub fn new(attributes: &Attributes) -> Self {
         Self {
-            attrs: attrs.with_nodes(2),
+            attributes: attributes.with_nodes(2),
             degrees: [0, 0],
         }
     }
@@ -33,14 +33,14 @@ impl NodePair {
     /// `ids`.
     pub fn set_codes(&mut self, end: usize, ids: &[CatId], codes: &[u32]) {
         for (&id, &code) in ids.iter().zip(codes) {
-            self.attrs.set_code(id, end, code);
+            self.attributes.set_code(id, end, code);
         }
     }
 
     /// Node `end` (0 or 1) takes every attribute of `node` of `from`, a table
     /// with the same columns.
     pub fn set_node(&mut self, end: usize, from: &Attributes, node: u32) {
-        self.attrs.copy_node(end, from, node as usize);
+        self.attributes.copy_node(end, from, node as usize);
     }
 
     /// Adds the change statistics of `term` at the dyad to `out`.
@@ -57,7 +57,7 @@ impl NodePair {
     fn network_view(&self) -> NetworkView<'_> {
         NetworkView {
             degrees: &self.degrees,
-            attrs: &self.attrs,
+            attributes: &self.attributes,
         }
     }
 }

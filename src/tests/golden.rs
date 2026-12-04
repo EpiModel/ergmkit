@@ -38,11 +38,11 @@ mod emhiv {
     /// nodefactor("age.grp") + nodematch("race") + nodefactor("race") +
     /// nodefactor(<degree attribute>) + concurrent + degrange(from = <from>) +
     /// nodematch("role.class", diff = TRUE)`.
-    fn ongoing(attrs: &Attributes, degree_attr: &str, from: u32) -> Result<Model, Error> {
-        let age = attrs.get_categorical("age.grp")?;
-        let race = attrs.get_categorical("race")?;
-        let degree = attrs.get_categorical(degree_attr)?;
-        let role = attrs.get_categorical("role.class")?;
+    fn ongoing(attributes: &Attributes, degree_attribute: &str, from: u32) -> Result<Model, Error> {
+        let age = attributes.get_categorical("age.grp")?;
+        let race = attributes.get_categorical("race")?;
+        let degree = attributes.get_categorical(degree_attribute)?;
+        let role = attributes.get_categorical("role.class")?;
         Ok(Model::new()
             .with(Edges)
             .with(NodeMatch::diff(age))
@@ -61,8 +61,8 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn main_formation(attrs: &Attributes) -> Result<Model, Error> {
-        ongoing(attrs, "deg.casl", 3)
+    pub fn main_formation(attributes: &Attributes) -> Result<Model, Error> {
+        ongoing(attributes, "deg.casl", 3)
     }
 
     /// The casual network's formation model: degree attribute `deg.main`,
@@ -71,8 +71,8 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn casual_formation(attrs: &Attributes) -> Result<Model, Error> {
-        ongoing(attrs, "deg.main", 4)
+    pub fn casual_formation(attributes: &Attributes) -> Result<Model, Error> {
+        ongoing(attributes, "deg.main", 4)
     }
 
     /// The one-off network's formation model: `~ edges + nodematch("age.grp") +
@@ -83,18 +83,18 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn one_off_formation(attrs: &Attributes) -> Result<Model, Error> {
-        let age = attrs.get_categorical("age.grp")?;
-        let race = attrs.get_categorical("race")?;
-        let role = attrs.get_categorical("role.class")?;
+    pub fn one_off_formation(attributes: &Attributes) -> Result<Model, Error> {
+        let age = attributes.get_categorical("age.grp")?;
+        let race = attributes.get_categorical("race")?;
+        let role = attributes.get_categorical("role.class")?;
         Ok(Model::new()
             .with(Edges)
             .with(NodeMatch::new(age))
             .with(NodeFactor::new(age))
             .with(NodeMatch::new(race))
             .with(NodeFactor::new(race))
-            .with(NodeFactor::new(attrs.get_categorical("risk.grp")?))
-            .with(NodeFactor::new(attrs.get_categorical("deg.tot")?))
+            .with(NodeFactor::new(attributes.get_categorical("risk.grp")?))
+            .with(NodeFactor::new(attributes.get_categorical("deg.tot")?))
             .with(NodeMatch::diff(role)))
     }
 
@@ -105,8 +105,8 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn agemix_persistence(attrs: &Attributes) -> Result<Model, Error> {
-        let age = attrs.get_categorical("age.grp")?;
+    pub fn agemix_persistence(attributes: &Attributes) -> Result<Model, Error> {
+        let age = attributes.get_categorical("age.grp")?;
         Ok(Model::new().with(Edges).with(NodeMatch::diff(age)))
     }
 
@@ -115,10 +115,10 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn main(attrs: &Attributes) -> Result<StergmModel, Error> {
+    pub fn main(attributes: &Attributes) -> Result<StergmModel, Error> {
         Ok(StergmModel {
-            formation: main_formation(attrs)?,
-            persistence: Some(agemix_persistence(attrs)?),
+            formation: main_formation(attributes)?,
+            persistence: Some(agemix_persistence(attributes)?),
         })
     }
 
@@ -127,10 +127,10 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn casual(attrs: &Attributes) -> Result<StergmModel, Error> {
+    pub fn casual(attributes: &Attributes) -> Result<StergmModel, Error> {
         Ok(StergmModel {
-            formation: casual_formation(attrs)?,
-            persistence: Some(agemix_persistence(attrs)?),
+            formation: casual_formation(attributes)?,
+            persistence: Some(agemix_persistence(attributes)?),
         })
     }
 
@@ -139,9 +139,9 @@ mod emhiv {
     /// # Errors
     ///
     /// If an attribute the model reads is missing.
-    pub fn one_off(attrs: &Attributes) -> Result<StergmModel, Error> {
+    pub fn one_off(attributes: &Attributes) -> Result<StergmModel, Error> {
         Ok(StergmModel {
-            formation: one_off_formation(attrs)?,
+            formation: one_off_formation(attributes)?,
             persistence: None,
         })
     }
@@ -177,15 +177,15 @@ fn draw_types(
     dynamic_network: &mut DynamicNetwork,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     cache: &mut DrawCache,
     rng: &mut Xoshiro256StarStar,
 ) -> u64 {
     dynamic_network
         .draw_exact(
             model,
-            &EtaParts::new(model, attrs, coefs),
-            attrs,
+            &EtaParts::new(model, attributes, coefs),
+            attributes,
             Draw::Types,
             cache,
             rng,
@@ -225,13 +225,13 @@ impl Population {
     }
 
     fn attributes(&self) -> Attributes {
-        let mut attrs = Attributes::new(self.n() as usize);
+        let mut attributes = Attributes::new(self.n() as usize);
         for (&(name, levels), codes) in LEVELS.iter().zip(&self.codes) {
-            attrs
+            attributes
                 .insert_categorical(name, levels, codes.clone())
                 .unwrap();
         }
-        attrs
+        attributes
     }
 
     /// Deletes `n_deleted` distinct nodes and adds `n_add`; returns the deleted ids.
@@ -369,14 +369,14 @@ fn steps() {
                 dynamic_network.add_nodes(7);
             }
             formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
-            let attrs = pop.attributes();
-            let model = (spec.model)(&attrs).unwrap();
+            let attributes = pop.attributes();
+            let model = (spec.model)(&attributes).unwrap();
             let coefs = model
                 .coefs(&formation_coefs, spec.persistence_coefs.as_deref())
                 .unwrap();
             h.word(
                 dynamic_network
-                    .step(&model, &coefs, &attrs, &proposal, &mut stop, &mut rng)
+                    .step(&model, &coefs, &attributes, &proposal, &mut stop, &mut rng)
                     .into(),
             );
             h.edges(&dynamic_network);
@@ -394,8 +394,8 @@ fn steps() {
 )]
 fn exact_draws() {
     let pop = Population::new(3_000, 5);
-    let attrs = pop.attributes();
-    let model = emhiv::one_off_formation(&attrs).unwrap();
+    let attributes = pop.attributes();
+    let model = emhiv::one_off_formation(&attributes).unwrap();
     let coefs = Coefs::new(&model, &one_off_values()).unwrap();
     let mut dynamic_network = DynamicNetwork::new(pop.n(), [Dyad::new(0, 1)]);
     let mut cache = DrawCache::default();
@@ -406,7 +406,7 @@ fn exact_draws() {
             &mut dynamic_network,
             &model,
             &coefs,
-            &attrs,
+            &attributes,
             &mut cache,
             &mut rng,
         ));
@@ -448,14 +448,14 @@ fn cached_exact_draws() {
             }
             _ => {}
         }
-        let attrs = pop.attributes();
-        let model = emhiv::one_off_formation(&attrs).unwrap();
+        let attributes = pop.attributes();
+        let model = emhiv::one_off_formation(&attributes).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
         h.word(draw_types(
             &mut dynamic_network,
             &model,
             &coefs,
-            &attrs,
+            &attributes,
             &mut cache,
             &mut rng,
         ));
@@ -493,15 +493,15 @@ fn kept_cache_draws() {
             }
             _ => {}
         }
-        let attrs = pop.attributes();
-        let model = emhiv::one_off_formation(&attrs).unwrap();
+        let attributes = pop.attributes();
+        let model = emhiv::one_off_formation(&attributes).unwrap();
         let coefs = Coefs::new(&model, &values).unwrap();
         let mut dynamic_network = DynamicNetwork::new(pop.n(), []);
         h.word(draw_types(
             &mut dynamic_network,
             &model,
             &coefs,
-            &attrs,
+            &attributes,
             &mut cache,
             &mut rng,
         ));

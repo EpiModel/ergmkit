@@ -2,16 +2,16 @@
 //! blocks, validation and JSON.
 
 use ergmkit::{
-    AttrColumn, AttrSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error, Mode,
-    ModelInput, ModelSpec, TermSpec,
+    AttributeColumn, AttributeSpec, BlockSpec, Columns, CompiledStergm, Control, Draw, Dyad, Error,
+    Mode, ModelInput, ModelSpec, TermSpec,
 };
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
-fn race_age() -> Vec<AttrSpec> {
+fn race_age() -> Vec<AttributeSpec> {
     vec![
-        AttrSpec::categorical("race", &["B", "H", "W"]),
-        AttrSpec::numeric("age"),
+        AttributeSpec::categorical("race", &["B", "H", "W"]),
+        AttributeSpec::numeric("age"),
     ]
 }
 
@@ -85,11 +85,11 @@ fn names_follow_ergm() {
     let columns = vec![
         (
             "race".to_owned(),
-            AttrColumn::Codes((0..n).map(|v| v % 3).collect()),
+            AttributeColumn::Codes((0..n).map(|v| v % 3).collect()),
         ),
         (
             "age".to_owned(),
-            AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect()),
+            AttributeColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect()),
         ),
     ];
     let stats = spec
@@ -161,8 +161,8 @@ fn coefficients_by_name() {
 #[test]
 fn constructors_make_the_variants() {
     assert_eq!(
-        AttrSpec::categorical(String::from("race"), &[String::from("B"), "H".into()]),
-        AttrSpec::categorical("race", &["B", "H"])
+        AttributeSpec::categorical(String::from("race"), &[String::from("B"), "H".into()]),
+        AttributeSpec::categorical("race", &["B", "H"])
     );
     assert_eq!(
         TermSpec::nodematch("race"),
@@ -217,7 +217,7 @@ fn constructors_make_the_variants() {
 #[test]
 fn blocks_are_structural_zeros() {
     let mut spec = ModelSpec::new(
-        vec![AttrSpec::categorical("sex", &["F", "M"])],
+        vec![AttributeSpec::categorical("sex", &["F", "M"])],
         vec![TermSpec::Edges, TermSpec::NodeFactor { attr: "sex".into() }],
     );
     spec.blocks = vec![BlockSpec {
@@ -230,7 +230,7 @@ fn blocks_are_structural_zeros() {
     let codes: Vec<u32> = (0..n).map(|v| v % 2).collect();
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     for draw in [Draw::Types, Draw::Thinning] {
-        let columns: Columns = vec![("sex".to_owned(), AttrColumn::Codes(codes.clone()))];
+        let columns: Columns = vec![("sex".to_owned(), AttributeColumn::Codes(codes.clone()))];
         let control = Control {
             mode: Mode::Exact(draw),
             ..Control::default()
@@ -296,7 +296,7 @@ fn invalid_specs_are_refused() {
     let levels: Vec<String> = (0..70).map(|l| l.to_string()).collect();
     let many = |chosen: &[&str]| {
         ModelSpec::new(
-            vec![AttrSpec::categorical("grp", &levels)],
+            vec![AttributeSpec::categorical("grp", &levels)],
             vec![TermSpec::nodematch_among("grp", chosen)],
         )
         .validate()
@@ -308,7 +308,7 @@ fn invalid_specs_are_refused() {
          levels, where the chosen levels must be"
     );
     let twice = ModelSpec::new(
-        vec![AttrSpec::categorical("race", &["B", "B"])],
+        vec![AttributeSpec::categorical("race", &["B", "B"])],
         vec![TermSpec::Edges],
     );
     assert!(twice.validate().is_err());
@@ -317,8 +317,8 @@ fn invalid_specs_are_refused() {
     assert!(old.validate().is_err());
     // columns of the wrong kind, missing, unknown or twice
     let spec = ModelSpec::new(race_age(), vec![TermSpec::Edges]);
-    let values = || AttrColumn::Values(vec![0.0, 1.0]);
-    let codes = || AttrColumn::Codes(vec![0, 1]);
+    let values = || AttributeColumn::Values(vec![0.0, 1.0]);
+    let codes = || AttributeColumn::Codes(vec![0, 1]);
     let stats = |columns: Columns| spec.change_stats(2, columns, &[], &[]);
     let name = |n: &str| n.to_owned();
     assert!(stats(vec![(name("race"), codes()), (name("age"), values())]).is_ok());
@@ -445,9 +445,9 @@ fn example_spec_file() {
         .iter()
         .map(|a| {
             let column = if a.numeric {
-                AttrColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())
+                AttributeColumn::Values((0..n).map(|v| 20.0 + f64::from(v)).collect())
             } else {
-                AttrColumn::Codes((0..n).map(|v| v % a.levels.len() as u32).collect())
+                AttributeColumn::Codes((0..n).map(|v| v % a.levels.len() as u32).collect())
             };
             (a.name.clone(), column)
         })

@@ -16,7 +16,7 @@ classDiagram
     CompiledStergm *-- ModelSpec : formation, persistence
     CompiledStergm *-- StergmModel : model
     CompiledStergm *-- StergmEtaParts : parts
-    CompiledStergm *-- Attributes : attrs
+    CompiledStergm *-- Attributes : attributes
     CompiledStergm *-- DynamicNetwork : dynamic_network
     CompiledStergm *-- Control : control
     CompiledStergm *-- DiscordTnt : proposal
@@ -37,12 +37,12 @@ classDiagram
 | structure | what it holds | source |
 |---|---|---|
 | `CompiledStergm` (public) | everything below, from step to step | [`src/compiled.rs`](../../src/compiled.rs) |
-| `ModelSpec`, `AttrSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttrColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
-| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attrs.rs`](../../src/compile/attrs.rs) |
+| `ModelSpec`, `AttributeSpec`, `TermSpec`, `BlockSpec`, `Columns`, `AttributeColumn` (public) | a model as data, and the nodes' attributes by name | [`src/spec.rs`](../../src/spec.rs) |
+| `Attributes`, `Categorical`, `Numeric`, `CatId`, `NumId` | the attribute table, and the handles terms keep into it | [`src/compile/attributes.rs`](../../src/compile/attributes.rs) |
 | `Model`, `Coefs`, `StergmModel`, `StergmCoefs` | the terms and their statistics' positions; the coefficients | [`src/compile/model.rs`](../../src/compile/model.rs) |
 | `AnyTerm`, `NetworkView`, `Split`, the terms | each term's settings and handles | [`src/compile/term/`](../../src/compile/term/mod.rs) |
 | `NodePair` | two nodes without edges: a term's change statistics for given attributes | [`src/compile/pair.rs`](../../src/compile/pair.rs) |
-| `EtaDecomposition`, `Part`, `TableAttr`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
+| `EtaDecomposition`, `Part`, `TableAttribute`, `EtaParts`, `StergmEtaParts` | the linear predictor's precomputed parts | [`src/compile/parts.rs`](../../src/compile/parts.rs) |
 | `Network` (public, read-only), `Degrees` | a network's edges; one degree per node of a network whose edges are not stored | [`src/network/mod.rs`](../../src/network/mod.rs) |
 | `EdgeIndex` | dyad → position in the edge array | [`src/network/index.rs`](../../src/network/index.rs) |
 | `Dyad` (public) | an unordered pair of distinct nodes | [`src/dyad.rs`](../../src/dyad.rs) |
@@ -62,21 +62,21 @@ classDiagram
 ```mermaid
 flowchart LR
     specs["ModelSpec: formation, persistence"]
-    cols["Columns: name, AttrColumn"]
+    cols["Columns: name, AttributeColumn"]
     values["coefficients: one per statistic of each spec"]
     edges["edges: Dyad"]
     control["Control"]
     specs --> at["spec::attribute_table"]
     cols --> at
-    at --> attrs["Attributes"]
+    at --> attributes["Attributes"]
     specs --> build["ModelSpec::build"]
-    attrs --> build
+    attributes --> build
     build --> model["StergmModel"]
     values --> mc["ModelSpec::model_coefs, StergmModel::coefs"]
     mc --> coefs["StergmCoefs"]
     model --> sp["StergmEtaParts::new"]
     coefs --> sp
-    attrs --> sp
+    attributes --> sp
     sp --> parts["StergmEtaParts"]
     edges --> checked["Network::checked, DynamicNetwork::of"]
     checked --> dynamic_network["DynamicNetwork"]
@@ -98,11 +98,11 @@ JSON form.
 classDiagram
     class ModelSpec {
         version: u32
-        attributes: Vec~AttrSpec~
+        attributes: Vec~AttributeSpec~
         terms: Vec~TermSpec~
         blocks: Vec~BlockSpec~
     }
-    class AttrSpec {
+    class AttributeSpec {
         name: String
         levels: Vec~String~
         numeric: bool
@@ -123,21 +123,21 @@ classDiagram
         attr: String
         pairs: pairs of level labels
     }
-    ModelSpec *-- AttrSpec
+    ModelSpec *-- AttributeSpec
     ModelSpec *-- TermSpec
     ModelSpec *-- BlockSpec
 ```
 
-- `AttrSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
+- `AttributeSpec::levels` lists a categorical attribute's labels in code order: a node with code k has level
   `levels[k]`. A numeric attribute has none.
-- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttrColumn)`, and an
-  `AttrColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
+- The nodes' attributes come separately, by name: `Columns` is a list of `(name, AttributeColumn)`, and an
+  `AttributeColumn` is `Codes(Vec<u32>)` for a categorical attribute or `Values(Vec<f64>)` for a numeric one.
 - A block becomes a `NodeMix` term with fixed coefficients: −∞ on the blocked pairs, 0 elsewhere. Its
   coefficients follow the spec's own in the model (`model_coefs`).
 
 ## Attributes
 
-[`src/compile/attrs.rs`](../../src/compile/attrs.rs). One column per attribute, one row per node:
+[`src/compile/attributes.rs`](../../src/compile/attributes.rs). One column per attribute, one row per node:
 
 ```text
 Attributes { n_nodes: 6 }                    node    0     1     2     3     4     5
@@ -197,7 +197,7 @@ classDiagram
     }
     class NetworkView {
         degrees: slice of u32
-        attrs: Attributes
+        attributes: Attributes
     }
     Model *-- AnyTerm
     AnyTerm *-- NodeMatch
@@ -240,7 +240,7 @@ in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the par
 classDiagram
     class EtaDecomposition {
         parts: Vec~Part~
-        table: Vec~TableAttr~
+        table: Vec~TableAttribute~
     }
     class Part {
         <<enumeration>>
@@ -249,7 +249,7 @@ classDiagram
         Table
         Residual
     }
-    class TableAttr {
+    class TableAttribute {
         name: String
         levels: u32
     }
@@ -267,7 +267,7 @@ classDiagram
         persistence: Option~EtaParts~
     }
     EtaDecomposition *-- Part : one per term
-    EtaDecomposition *-- TableAttr : the table's attributes
+    EtaDecomposition *-- TableAttribute : the table's attributes
     EtaParts *-- EtaDecomposition
     StergmEtaParts *-- EtaParts
 ```
@@ -292,7 +292,7 @@ table     t × t f64, row by row       t node types, at most 1,024
 - **The constant and the table** come from the terms' change statistics at the dyad of a `NodePair`, two nodes
   without edges: cell (k, l) with the nodes' codes those of types k and l. A term has one formula, the one the
   chains use.
-- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttr::name`.
+- **`ids`** are the table attributes' positions in the attribute table, found by `TableAttribute::name`.
 - **`StergmEtaParts`** holds the formation and persistence parts. **`PartsScorer`**
   ([`src/engine/scorer.rs`](../../src/engine/scorer.rs)), made for a step, borrows the model, the parts and
   the attributes, and keeps a scratch vector (zero between calls) for the remainder's change statistics. It

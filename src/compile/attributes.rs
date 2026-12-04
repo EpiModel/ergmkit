@@ -117,10 +117,10 @@ impl Attributes {
     /// # Errors
     ///
     /// As [`insert_categorical`](Self::insert_categorical).
-    pub fn set_codes(&mut self, attr: Categorical, codes: Vec<u32>) -> Result<(), Error> {
-        let column = &self.categorical[attr.id.0];
+    pub fn set_codes(&mut self, attribute: Categorical, codes: Vec<u32>) -> Result<(), Error> {
+        let column = &self.categorical[attribute.id.0];
         check_codes(&column.name, column.levels, &codes, self.n_nodes, 0)?;
-        self.categorical[attr.id.0].codes = codes;
+        self.categorical[attribute.id.0].codes = codes;
         Ok(())
     }
 
@@ -179,11 +179,11 @@ impl Attributes {
     /// a code is out of range (then nothing changes).
     pub fn set_codes_at(
         &mut self,
-        attr: Categorical,
+        attribute: Categorical,
         nodes: &[u32],
         codes: &[u32],
     ) -> Result<(), Error> {
-        let column = &self.categorical[attr.id.0];
+        let column = &self.categorical[attribute.id.0];
         if nodes.len() != codes.len() {
             return Err(Error::AttributeLength {
                 name: column.name.clone(),
@@ -203,7 +203,7 @@ impl Attributes {
                 levels,
             });
         }
-        let column = &mut self.categorical[attr.id.0];
+        let column = &mut self.categorical[attribute.id.0];
         for (&v, &c) in nodes.iter().zip(codes) {
             column.codes[v as usize] = c;
         }

@@ -1,12 +1,14 @@
 //! A STERGM with an age-group mixing term, one year of weekly steps (the README's example).
 
-use ergmkit::{AttrColumn, AttrSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec};
+use ergmkit::{
+    AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
+};
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 fn main() {
     let n = 1_000;
-    let age = AttrSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+    let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
     // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
     // persistence: ~ edges
@@ -23,7 +25,7 @@ fn main() {
     // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
     let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
-    let codes = AttrColumn::Codes((0..n).map(|v| v % 5).collect());
+    let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
     let mut model = CompiledStergm::new(
         ModelInput::new(&formation, &formation_coefs),
         Some(ModelInput::new(&persistence, &[3.0])),

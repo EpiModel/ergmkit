@@ -48,16 +48,16 @@ impl Types {
     /// the code space (8 MiB at most); above, in a hash map.
     const MAX_TABLE_CODES: u64 = 1 << 20;
 
-    /// The types of the nodes of `attrs` for `model`.
+    /// The types of the nodes of `attributes` for `model`.
     ///
     /// # Errors
     ///
     /// [`Error::Unsupported`] if the code space does not fit in 64 bits.
-    pub(crate) fn of(attrs: &Attributes, model: &Model) -> Result<Self, Error> {
+    pub(crate) fn of(attributes: &Attributes, model: &Model) -> Result<Self, Error> {
         let ids = model.attributes();
         let radix: Vec<u64> = ids
             .iter()
-            .map(|&id| u64::from(attrs.codes(id).iter().copied().max().unwrap_or(0)) + 1)
+            .map(|&id| u64::from(attributes.codes(id).iter().copied().max().unwrap_or(0)) + 1)
             .collect();
         let n_codes = radix
             .iter()
@@ -66,9 +66,9 @@ impl Types {
                 "draw by types: the attribute ranges multiply to more than 2^64 codes; \
                  draw by thinning instead (Draw::Thinning)",
             ))?;
-        let mut node_codes = vec![0u64; attrs.n_nodes()];
+        let mut node_codes = vec![0u64; attributes.n_nodes()];
         for (&id, &r) in ids.iter().zip(&radix) {
-            for (code, &x) in node_codes.iter_mut().zip(attrs.codes(id)) {
+            for (code, &x) in node_codes.iter_mut().zip(attributes.codes(id)) {
                 // a code stays below n_codes: no overflow
                 *code = *code * r + u64::from(x);
             }
@@ -336,8 +336,8 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
 }
 
 /// Replaces the edges of `network` with an exact draw from the dyad-independent
-/// `model` with `coefs`; `attrs` has the network's nodes. Degrees stay up to
-/// date if tracked. Returns the number of node types.
+/// `model` with `coefs`; `attributes` has the network's nodes. Degrees stay up
+/// to date if tracked. Returns the number of node types.
 ///
 /// # Errors
 ///
@@ -347,10 +347,10 @@ pub(crate) fn draw_dyadindep(
     network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
 ) -> Result<u32, Error> {
-    draw(network, model, coefs, attrs, rng, None)
+    draw(network, model, coefs, attributes, rng, None)
 }
 
 /// `draw_dyadindep` with the hazards of `cache`, updated for the next draws.
@@ -363,11 +363,11 @@ pub(crate) fn draw_dyadindep_cached(
     network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
     cache: &mut DrawCache,
 ) -> Result<u32, Error> {
-    draw(network, model, coefs, attrs, rng, Some(cache))
+    draw(network, model, coefs, attributes, rng, Some(cache))
 }
 
 #[allow(clippy::many_single_char_names)] // the notation of the walk
@@ -375,19 +375,19 @@ fn draw(
     network: &mut Network,
     model: &Model,
     coefs: &Coefs,
-    attrs: &Attributes,
+    attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
     can_draw(model)?;
-    let types = Types::of(attrs, model)?;
+    let types = Types::of(attributes, model)?;
     network.clear();
     let n_types = types.len();
     let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
     // the change statistics of a pair of types: at a dyad between nodes with
     // the attributes of a member of each
-    let mut pair = NodePair::new(attrs);
+    let mut pair = NodePair::new(attributes);
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let (code_a, code_b) = (types.codes[a], types.codes[b]);
@@ -397,8 +397,8 @@ fn draw(
                 return h;
             }
         }
-        pair.set_node(0, attrs, types.representative(a));
-        pair.set_node(1, attrs, types.representative(b));
+        pair.set_node(0, attributes, types.representative(a));
+        pair.set_node(1, attributes, types.representative(b));
         pair.add_model_change(model, &mut changes);
         let eta = coefs.eta(&changes);
         let h = log1p_exp(eta);

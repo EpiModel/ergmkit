@@ -21,7 +21,7 @@ instead of every term's.
 ## `EtaDecomposition` and `EtaParts`
 
 - **An `EtaDecomposition`** says which part each term goes to (`Part::{Constant, Nodal, Table, Residual}`),
-  and which attributes make up the node types (`TableAttr`: name, levels).
+  and which attributes make up the node types (`TableAttribute`: name, levels).
   - The part follows from the term's shape (`Split::{Constant, Nodal, Dyadic}`, the term's alone): a dyadic
     term goes to the table if it is categorical, to the remainder if not. The words are defined in
     [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part).
@@ -32,7 +32,7 @@ instead of every term's.
   - `EtaDecomposition::residual` puts every term in the remainder: the per-term predictor, the tests'
     reference.
 - **`EtaParts`** are a decomposition's values for a population and coefficients:
-  `EtaParts::new(model, attrs, coefs)`.
+  `EtaParts::new(model, attributes, coefs)`.
   - Building them costs O(n × nodal terms) plus O(types² × table terms): about 1–2 ms at 100k nodes, with the
     attribute table and the network.
   - The constant and the table come from the terms' own change statistics, at the dyad of a `NodePair`
