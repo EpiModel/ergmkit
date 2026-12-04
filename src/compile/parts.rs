@@ -439,7 +439,8 @@ impl EtaParts {
         self.refresh(model, attributes, &added);
     }
 
-    /// The linear predictor of toggling `dyad`; `changes` has the model's
+    /// The linear predictor of toggling `dyad`; `changes`, where the
+    /// remainder's terms write their change statistics, has the model's
     /// length and is zero between calls.
     #[inline]
     pub(crate) fn eta(

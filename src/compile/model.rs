@@ -78,7 +78,8 @@ impl Model {
         self.terms.iter().all(Term::is_dyad_independent)
     }
 
-    /// The ids of the attributes the terms read, in order of first use.
+    /// The ids of the categorical attributes the terms read, in order of
+    /// first use.
     pub fn attribute_ids(&self) -> Vec<CategoricalId> {
         distinct(self.terms.iter().flat_map(Term::attribute_ids))
     }
