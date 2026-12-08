@@ -2,15 +2,15 @@
   "ergmkit": 1,
   "attributes": [
     {"name": "age.grp", "levels": ["1", "2", "3", "4", "5"]},
-    {"name": "race", "levels": ["B", "H", "W"]},
-    {"name": "role.class", "levels": ["I", "R", "V"]},
+    {"name": "race", "levels": ["1", "2", "3"]},
+    {"name": "role.class", "levels": ["0", "1", "2"]},
     {"name": "age", "numeric": true}
   ],
   "terms": [
     {"term": "edges"},
     {"term": "nodematch", "attr": "age.grp", "diff": true},
     {"term": "nodefactor", "attr": "race"},
-    {"term": "nodematch", "attr": "race", "levels": ["B", "H"]},
+    {"term": "nodematch", "attr": "race", "levels": ["1", "2"]},
     {"term": "nodemix", "attr": "role.class"},
     {"term": "nodecov", "attr": "age"},
     {"term": "absdiff", "attr": "age", "pow": 0.5},
@@ -19,6 +19,6 @@
     {"term": "isolates"}
   ],
   "blocks": [
-    {"attr": "role.class", "pairs": [["I", "I"], ["R", "R"]]}
+    {"attr": "role.class", "pairs": [["0", "0"], ["1", "1"]]}
   ]
 }

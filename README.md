@@ -151,28 +151,28 @@ and the crate validates them, names their statistics and compiles them.
 `examples/spec-example.json` is the reference example: the spec of the ergm formula
 
 ```r
-~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") + nodematch("race", levels = c("B", "H")) +
+~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") + nodematch("race", levels = c(1, 2)) +
   nodemix("role.class") + nodecov("age") + absdiff("age", pow = 0.5) + concurrent + degrange(from = 3) +
   isolates
 ```
 
 with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose `age.grp` takes the values 1 to
-5, `race` B, H and W, and `role.class` I, R and V:
+5, `race` 1 to 3, and `role.class` 0 to 2:
 
 ```json
 {
   "ergmkit": 1,
   "attributes": [
     {"name": "age.grp", "levels": ["1", "2", "3", "4", "5"]},
-    {"name": "race", "levels": ["B", "H", "W"]},
-    {"name": "role.class", "levels": ["I", "R", "V"]},
+    {"name": "race", "levels": ["1", "2", "3"]},
+    {"name": "role.class", "levels": ["0", "1", "2"]},
     {"name": "age", "numeric": true}
   ],
   "terms": [
     {"term": "edges"},
     {"term": "nodematch", "attr": "age.grp", "diff": true},
     {"term": "nodefactor", "attr": "race"},
-    {"term": "nodematch", "attr": "race", "levels": ["B", "H"]},
+    {"term": "nodematch", "attr": "race", "levels": ["1", "2"]},
     {"term": "nodemix", "attr": "role.class"},
     {"term": "nodecov", "attr": "age"},
     {"term": "absdiff", "attr": "age", "pow": 0.5},
@@ -181,7 +181,7 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
     {"term": "isolates"}
   ],
   "blocks": [
-    {"attr": "role.class", "pairs": [["I", "I"], ["R", "R"]]}
+    {"attr": "role.class", "pairs": [["0", "0"], ["1", "1"]]}
   ]
 }
 ```
@@ -196,9 +196,9 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 | term | fields | statistics | names |
 |---|---|---|---|
 | `edges`, `concurrent`, `isolates` | none | 1 | `edges`, `concurrent`, `isolates` |
-| `nodematch` | `attr`; `diff: true`, or `levels` (labels) | 1 (matches on every level, or on the given `levels`); one per level with `diff` | `nodematch.race`; `nodematch.race.B`, ... |
-| `nodefactor` | `attr` | one per level | `nodefactor.race.B`, ... |
-| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a | `mix.role.class.I.R`, ... |
+| `nodematch` | `attr`; `diff: true`, or `levels` (labels) | 1 (matches on every level, or on the given `levels`); one per level with `diff` | `nodematch.race`; `nodematch.race.1`, ... |
+| `nodefactor` | `attr` | one per level | `nodefactor.race.1`, ... |
+| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a | `mix.role.class.0.1`, ... |
 | `nodecov` | `attr`, numeric | 1 | `nodecov.age` |
 | `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 | `absdiff.age`, `absdiff0.5.age` |
 | `degrange` | `from` (at least 1; `to` is infinite) | 1 | `deg3+` |

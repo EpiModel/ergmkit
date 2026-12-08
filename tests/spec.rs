@@ -407,16 +407,9 @@ fn example_spec_file() {
     spec.validate().unwrap();
     let mut expected = vec!["edges".to_owned()];
     expected.extend((1..=5).map(|l| format!("nodematch.age.grp.{l}")));
-    expected.extend(["B", "H", "W"].map(|l| format!("nodefactor.race.{l}")));
+    expected.extend((1..=3).map(|l| format!("nodefactor.race.{l}")));
     expected.push("nodematch.race".to_owned());
-    for (a, b) in [
-        ("I", "I"),
-        ("I", "R"),
-        ("R", "R"),
-        ("I", "V"),
-        ("R", "V"),
-        ("V", "V"),
-    ] {
+    for (a, b) in [(0, 0), (0, 1), (1, 1), (0, 2), (1, 2), (2, 2)] {
         expected.push(format!("mix.role.class.{a}.{b}"));
     }
     expected.extend(
@@ -434,8 +427,8 @@ fn example_spec_file() {
     assert_eq!(
         spec.blocks[0].pairs,
         [
-            ["I".to_owned(), "I".to_owned()],
-            ["R".to_owned(), "R".to_owned()]
+            ["0".to_owned(), "0".to_owned()],
+            ["1".to_owned(), "1".to_owned()]
         ]
     );
     // it builds: 21 statistics (the blocks are not among them)
