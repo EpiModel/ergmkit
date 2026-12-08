@@ -49,9 +49,9 @@ side:
   now and the crate updates what changed. The pointer is invalid after `saveRDS()`, so callers compile again;
 - its one-call simulations (`simulate_stergm`, `simulate_exact`) compile a model, step it and drop it.
 
-Attributes go to Rust raw, with each categorical attribute's levels; they are coded there as R's `match()`
-would (numbers, strings, logicals, factors), so no call allocates codes in R. Simulators built on it, such as
-EpiModel's network step, live outside the package.
+Attributes go to Rust as R vectors, with each categorical attribute's levels; they are numbers, as the crate
+takes (integers, doubles, logicals as 0 and 1; strings and factors are refused), coded there by value, so no
+call allocates codes in R. Simulators built on it, such as EpiModel's network step, live outside the package.
 
 **Other languages.** Python (PyO3) or Julia (a C ABI) would take specs as JSON and call the same Rust code:
 `CompiledStergm` and its methods are the whole surface. The coding of raw values belongs in each binding, since value types are language

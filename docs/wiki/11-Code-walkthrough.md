@@ -30,8 +30,9 @@ week.
   - `parse(json)`: serde reads the JSON into a `ModelSpec` (`TermSpec` goes through `RawTerm`, which refuses
     unknown fields), then `ModelSpec::validate`;
   - `columns(spec, attrs, levels)`: per attribute, `spec_levels` builds a `Levels` encoder from the R levels,
-    and `column` codes the raw values as R's `match()` would (`Levels::encode`: numbers, strings, logicals,
-    factors) into an `AttributeColumn::Codes`, or reads a numeric one into `AttributeColumn::Values`. The
+    and `column` codes the values by number (`Levels::encode`: integers, doubles, logicals as 0 and 1;
+    strings and factors are refused) into an `AttributeColumn::Codes`, or reads a numeric one into
+    `AttributeColumn::Values`. The
     result is `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation
     spec already has them;
   - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
