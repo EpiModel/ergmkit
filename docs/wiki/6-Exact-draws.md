@@ -6,9 +6,10 @@ edges, not the n²/2 dyads.
 
 **For users:** a model compiled without persistence and with `Control { sampler: Sampler::Exact(draw), .. }`
 replaces its network with a fresh exact draw at every `step` (which returns 0 proposals): `Draw::Thinning` (the
-default) or `Draw::Types`. The formation model must be dyad-independent (`Error::NotDyadIndependent`), and for a
-draw by types read categorical attributes only (`Error::NumericAttributes`). The separable step uses the
-thinning draw for its formation part when the formation model allows it.
+default) or `Draw::Types`. The formation model must be dyad-independent (`Error::NotDyadIndependent`), and for
+a draw by types read categorical attributes only (`Error::NumericAttributes`) whose levels make at most 2,048
+combinations (`Error::Unsupported`). The separable step uses the thinning draw for its formation part when the
+formation model allows it.
 
 ## By node types: `Draw::Types`
 
@@ -21,14 +22,13 @@ thinning draw for its formation part when the formation model allows it.
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
 type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazards of pairs of attribute codes
 across draws, valid while the coefficients are unchanged: the code space is the attributes' levels, fixed when
-the model is compiled. Given the same history of calls,
-the draws are the same, cached or not; after a shift of the coefficients (`set_coefs` moving only constant
-terms such as `edges`), a cached predictor is the old one plus the shift, so a cache made anew then may differ
-in the last bits. The compiled model keeps one, so it survives `replace_population`
-(`src/engine/dyadindep.rs`). Its two tables have one cell per pair of codes, so the levels of the attributes
-the model reads may make at most 2,048 combinations (32 MiB per table); more are refused when the model is
-compiled and by `set_control` (`Error::Unsupported`): draw by thinning instead. Above that size a draw without
-the cache would evaluate every pair of types at every step, far slower than thinning.
+the model is compiled. Given the same history of calls, the draws are the same, cached or not; after a shift of
+the coefficients (`set_coefs` moving only constant terms such as `edges`), a cached predictor is the old one
+plus the shift, so a cache made anew then may differ in the last bits. The compiled model keeps one, so it
+survives `replace_population` (`src/engine/dyadindep.rs`). Its two tables have one cell per pair of codes, so
+the levels of the attributes the model reads may make at most 2,048 combinations (32 MiB per table); more are
+refused when the model is compiled and by `set_control` (`Error::Unsupported`): draw by thinning instead. Above
+that size a draw without the cache would evaluate every pair of types at every step, far slower than thinning.
 
 ## By Poisson thinning: `Draw::Thinning`
 

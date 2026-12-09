@@ -89,12 +89,13 @@ Everything after this point is the crate.
      the table terms for every pair of types, the two nodes taking their codes
      (`EtaDecomposition::codes_of_type`); `compute_nodes`: `all_nodal` (`add_node_etas`, term by term) and
      `all_types`.
-6. `check_control(&model, control)`
+6. `check_control(&model, &attributes, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
      once, by bisection, the z below which Pr(Z > z) > pval; `PerNode` and `Fixed` become a count;
    - the sampler against the model: `engine::can_step_separably` (a dyad-independent persistence model),
-     `engine::can_draw` (no persistence; dyad-independent; for `Draw::Types`, categorical only).
+     `engine::can_draw` (no persistence; dyad-independent; for `Draw::Types`, categorical only, with at most
+     2,048 combinations of levels: `dyadindep::code_space`).
 7. The model keeps the specs (to map coefficients later), the `StergmModel`, the parts, the attributes, the
    `DynamicNetwork`, the control, the proposal, the `Stop`, and an empty `DrawCache`.
 
@@ -161,8 +162,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
     - `Types::of`: nodes grouped by their tuple of every attribute the model reads (their code, in mixed radix
       over the attributes' levels: `code_space`), types in order of first appearance;
     - `DrawCache::prepare`: the hazards of pairs of attribute codes are kept while the coefficients stay the
-      same; a change to a constant term's coefficient (the edges correction) shifts them,
-      anything else resets them;
+      same; a change to a constant term's coefficient (the edges correction) shifts them, anything else resets
+      them;
     - per pair of types, the hazard ln(1 + e^η), at the dyad of a `NodePair` whose nodes take the attributes
       of a member of each type (`Types::representative`);
     - one exponential walk over all pairs' dyads: a dyad is an edge when an Exp(1) variable falls in its slot,

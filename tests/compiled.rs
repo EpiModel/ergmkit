@@ -453,7 +453,14 @@ fn a_draw_by_types_takes_at_most_2048_combinations_of_levels() {
             control,
         )
     };
-    assert!(new(64, Draw::Types).is_ok());
+    // 2048 codes: the largest hazard tables
+    let mut largest = new(64, Draw::Types).unwrap();
+    assert_eq!(
+        largest
+            .step(&mut Xoshiro256StarStar::seed_from_u64(1))
+            .unwrap(),
+        0
+    );
     assert!(matches!(new(65, Draw::Types), Err(Error::Unsupported(_))));
     let mut model = new(65, Draw::Thinning).unwrap();
     let types = Control {

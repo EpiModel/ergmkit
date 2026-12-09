@@ -156,9 +156,9 @@ impl Types {
 
 /// The hazards of pairs of node codes, kept across draws.
 ///
-/// Valid while the coefficients and the code space (the attributes' levels)
-/// are unchanged, so the attributes and the population can change freely
-/// between draws. When only the coefficients of constant terms change (terms whose
+/// Valid while the coefficients and the code space (the attributes' levels) are
+/// unchanged, so the attributes and the population can change freely between
+/// draws. When only the coefficients of constant terms change (terms whose
 /// change is the same for every pair, like edges under EpiModel's
 /// `edges_correct()`), the cached linear predictors are shifted instead of
 /// recomputed; any other change resets the cache. At most [`MAX_CODES`] codes:

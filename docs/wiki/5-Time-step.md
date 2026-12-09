@@ -24,8 +24,9 @@ network, and the step's controls. It is the crate's one entry point.
   fail. A draw by thinning (exact, or a separable step's formation) fails (`Error::Unsupported`) when its rate
   of candidates overflows or passes a million per dyad (the draw would not end): coefficients too large for the
   nodes. That depends on the coefficients and the nodes, which change after `set_control`, so the step checks
-  it; the error comes before any change, and the network stays as it was. `PerNode` makes at most `u32::MAX` proposals, and a
-  separable step's formation chain makes none from a complete network (no dyad is left to form).
+  it; the error comes before any change, and the network stays as it was. `PerNode` makes at most `u32::MAX`
+  proposals, and a separable step's formation chain makes none from a complete network (no dyad is left to
+  form).
 - **Cloned** (`clone()`) to fork replicates from one compiled state: each copy is independent, and steps as
   the original would with the same generator.
 - **Updated between steps:** `set_coefs` (spec coefficients; which ones are −∞ is fixed; only the parts they
@@ -46,8 +47,8 @@ network, and the step's controls. It is the crate's one entry point.
 duration-1 networks. A sampler that does not fit the model is refused, by `new` and by `set_control`
 (`Error::Unsupported`, or `Error::NotDyadIndependent` and `Error::NumericAttributes` for an exact draw):
 - `Separable` needs a persistence model, dyad-independent;
-- `Exact` needs no persistence model and a dyad-independent formation model (categorical attributes only, by
-  types).
+- `Exact` needs no persistence model and a dyad-independent formation model; by types, its attributes must be
+  categorical, and their levels make at most 2,048 combinations.
 
 Which sampler and rule fit which model, and why: [Choosing a sampler](13-Choosing-a-sampler.md).
 
