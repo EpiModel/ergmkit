@@ -10,7 +10,8 @@
 //! least 2 nodes, from compilation to the last departure: with fewer there is
 //! no dyad, and a change that would leave fewer is refused. What can change between
 //! steps: the finite coefficients, the attributes' codes and values, the nodes
-//! (deleted and added), the network, and the [`Control`].
+//! (deleted and added, or the whole population replaced), the network, and the
+//! [`Control`].
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
@@ -449,6 +450,41 @@ impl CompiledStergm {
         Ok(())
     }
 
+    /// Replaces the population: `n_nodes` nodes with their attributes
+    /// `columns` (every attribute of the specs, as in [`new`](Self::new)) and
+    /// the network of `edges` (distinct dyads). Every node's parts are computed
+    /// afresh, so nodes are not matched to the old ones and their order is
+    /// free. The specs, coefficients and controls stay, and so do the hazards
+    /// the draw by types keeps (they are keyed by attribute codes, not nodes).
+    ///
+    /// # Errors
+    ///
+    /// If there are fewer than 2 nodes; an attribute is missing, unknown, of
+    /// the wrong kind or length, or has a code out of range or a value that is
+    /// not finite; or an edge is outside the network or given twice. Then
+    /// nothing changes.
+    pub fn replace_population(
+        &mut self,
+        n_nodes: u32,
+        columns: Columns,
+        edges: impl IntoIterator<Item = Dyad>,
+    ) -> Result<(), Error> {
+        if n_nodes < 2 {
+            return Err(Error::TooFewNodes(n_nodes));
+        }
+        let specs: Vec<&ModelSpec> = std::iter::once(&self.formation)
+            .chain(self.persistence.as_ref())
+            .collect();
+        let attributes = attribute_table(&specs, n_nodes as usize, columns)?;
+        let network = Network::checked(n_nodes, edges)?;
+        self.attributes = attributes;
+        for (p, m) in self.parts.each_with(&self.model) {
+            p.refresh_all_nodes(m, &self.attributes);
+        }
+        self.dynamic_network = DynamicNetwork::of(network);
+        Ok(())
+    }
+
     /// The columns of `n_new` arrivals in the table's order: the categorical
     /// ones (codes), then the numeric ones (values). Without arrivals, the
     /// columns may be left out.
@@ -584,6 +620,12 @@ impl CompiledStergm {
     /// The persistence model's spec, if any.
     pub fn persistence(&self) -> Option<&ModelSpec> {
         self.persistence.as_ref()
+    }
+
+    /// The hazards the draw by types keeps.
+    #[cfg(test)]
+    pub(crate) fn draw_cache(&self) -> &DrawCache {
+        &self.cache
     }
 
     /// The number of node types of the formation and persistence tables (0 for

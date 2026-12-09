@@ -721,6 +721,203 @@ fn new_values_give_the_model_compiled_with_them() {
     assert!(updated.network().n_edges() > 0);
 }
 
+/// A random population of `n_nodes` nodes for [`small`]'s spec, or for a
+/// spec of `race` and `deg.tot` (`categorical_only`).
+fn population(n_nodes: u32, categorical_only: bool, seed: u64) -> Columns {
+    let mut rng = Xoshiro256StarStar::seed_from_u64(seed);
+    let race = AttributeColumn::Codes((0..n_nodes).map(|_| rng.random_range(0..3)).collect());
+    let other = if categorical_only {
+        (
+            "deg.tot".to_owned(),
+            AttributeColumn::Codes((0..n_nodes).map(|_| rng.random_range(0..4)).collect()),
+        )
+    } else {
+        (
+            "age".to_owned(),
+            AttributeColumn::Values(
+                (0..n_nodes)
+                    .map(|_| 20.0 + 50.0 * rng.random::<f64>())
+                    .collect(),
+            ),
+        )
+    };
+    vec![("race".to_owned(), race), other]
+}
+
+/// A replaced population gives the model compiled on it, with every sampler:
+/// the same draws from the same seed. The nodes come in another order and
+/// number, the coefficients changed too.
+#[test]
+fn a_replaced_population_steps_as_a_fresh_compile() {
+    let (small_spec, _) = small();
+    let categorical_spec = ModelSpec::new(
+        vec![categorical("race"), categorical("deg.tot")],
+        vec![
+            TermSpec::Edges,
+            nodematch("race", false),
+            nodefactor("deg.tot"),
+        ],
+    );
+    let persistence_spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let samplers = [
+        Sampler::Chain,
+        Sampler::Separable,
+        Sampler::Exact(Draw::Thinning),
+        Sampler::Exact(Draw::Types),
+    ];
+    for sampler in samplers {
+        let categorical_only = sampler == Sampler::Exact(Draw::Types);
+        let has_persistence = matches!(sampler, Sampler::Chain | Sampler::Separable);
+        let (spec, mut coefs) = if categorical_only {
+            (&categorical_spec, vec![-5.0, 0.8, 0.0, 0.2, 0.4, 0.6])
+        } else {
+            (&small_spec, SMALL.to_vec())
+        };
+        let control = Control {
+            stop: StopControl::PerNode(2.0),
+            sampler,
+            ..Control::default()
+        };
+        let new = |n_nodes: u32, columns: Columns, edges: Vec<Dyad>, coefs: &[f64]| {
+            CompiledStergm::new(
+                ModelInput::new(spec, coefs),
+                has_persistence.then_some(ModelInput::new(&persistence_spec, &[2.0][..])),
+                n_nodes,
+                columns,
+                edges,
+                control,
+            )
+            .unwrap()
+        };
+        let mut replaced = new(
+            200,
+            population(200, categorical_only, 1),
+            Vec::new(),
+            &coefs,
+        );
+        let mut rng = Xoshiro256StarStar::seed_from_u64(2);
+        for _ in 0..3 {
+            replaced.step(&mut rng).unwrap();
+        }
+        // the old nodes in reverse order among 230
+        let edges: Vec<Dyad> = replaced
+            .network()
+            .edges()
+            .iter()
+            .map(|d| Dyad::new(229 - d.low(), 229 - d.high()))
+            .collect();
+        assert!(!edges.is_empty(), "{sampler:?}");
+        let columns = population(230, categorical_only, 3);
+        coefs[0] -= 0.2;
+        coefs[1] += 0.1;
+        replaced
+            .replace_population(230, columns.clone(), edges.clone())
+            .unwrap();
+        let persistence_coefs = has_persistence.then_some(&[2.0][..]);
+        replaced.set_coefs(&coefs, persistence_coefs).unwrap();
+        let mut fresh = new(230, columns, edges, &coefs);
+        assert_eq!(replaced.network().edges(), fresh.network().edges());
+        let (mut a, mut b) = (
+            Xoshiro256StarStar::seed_from_u64(4),
+            Xoshiro256StarStar::seed_from_u64(4),
+        );
+        for t in 0..3 {
+            assert_eq!(
+                replaced.step(&mut a).unwrap(),
+                fresh.step(&mut b).unwrap(),
+                "{sampler:?}, step {t}"
+            );
+            assert_eq!(
+                replaced.network().edges(),
+                fresh.network().edges(),
+                "{sampler:?}, step {t}"
+            );
+        }
+        assert!(replaced.network().n_edges() > 0, "{sampler:?}");
+    }
+}
+
+/// A population refused by `replace_population` leaves the model as it was:
+/// it steps as a copy that never saw it.
+#[test]
+fn a_refused_population_changes_nothing() {
+    let (spec, columns) = small();
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&spec, &SMALL),
+        None,
+        50,
+        columns.clone(),
+        [Dyad::new(0, 1)],
+        Control::default(),
+    )
+    .unwrap();
+    let untouched = model.clone();
+    let with = |name: &str, column: AttributeColumn| -> Columns {
+        columns
+            .iter()
+            .map(|(n, c)| {
+                let c = if n == name { column.clone() } else { c.clone() };
+                (n.clone(), c)
+            })
+            .collect()
+    };
+    let mut ages: Vec<f64> = (0..50).map(f64::from).collect();
+    ages[7] = f64::NAN;
+    let mut extra = columns.clone();
+    extra.push(("sex".to_owned(), AttributeColumn::Codes(vec![0; 50])));
+    let mut refuse = |columns: Columns, edges: Vec<Dyad>| {
+        model.replace_population(50, columns, edges).unwrap_err()
+    };
+    assert!(matches!(
+        refuse(
+            with("race", AttributeColumn::Codes(vec![0; 49])),
+            Vec::new()
+        ),
+        Error::AttributeLength { .. }
+    ));
+    assert!(matches!(
+        refuse(
+            with("race", AttributeColumn::Codes(vec![3; 50])),
+            Vec::new()
+        ),
+        Error::CodeOutOfRange { .. }
+    ));
+    assert!(matches!(
+        refuse(with("age", AttributeColumn::Values(ages)), Vec::new()),
+        Error::NonFiniteValue { .. }
+    ));
+    assert!(matches!(
+        refuse(columns[..1].to_vec(), Vec::new()),
+        Error::MissingAttribute(_)
+    ));
+    assert!(matches!(
+        refuse(extra, Vec::new()),
+        Error::UnknownAttribute(_)
+    ));
+    assert!(matches!(
+        refuse(columns.clone(), vec![Dyad::new(0, 1), Dyad::new(1, 0)]),
+        Error::DuplicateEdge(_)
+    ));
+    assert!(matches!(
+        refuse(columns.clone(), vec![Dyad::new(0, 50)]),
+        Error::InvalidNode(50)
+    ));
+    assert!(matches!(
+        model.replace_population(1, Vec::new(), []),
+        Err(Error::TooFewNodes(1))
+    ));
+    assert_eq!((model.n_nodes(), model.network().n_edges()), (50, 1));
+    let mut untouched = untouched;
+    let (mut a, mut b) = (
+        Xoshiro256StarStar::seed_from_u64(5),
+        Xoshiro256StarStar::seed_from_u64(5),
+    );
+    for _ in 0..2 {
+        assert_eq!(model.step(&mut a).unwrap(), untouched.step(&mut b).unwrap());
+        assert_eq!(model.network().edges(), untouched.network().edges());
+    }
+}
+
 /// The traits a caller relies on: a model moves to another thread, an error
 /// crosses one, and a dyad reads as its two nodes.
 #[test]

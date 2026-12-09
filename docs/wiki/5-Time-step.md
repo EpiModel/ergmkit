@@ -31,7 +31,8 @@ network, and the step's controls. It is the crate's one entry point.
   the original would with the same generator.
 - **Updated between steps:** `set_coefs` (spec coefficients; which ones are −∞ is fixed), `set_codes` and
   `update_codes`, `set_values`, `delete_nodes` and `add_nodes`, or `rebuild` (departures, arrivals and a new
-  network at once), and `set_control`. Each recomputes only what changed.
+  network at once), or `replace_population` (every node, their attributes and the network, in any order), and
+  `set_control`. Each recomputes only what changed.
 - **Read:** `network()`, `n_nodes()`, `control()`, `formation()` and `persistence()` (the specs), and
   `n_types()` (the node types of each model's table).
 
@@ -100,7 +101,9 @@ Between steps:
   ids < k}), as EpiModel does;
 - `add_nodes` appends nodes without edges, with their attributes;
 - `rebuild` does both and replaces the network with an edgelist on the new population, for a simulation whose
-  other parts edit the network between steps.
+  other parts edit the network between steps;
+- `replace_population` takes the whole population instead: every node's attributes, in any order, and the
+  network. Every node's parts are computed afresh, so no node is matched to an old one.
 
 ## One-off networks
 

@@ -3,7 +3,8 @@
 //! `EtaDecomposition::residual`) on models built by hand: the same MH
 //! proposals and edges, step after step, while coefficients, attributes and
 //! the population change (the compiled model updated in place, the reference
-//! rebuilt).
+//! rebuilt). A third model, given the whole population at each step
+//! (`replace_population`), gives the same chains too.
 
 use super::tergm;
 use crate::compile::parts::EtaDecomposition;
@@ -310,8 +311,11 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         control,
     )
     .unwrap();
+    // the same model given the whole population at each step
+    let mut replaced = compiled.clone();
     let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
     let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
+    let mut rng_replaced = Xoshiro256StarStar::seed_from_u64(9);
     let proposal = DiscordTnt::new(discordance_fraction).unwrap();
     let mut stop = tergm(tergm_control);
     for t in 0..16 {
@@ -341,6 +345,10 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
                 let codes: Vec<u32> = nodes.iter().map(|&v| pop.codes[2][v as usize]).collect();
                 compiled.update_codes("deg", &nodes, &codes).unwrap();
             }
+            let edges: Vec<Dyad> = reference.network().edges().to_vec();
+            replaced
+                .replace_population(pop.n(), pop.columns(big), edges)
+                .unwrap();
         }
         formation_coefs[0] += 0.02 * (f64::from(t % 5) - 2.0);
         if t == 7 {
@@ -348,6 +356,9 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             formation_coefs[11] -= 0.2; // a nodematch one: the table is
         }
         compiled
+            .set_coefs(&formation_coefs, persistence_coefs)
+            .unwrap();
+        replaced
             .set_coefs(&formation_coefs, persistence_coefs)
             .unwrap();
 
@@ -380,6 +391,16 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             edges_of(compiled.network()),
             edges_of(reference.network()),
             "edges after step {t}"
+        );
+        assert_eq!(
+            replaced.step(&mut rng_replaced).unwrap(),
+            n_comp,
+            "MH proposals at step {t}, population replaced"
+        );
+        assert_eq!(
+            edges_of(replaced.network()),
+            edges_of(compiled.network()),
+            "edges after step {t}, population replaced"
         );
     }
     assert!(
@@ -433,6 +454,77 @@ fn structural_zeros_are_fixed() {
     assert!(c.set_coefs(&wrong, Some(&[3.0; 6])).is_err());
     assert!(c.set_coefs(&formation_coefs, None).is_err());
     assert!(c.set_coefs(&formation_coefs, Some(&[2.0; 6])).is_ok());
+}
+
+/// A replaced population keeps the hazards of the draw by types: the cache
+/// starts over only when a coefficient other than a constant term's changes.
+#[test]
+fn a_replaced_population_keeps_the_hazards() {
+    let levels = |name: &str, k: u32| AttributeSpec {
+        name: name.to_owned(),
+        levels: (0..k).map(|l| l.to_string()).collect(),
+        numeric: false,
+    };
+    let spec = ModelSpec::new(
+        vec![levels("race", 3), levels("deg", 4)],
+        vec![
+            TermSpec::Edges,
+            TermSpec::NodeMatch {
+                attr: "race".to_owned(),
+                diff: false,
+                levels: None,
+            },
+            TermSpec::NodeFactor {
+                attr: "deg".to_owned(),
+            },
+        ],
+    );
+    let columns = |nodes: &[u32]| -> Columns {
+        vec![
+            (
+                "race".to_owned(),
+                AttributeColumn::Codes(nodes.iter().map(|v| v % 3).collect()),
+            ),
+            (
+                "deg".to_owned(),
+                AttributeColumn::Codes(nodes.iter().map(|v| (v / 3) % 4).collect()),
+            ),
+        ]
+    };
+    let control = Control {
+        sampler: Sampler::Exact(crate::Draw::Types),
+        ..Control::default()
+    };
+    let mut coefs = vec![-4.0, 0.5, 0.0, 0.1, 0.2, 0.3];
+    let nodes: Vec<u32> = (0..300).collect();
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&spec, &coefs),
+        None,
+        300,
+        columns(&nodes),
+        [],
+        control,
+    )
+    .unwrap();
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1);
+    // fewer nodes, in reverse order: the same attribute tuples
+    let others: Vec<u32> = (24..300).rev().collect();
+    model
+        .replace_population(276, columns(&others), [Dyad::new(0, 1)])
+        .unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1);
+    assert!(model.network().n_edges() > 0);
+    coefs[0] -= 0.1;
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1, "edges: shifted");
+    coefs[1] += 0.1;
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 2, "nodematch: restarted");
 }
 
 /// A model that reads no attribute: arrivals are counted, not inferred from

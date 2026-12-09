@@ -174,7 +174,7 @@ The returned count is the formation chain's (0 for an exact formation draw).
   - `reset_degrees`: both `Degrees` become the new y's degrees.
 
 The step returns 0 proposals. The cache lives in the compiled model, not in the `DynamicNetwork`, so it
-survives `rebuild`.
+survives `rebuild` and `replace_population`.
 
 ## 3. Between steps
 
@@ -190,12 +190,12 @@ changed.
 | `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynamicNetwork::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
 | `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynamicNetwork::add_nodes`; `EtaParts::renumber` computes the new nodes |
 | `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynamicNetwork` on it (`DynamicNetwork::of`) |
+| `replace_population(n_nodes, columns, edges)` | `spec::attribute_table` as in `new`, and `Network::checked`, both before anything changes; `EtaParts::refresh_all_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork`. The coefficients, `c`, `T` and the `DrawCache` stay, and no node is matched to an old one |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
-From R, `compiled_sync(model, ids, attrs, el)` → `rs_compiled_sync` in *src/rust/src/lib.rs* finds the
-departures and arrivals by matching the new ids to the old in order, codes every column
-(`Compiled::columns`), calls `rebuild` with the arrivals' columns and the new network, then `set_codes` or
-`set_values` for every column: the crate updates the nodes whose codes or values changed.
+From R, `compiled_sync(model, n_nodes, node_attributes, edgelist)` → `rs_compiled_sync` in
+*src/rust/src/compiled.rs* codes every column (`Compiled::columns`) and calls `replace_population` with them and
+the new network.
 
 ## 4. Calibrating the number of proposals
 

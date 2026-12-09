@@ -415,6 +415,13 @@ impl EtaParts {
         self.nodal = self.all_nodal(model, attributes);
     }
 
+    /// The nodal values and types of every node, after the population was
+    /// replaced.
+    pub(crate) fn refresh_all_nodes(&mut self, model: &Model, attributes: &Attributes) {
+        self.nodal = self.all_nodal(model, attributes);
+        self.types = self.all_types(attributes);
+    }
+
     /// The nodal values and types of `nodes`, after their attributes changed.
     pub(crate) fn refresh(&mut self, model: &Model, attributes: &Attributes, nodes: &[u32]) {
         for &v in nodes {
