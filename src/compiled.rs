@@ -304,8 +304,9 @@ impl CompiledStergm {
     /// of `columns` (every attribute of the specs, as in [`new`](Self::new)),
     /// and the network of `edges` (distinct dyads) on them. Each node's parts
     /// are computed from its attributes. The specs, coefficients and controls
-    /// stay, and so do the hazards the draw by types keeps, which are keyed by
-    /// attribute codes.
+    /// stay, and so do the hazards the draw by types keeps, keyed by attribute
+    /// codes: the next draw reuses them if each attribute's largest code in the
+    /// population is the same as at the last draw.
     ///
     /// # Errors
     ///

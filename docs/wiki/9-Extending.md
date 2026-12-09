@@ -13,7 +13,7 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
    `is_categorical()`, and `split()` with `add_node_etas` or `eta_bound`. That is enough for the parts, both
    exact draws and the separable step. `attribute_ids()` must list every categorical column the term reads: the
-   parts follow it, so a missing one gives a wrong table.
+   parts and the draw by types follow it, so a missing one gives a wrong table and wrong node types.
 2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
    `AnyTerm` variant, the dispatch and the `From` impl).
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments

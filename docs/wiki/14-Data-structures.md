@@ -6,7 +6,7 @@ that build and use these structures.*
 
 **Concept.** A compiled model is a few flat arrays indexed by node, edge, statistic or node type. Names are
 resolved when the model is compiled, so a toggle reads everything by position. Between steps, new coefficients
-update their parts in place, and a new population rebuilds the per-node arrays.
+update their parts in place, and a new population rebuilds the per-node arrays and the network.
 
 ## Map
 

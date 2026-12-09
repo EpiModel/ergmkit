@@ -40,8 +40,8 @@ every column by name (`replace_population`).
 - **numeric columns:** a name, one finite `f64` per node.
 
 **Checked once, used freely.** `insert_categorical` and `insert_numeric` check lengths, code ranges and
-finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A
-term then reads `codes(id)` or `values(id)` without checks.
+finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A term then reads `codes(id)` or
+`values(id)` without checks.
 
 **A table per population.** A new population gets a new table (`spec::attribute_table`). `with_nodes` builds
 a table with the same columns for the two nodes of a `NodePair`, on which the parts and the draw by types

@@ -71,7 +71,7 @@ pub(crate) trait Term: Debug + Send + Sync {
     fn is_dyad_independent(&self) -> bool;
 
     /// The ids of the categorical attributes the term reads: a table's node
-    /// types are made of them.
+    /// types are made of them, and the draw by types groups nodes by them.
     fn attribute_ids(&self) -> Vec<CategoricalId> {
         Vec::new()
     }
