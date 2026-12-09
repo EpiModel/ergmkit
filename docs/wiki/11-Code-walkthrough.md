@@ -36,8 +36,8 @@ week.
     spec already has them;
   - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
     errors name R's ids;
-  - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the ids and the attributes' levels (for
-    later syncs).
+  - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the attributes' names and levels (for later
+    syncs).
 
 Everything after this point is the crate.
 
