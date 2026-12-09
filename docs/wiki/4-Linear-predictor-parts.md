@@ -67,7 +67,7 @@ everything included, the per-term predictor against parts built at every call:
 | one-off | 15.22 | 9.98 (−34%) |
 
 A compiled model also keeps what does not depend on each node: the model is built once, `c` and `T` change with
-the coefficients only, and the draw by types' hazards with the coefficients and each attribute's largest code.
+the coefficients only, and the draw by types' hazards with the coefficients only.
 That, and one path to test, is why it is the crate's one entry point.
 
 The same parts serve the exact draw by thinning ([Exact draws](6-Exact-draws.md)) and the separable step's

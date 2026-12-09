@@ -405,8 +405,9 @@ fn structural_zeros_are_fixed() {
     assert!(c.set_coefs(&formation_coefs, Some(&[2.0; 6])).is_ok());
 }
 
-/// A replaced population keeps the hazards of the draw by types: the cache
-/// starts over only when a coefficient other than a constant term's changes.
+/// A replaced population keeps the hazards of the draw by types, a level
+/// without nodes included: the cache starts over only when a coefficient
+/// other than a constant term's changes.
 #[test]
 fn a_replaced_population_keeps_the_hazards() {
     let levels = |name: &str, k: u32| AttributeSpec {
@@ -468,6 +469,13 @@ fn a_replaced_population_keeps_the_hazards() {
     model.step(&mut rng).unwrap();
     assert_eq!(model.draw_cache().n_restarts(), 1);
     assert!(model.network().n_edges() > 0);
+    // no node at deg's top level: the code space is still the spec's
+    let without_top: Vec<u32> = (0..300).filter(|v| (v / 3) % 4 != 3).collect();
+    model
+        .replace_population(without_top.len() as u32, columns(&without_top), [])
+        .unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1, "a level without nodes");
     coefs[0] -= 0.1;
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();

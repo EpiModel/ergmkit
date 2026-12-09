@@ -385,17 +385,19 @@ impl DynamicNetwork {
     }
 }
 
-/// Whether `model` can be drawn exactly by `draw`: dyad-independent, and for a
-/// draw by types, categorical attributes only.
+/// Whether `model` (built on `attributes`) can be drawn exactly by `draw`:
+/// dyad-independent, and for a draw by types, categorical attributes only,
+/// with at most [`dyadindep::MAX_CODES`] combinations of levels.
 ///
 /// # Errors
 ///
-/// [`Error::NotDyadIndependent`] or [`Error::NumericAttributes`].
-pub(crate) fn can_draw(model: &Model, draw: Draw) -> Result<(), Error> {
+/// [`Error::NotDyadIndependent`], [`Error::NumericAttributes`], or
+/// [`Error::Unsupported`] for too many combinations of levels.
+pub(crate) fn can_draw(model: &Model, attributes: &Attributes, draw: Draw) -> Result<(), Error> {
     match draw {
         Draw::Thinning if thinning::can_draw(model) => Ok(()),
         Draw::Thinning => Err(Error::NotDyadIndependent),
-        Draw::Types => dyadindep::can_draw(model),
+        Draw::Types => dyadindep::can_draw(model, attributes),
     }
 }
 

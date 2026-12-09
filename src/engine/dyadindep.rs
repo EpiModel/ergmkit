@@ -23,79 +23,81 @@ use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
 use rand::{Rng, RngExt};
 use rand_distr::Exp1;
-use std::collections::HashMap;
+
+/// The most node codes a draw by types handles: its hazard tables have one
+/// cell per pair of codes, two tables of 32 MiB at 2048 codes.
+pub(crate) const MAX_CODES: usize = 2048;
+
+/// The code space of `model`'s node codes: the number of levels of each
+/// attribute it reads (the radix of a code), and their product.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] if the product passes [`MAX_CODES`].
+fn code_space(attributes: &Attributes, model: &Model) -> Result<(Vec<usize>, usize), Error> {
+    let radix: Vec<usize> = model
+        .attribute_ids()
+        .iter()
+        .map(|&id| attributes.levels(id) as usize)
+        .collect();
+    let n_codes = radix.iter().fold(1usize, |n, &r| n.saturating_mul(r));
+    if n_codes > MAX_CODES {
+        return Err(Error::Unsupported(
+            "draw by types: the attributes the model reads have more than 2048 combinations \
+             of levels; draw by thinning instead (Draw::Thinning)",
+        ));
+    }
+    Ok((radix, n_codes))
+}
 
 /// The nodes grouped by type, types in order of first appearance; the
 /// members of each type in node order. Unlike the node types of
 /// `EtaParts` (the table terms' attributes only, in mixed radix),
 /// these tuple every attribute the model reads, and their order fixes the
 /// order of the drawn edges. The code of a node is its tuple of the
-/// attributes the model reads, in mixed radix with radix the range (largest
-/// code + 1) of each attribute; `n_codes` is the size of that code space.
+/// attributes the model reads, in mixed radix with radix the number of levels
+/// of each attribute; `n_codes` is the size of that code space, the same for
+/// every population of a compiled model.
 pub(crate) struct Types {
     offsets: Vec<usize>,
     members: Vec<u32>,
     // read by the tests' `WeightedTnt` only
     #[cfg(test)]
     type_of: Vec<u32>,
-    codes: Vec<u64>,
-    radix: Vec<u64>,
-    n_codes: u64,
+    codes: Vec<u16>,
+    radix: Vec<usize>,
+    n_codes: usize,
 }
 
 impl Types {
-    /// Up to this many codes, the type of a code is looked up in a table over
-    /// the code space (8 MiB at most); above, in a hash map.
-    const MAX_TABLE_CODES: u64 = 1 << 20;
-
     /// The types of the nodes of `attributes` for `model`.
     ///
     /// # Errors
     ///
-    /// [`Error::Unsupported`] if the code space does not fit in 64 bits.
+    /// As [`can_draw`], for the code space.
     pub(crate) fn of(attributes: &Attributes, model: &Model) -> Result<Self, Error> {
-        let ids = model.attribute_ids();
-        let radix: Vec<u64> = ids
-            .iter()
-            .map(|&id| u64::from(attributes.codes(id).iter().copied().max().unwrap_or(0)) + 1)
-            .collect();
-        let n_codes = radix
-            .iter()
-            .try_fold(1u64, |n, &r| n.checked_mul(r))
-            .ok_or(Error::Unsupported(
-                "draw by types: the attribute ranges multiply to more than 2^64 codes; \
-                 draw by thinning instead (Draw::Thinning)",
-            ))?;
-        let mut node_codes = vec![0u64; attributes.n_nodes()];
-        for (&id, &r) in ids.iter().zip(&radix) {
+        let (radix, n_codes) = code_space(attributes, model)?;
+        let mut node_codes = vec![0usize; attributes.n_nodes()];
+        for (&id, &r) in model.attribute_ids().iter().zip(&radix) {
             for (code, &x) in node_codes.iter_mut().zip(attributes.codes(id)) {
-                // a code stays below n_codes: no overflow
-                *code = *code * r + u64::from(x);
+                *code = *code * r + x as usize;
             }
         }
-        // type ids in order of first appearance: a table over the code space if
-        // small, a hash map otherwise
+        // type ids in order of first appearance, by a table over the code space
         let mut codes = Vec::new();
-        let mut new_type = |slot: &mut usize, code: u64| {
-            if *slot == usize::MAX {
-                *slot = codes.len();
-                codes.push(code);
-            }
-            *slot
-        };
-        let type_of: Vec<usize> = if n_codes <= Self::MAX_TABLE_CODES {
-            let mut table = vec![usize::MAX; n_codes as usize];
-            node_codes
-                .iter()
-                .map(|&c| new_type(&mut table[c as usize], c))
-                .collect()
-        } else {
-            let mut map = HashMap::new();
-            node_codes
-                .iter()
-                .map(|&c| new_type(map.entry(c).or_insert(usize::MAX), c))
-                .collect()
-        };
+        let mut type_of_code = vec![usize::MAX; n_codes];
+        let type_of: Vec<usize> = node_codes
+            .iter()
+            .map(|&c| {
+                let slot = &mut type_of_code[c];
+                if *slot == usize::MAX {
+                    *slot = codes.len();
+                    // below MAX_CODES
+                    codes.push(c as u16);
+                }
+                *slot
+            })
+            .collect();
         // counting sort of the nodes by type
         let n_types = codes.len();
         let mut offsets = vec![0; n_types + 1];
@@ -154,13 +156,13 @@ impl Types {
 
 /// The hazards of pairs of node codes, kept across draws.
 ///
-/// Valid while the coefficients and the code space (the attribute ranges) are
-/// unchanged, so the attributes and the population can change freely between
-/// draws. When only the coefficients of constant terms change (terms whose
+/// Valid while the coefficients and the code space (the attributes' levels)
+/// are unchanged, so the attributes and the population can change freely
+/// between draws. When only the coefficients of constant terms change (terms whose
 /// change is the same for every pair, like edges under EpiModel's
 /// `edges_correct()`), the cached linear predictors are shifted instead of
-/// recomputed; any other change resets the cache. Kept only for at most 2048
-/// codes (two tables of `n_codes^2` doubles, 32 MiB each).
+/// recomputed; any other change resets the cache. At most [`MAX_CODES`] codes:
+/// two tables of `n_codes^2` doubles, 32 MiB each.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawCache {
     state: Option<CacheState>,
@@ -172,8 +174,8 @@ pub(crate) struct DrawCache {
 #[derive(Clone, Debug)]
 struct CacheState {
     coefs: Vec<f64>,
-    radix: Vec<u64>,
-    table: Option<HazardTable>,
+    radix: Vec<usize>,
+    table: HazardTable,
 }
 
 /// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
@@ -197,21 +199,18 @@ struct HazardTable {
 }
 
 impl HazardTable {
-    const MAX_ENTRIES: u64 = 1 << 22;
-
-    fn new(n_codes: u64, n_coefs: usize) -> Option<Self> {
-        if n_codes == 0 || n_codes > Self::MAX_ENTRIES / n_codes {
-            return None;
-        }
-        let n = n_codes as usize;
-        Some(Self {
-            n_codes: n,
-            hazards: vec![f64::NAN; n * n],
-            eta: vec![f64::NAN; n * n],
+    /// An empty table over `n_codes` codes (at most [`MAX_CODES`]), for
+    /// `n_coefs` coefficients.
+    fn new(n_codes: usize, n_coefs: usize) -> Self {
+        debug_assert!(n_codes <= MAX_CODES, "a code space checked by code_space");
+        Self {
+            n_codes,
+            hazards: vec![f64::NAN; n_codes * n_codes],
+            eta: vec![f64::NAN; n_codes * n_codes],
             change0: vec![0.0; n_coefs],
             constant: vec![false; n_coefs],
             any_pair_evaluated: false,
-        })
+        }
     }
 
     /// The shift of the linear predictors from `old` to `new` coefficients, if
@@ -252,8 +251,8 @@ impl HazardTable {
     }
 
     /// The cell of the pair of codes `a` and `b`, in that order.
-    fn cell(&self, a: u64, b: u64) -> usize {
-        a as usize * self.n_codes + b as usize
+    fn cell(&self, a: u16, b: u16) -> usize {
+        usize::from(a) * self.n_codes + usize::from(b)
     }
 
     /// Records a newly evaluated pair's changes in the constant-term flags.
@@ -279,16 +278,15 @@ impl DrawCache {
     }
 
     /// The table for a draw with `coefs` over the code space `radix`, after
-    /// keeping, shifting or resetting the cache; `None` if the code space is
-    /// too large.
-    fn prepare(&mut self, coefs: &[f64], radix: &[u64], n_codes: u64) -> Option<&mut HazardTable> {
+    /// keeping, shifting or resetting the cache.
+    fn prepare(&mut self, coefs: &[f64], radix: &[usize], n_codes: usize) -> &mut HazardTable {
         let same_bits =
             |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
         let keep = match &mut self.state {
             Some(CacheState {
                 coefs: old,
                 radix: old_radix,
-                table: Some(table),
+                table,
             }) if old.len() == coefs.len() && *old_radix == radix => {
                 if same_bits(old, coefs) {
                     true
@@ -313,7 +311,7 @@ impl DrawCache {
                 table: HazardTable::new(n_codes, coefs.len()),
             });
         }
-        self.state.as_mut().and_then(|st| st.table.as_mut())
+        &mut self.state.as_mut().expect("the state set above").table
     }
 }
 
@@ -332,20 +330,22 @@ fn triangle_pair(k: u64, m: u64) -> (u64, u64) {
     (row, k - row * (2 * m - row - 1) / 2 + row + 1)
 }
 
-/// Whether `model` can be drawn by types: dyad-independent, with categorical
-/// attributes only.
+/// Whether `model` (built on `attributes`) can be drawn by types:
+/// dyad-independent, with categorical attributes only, whose levels make at
+/// most [`MAX_CODES`] combinations.
 ///
 /// # Errors
 ///
-/// [`Error::NotDyadIndependent`] or [`Error::NumericAttributes`].
-pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
+/// [`Error::NotDyadIndependent`], [`Error::NumericAttributes`], or
+/// [`Error::Unsupported`] for too many combinations of levels.
+pub(crate) fn can_draw(model: &Model, attributes: &Attributes) -> Result<(), Error> {
     if !model.is_dyad_independent() {
         return Err(Error::NotDyadIndependent);
     }
     if !model.terms().all(Term::is_categorical) {
         return Err(Error::NumericAttributes);
     }
-    Ok(())
+    code_space(attributes, model).map(|_| ())
 }
 
 /// Replaces the edges of `network` with an exact draw from the dyad-independent
@@ -354,7 +354,7 @@ pub(crate) fn can_draw(model: &Model) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
+/// As [`can_draw`].
 #[cfg(test)]
 pub(crate) fn draw_dyadindep(
     network: &mut Network,
@@ -370,8 +370,7 @@ pub(crate) fn draw_dyadindep(
 ///
 /// # Errors
 ///
-/// As [`can_draw`], or if the attributes' code space does not fit in 64 bits.
-/// `network` is then left as it was.
+/// As [`can_draw`]. `network` is then left as it was.
 pub(crate) fn draw_dyadindep_cached(
     network: &mut Network,
     model: &Model,
@@ -392,11 +391,11 @@ fn draw(
     rng: &mut (impl Rng + ?Sized),
     cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
-    can_draw(model)?;
+    can_draw(model, attributes)?;
     let types = Types::of(attributes, model)?;
     network.clear();
     let n_types = types.len();
-    let mut table = cache.and_then(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
+    let mut table = cache.map(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
 
     // the change statistics of a pair of types: at a dyad between nodes with
     // the attributes of a member of each

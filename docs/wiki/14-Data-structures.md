@@ -450,9 +450,9 @@ the start of each step; `TergmStop` keeps tergm's decayed sums of the discord se
   ```
 
 - **`DrawCache`**, kept by the compiled model, holds the hazards and linear predictors of every pair of node
-  codes (`HazardTable`: two n_codes × n_codes tables, at most 2,048 codes). It stays valid while the
-  coefficients and the code space are unchanged; a change in the constant terms' coefficients alone shifts it,
-  any other change resets it.
+  codes (`HazardTable`: two n_codes × n_codes tables, at most 2,048 codes, `MAX_CODES`). The code space is the
+  attributes' levels, fixed when the model is compiled, so the cache stays valid while the coefficients are
+  unchanged; a change in the constant terms' coefficients alone shifts it, any other change resets it.
 
 ## Calibration (public)
 

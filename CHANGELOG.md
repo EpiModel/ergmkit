@@ -36,10 +36,12 @@ The first release.
     `DuplicateEdge`;
   - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,
     `Unsupported`, `NotDyadIndependent`, `NumericAttributes`.
-- **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain never fails. A
-  draw by thinning (exact, or a separable step's formation) whose rate of candidates overflows, or passes a
-  million per dyad, is an error; so is a draw by types whose code space passes 2^64. Both are checked before
-  any change: the network stays as it was.
+- **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain and the draw by
+  types never fail. A draw by thinning (exact, or a separable step's formation) whose rate of candidates
+  overflows, or passes a million per dyad, is an error, checked before any change: the network stays as it was.
+- **The draw by types' code space** is the levels of the attributes the model reads, at most 2,048
+  combinations (`Error::Unsupported` beyond, when the model is compiled or its control set), so its hazard
+  cache holds whatever the population.
 - **Room to grow:** `Error`, `TermSpec`, `Sampler`, `Draw` and `StopControl` are non-exhaustive, as are the
   calibration's report types (`CalibrationReport`, `Flow`, `Candidate`): a new variant or field is not a
   breaking change.

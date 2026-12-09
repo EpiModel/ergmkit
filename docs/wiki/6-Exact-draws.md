@@ -20,12 +20,15 @@ thinning draw for its formation part when the formation model allows it.
 
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
 type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazards of pairs of attribute codes
-across draws, valid while the coefficients and the code space are unchanged. Given the same history of calls,
+across draws, valid while the coefficients are unchanged: the code space is the attributes' levels, fixed when
+the model is compiled. Given the same history of calls,
 the draws are the same, cached or not; after a shift of the coefficients (`set_coefs` moving only constant
 terms such as `edges`), a cached predictor is the old one plus the shift, so a cache made anew then may differ
 in the last bits. The compiled model keeps one, so it survives `replace_population`
-(`src/engine/dyadindep.rs`). A code space of more than 2⁶⁴ tuples is refused (`Error::Unsupported`): draw by
-thinning instead.
+(`src/engine/dyadindep.rs`). Its two tables have one cell per pair of codes, so the levels of the attributes
+the model reads may make at most 2,048 combinations (32 MiB per table); more are refused when the model is
+compiled and by `set_control` (`Error::Unsupported`): draw by thinning instead. Above that size a draw without
+the cache would evaluate every pair of types at every step, far slower than thinning.
 
 ## By Poisson thinning: `Draw::Thinning`
 
