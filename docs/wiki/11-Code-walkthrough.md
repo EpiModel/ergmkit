@@ -18,11 +18,11 @@ week.
   - parses the formula's terms (`compile_term()`) into a spec list: the terms, every level kept, and each
     attribute's levels (its sorted unique values, as ergm takes them);
   - `spec$json` is the same spec as JSON, `spec$values` the levels as R values.
-- `compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control, ids)` in *R/compiled.R*
+- `compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control)` in *R/compiled.R*
   - `spec_attrs(spec, attrs)` in *R/simulate.R*: for each attribute of a spec, in the spec's order, its raw R
     vector and its levels;
   - `.Call(wrap__rs_compile, ...)`: the edgelist, both specs as JSON, their coefficients, raw attributes and
-    levels, the control vector, the nodes' ids.
+    levels, the control vector.
 - `rs_compile` in *src/rust/src/lib.rs* (R package)
   - `control(v)`: the 7-number control vector becomes a `Control`: `per_node` 0 means `StopControl::Tergm`,
     otherwise `StopControl::PerNode`; the last number, 0–3, becomes `Sampler::Chain`, `Separable`,
