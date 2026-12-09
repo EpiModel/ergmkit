@@ -47,7 +47,7 @@ pub(crate) struct NetworkView<'a> {
 pub(crate) enum Split {
     /// The same for every dyad (`edges`).
     Constant,
-    /// One part per node, summed over the two ends: `node_eta(i) + node_eta(j)`
+    /// One part per node, summed over the two ends: `a_i + a_j`
     /// (`nodefactor`, `nodecov`).
     Nodal,
     /// Anything else, bounded above over all dyads by `eta_bound` (`nodematch`,
@@ -70,8 +70,8 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// of its two nodes. Exact draws need every term to be.
     fn is_dyad_independent(&self) -> bool;
 
-    /// The ids of the categorical attributes the term reads: the parts follow
-    /// them, a table's node types and what to recompute when a column changes.
+    /// The ids of the categorical attributes the term reads: a table's node
+    /// types are made of them.
     fn attribute_ids(&self) -> Vec<CategoricalId> {
         Vec::new()
     }
@@ -86,18 +86,11 @@ pub(crate) trait Term: Debug + Send + Sync {
         None
     }
 
-    /// For a [`Split::Nodal`] term: the part of eta of `node`, with the term's
-    /// coefficients `coefs` (its slice of the model's).
-    fn node_eta(&self, _attributes: &Attributes, _coefs: &[f64], _node: u32) -> f64 {
-        unreachable!("a Split::Nodal term implements node_eta")
-    }
-
     /// For a [`Split::Nodal`] term: adds the part of eta of every node to
-    /// `out` (one value per node), as [`node_eta`](Self::node_eta) node by node.
-    fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
-        for (v, o) in out.iter_mut().enumerate() {
-            *o += self.node_eta(attributes, coefs, v as u32);
-        }
+    /// `out` (one value per node), with the term's coefficients `coefs` (its
+    /// slice of the model's).
+    fn add_node_etas(&self, _attributes: &Attributes, _coefs: &[f64], _out: &mut [f64]) {
+        unreachable!("a Split::Nodal term implements add_node_etas")
     }
 
     /// For a term that can end in the remainder: an upper bound of its part of
@@ -176,10 +169,6 @@ impl Term for AnyTerm {
 
     fn split(&self) -> Option<Split> {
         dispatch!(self, t => t.split())
-    }
-
-    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        dispatch!(self, t => t.node_eta(attributes, coefs, node))
     }
 
     fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {

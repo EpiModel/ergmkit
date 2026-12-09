@@ -69,8 +69,8 @@ impl Attributes {
         self.n_nodes
     }
 
-    /// Adds (or replaces) the categorical attribute `name`, with `levels`
-    /// levels and one code per node.
+    /// Adds the categorical attribute `name`, with `levels` levels and one
+    /// code per node.
     ///
     /// # Errors
     ///
@@ -87,7 +87,7 @@ impl Attributes {
             levels,
             codes,
         };
-        let index = upsert(&mut self.categorical, column, |c| &c.name);
+        let index = append(&mut self.categorical, column, |c| &c.name);
         Ok(Categorical {
             id: CategoricalId(index),
             levels,
@@ -111,15 +111,14 @@ impl Attributes {
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
 
-    /// Adds (or replaces) the numeric attribute `name`, one finite value per
-    /// node.
+    /// Adds the numeric attribute `name`, one finite value per node.
     ///
     /// # Errors
     ///
     /// If there is not one value per node, or a value is not finite.
     pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
         check_values(name, &values, self.n_nodes)?;
-        let index = upsert(
+        let index = append(
             &mut self.numeric,
             NumericColumn {
                 name: name.to_owned(),
@@ -163,12 +162,6 @@ impl Attributes {
     /// The codes of a column.
     pub fn codes(&self, id: CategoricalId) -> &[u32] {
         &self.categorical[id.0].codes
-    }
-
-    /// The code of `node`.
-    #[inline]
-    pub fn code(&self, id: CategoricalId, node: u32) -> u32 {
-        self.categorical[id.0].codes[node as usize]
     }
 
     /// A table with this one's columns (names, levels) for `n_nodes` nodes,
@@ -259,14 +252,12 @@ fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(), Error
     Ok(())
 }
 
-/// Replaces the column of `columns` with `column`'s name, or appends it: its
-/// position.
-fn upsert<T>(columns: &mut Vec<T>, column: T, name: impl Fn(&T) -> &str) -> usize {
-    if let Some(i) = columns.iter().position(|c| name(c) == name(&column)) {
-        columns[i] = column;
-        i
-    } else {
-        columns.push(column);
-        columns.len() - 1
-    }
+/// Appends `column` to `columns`, whose names it does not share: its position.
+fn append<T>(columns: &mut Vec<T>, column: T, name: impl Fn(&T) -> &str) -> usize {
+    debug_assert!(
+        columns.iter().all(|c| name(c) != name(&column)),
+        "one column per name"
+    );
+    columns.push(column);
+    columns.len() - 1
 }

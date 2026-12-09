@@ -232,7 +232,7 @@ fn a_node_type_and_its_codes_are_inverse() {
         let codes: Vec<u32> = decomposition
             .table
             .iter()
-            .map(|a| attributes.code(attributes.get_categorical(&a.name).unwrap().id, v))
+            .map(|a| attributes.codes(attributes.get_categorical(&a.name).unwrap().id)[v as usize])
             .collect();
         assert_eq!(decomposition.codes_of_type(ty), codes);
         seen[ty] = true;

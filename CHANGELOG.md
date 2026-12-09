@@ -18,8 +18,7 @@ The first release.
 - **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients
   (each a `ModelInput`: a spec and its coefficients, named fields rather than a tuple), the nodes' attributes and
   a network, then steps. Between steps it takes new coefficients and the population (`replace_population`: the
-  nodes' attributes and the network, the nodes in any order). It is `Clone`: replicates fork from
-  one compiled state.
+  nodes' attributes and the network). It is `Clone`: replicates fork from one compiled state.
 - **Samplers** (`Sampler`, in a `Control`):
   - tergm's chain, with discordTNT proposals;
   - the separable step;

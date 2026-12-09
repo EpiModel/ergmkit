@@ -917,7 +917,7 @@ pub(crate) fn attribute_table(
 
 /// Columns given by name, each taken once by the attribute that reads it: the
 /// one intake of [`Columns`].
-pub(crate) struct GivenColumns(HashMap<String, AttributeColumn>);
+struct GivenColumns(HashMap<String, AttributeColumn>);
 
 impl GivenColumns {
     /// `columns` by name, each an attribute that `known` says is read.
@@ -926,7 +926,7 @@ impl GivenColumns {
     ///
     /// [`Error::UnknownAttribute`] for a column that is not read,
     /// [`Error::DuplicateAttribute`] for one given twice.
-    pub(crate) fn new(columns: Columns, known: impl Fn(&str) -> bool) -> Result<Self, Error> {
+    fn new(columns: Columns, known: impl Fn(&str) -> bool) -> Result<Self, Error> {
         let mut given = HashMap::with_capacity(columns.len());
         for (name, column) in columns {
             if !known(&name) {
@@ -952,7 +952,7 @@ impl GivenColumns {
     /// # Errors
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for values.
-    pub(crate) fn codes(&mut self, name: &str) -> Result<Vec<u32>, Error> {
+    fn codes(&mut self, name: &str) -> Result<Vec<u32>, Error> {
         match self.take(name)? {
             AttributeColumn::Codes(codes) => Ok(codes),
             AttributeColumn::Values(_) => Err(Error::AttributeKind {
@@ -967,7 +967,7 @@ impl GivenColumns {
     /// # Errors
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for codes.
-    pub(crate) fn values(&mut self, name: &str) -> Result<Vec<f64>, Error> {
+    fn values(&mut self, name: &str) -> Result<Vec<f64>, Error> {
         match self.take(name)? {
             AttributeColumn::Values(values) => Ok(values),
             AttributeColumn::Codes(_) => Err(Error::AttributeKind {

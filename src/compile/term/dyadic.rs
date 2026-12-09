@@ -210,10 +210,6 @@ impl Term for NodeFactor {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        coefs[attributes.code(self.attr.id, node) as usize]
-    }
-
     fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (o, &c) in out.iter_mut().zip(attributes.codes(self.attr.id)) {
             *o += coefs[c as usize];

@@ -169,8 +169,9 @@ impl CompiledStergm {
     ///
     /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
     /// an attribute; a coefficient vector has the wrong length or a NaN or
-    /// +Inf; an attribute is missing, unknown, of the wrong kind or length, or
-    /// has a code out of range; an edge is outside the network or given twice;
+    /// +Inf; an attribute is missing, unknown, given twice, of the wrong kind
+    /// or length, or has a code out of range or a value that is not finite; an
+    /// edge is outside the network, joins a node to itself or is given twice;
     /// or `control` is invalid or does not fit the model (see
     /// [`set_control`](Self::set_control)).
     pub fn new(
@@ -299,17 +300,19 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// The population now: `n_nodes` nodes in any order, their attributes
-    /// `columns` (every attribute of the specs, as in [`new`](Self::new)) and
-    /// the network of `edges` (distinct dyads). Each node's parts are computed
-    /// from its attributes. The specs, coefficients and controls stay, and so
-    /// do the hazards the draw by types keeps, which are keyed by attribute
-    /// codes.
+    /// The population now: `n_nodes` nodes, node k being row k of each column
+    /// of `columns` (every attribute of the specs, as in [`new`](Self::new)),
+    /// and the network of `edges` (distinct dyads) on them. Each node's parts
+    /// are computed from its attributes. The specs, coefficients and controls
+    /// stay, and so do the hazards the draw by types keeps, which are keyed by
+    /// attribute codes.
     ///
     /// # Errors
     ///
-    /// As [`new`](Self::new) for the nodes, their attributes and the edges.
-    /// Then nothing changes.
+    /// If there are fewer than 2 nodes; an attribute is missing, unknown,
+    /// given twice, of the wrong kind or length, or has a code out of range or
+    /// a value that is not finite; or an edge is outside the network, joins a
+    /// node to itself or is given twice. Then nothing changes.
     pub fn replace_population(
         &mut self,
         n_nodes: u32,
@@ -473,9 +476,7 @@ impl CompiledStergm {
 ///
 /// # Errors
 ///
-/// If there are fewer than 2 nodes; an attribute is missing, unknown, of the
-/// wrong kind or length, or has a code out of range or a value that is not
-/// finite; or an edge is outside the network or given twice.
+/// As [`CompiledStergm::replace_population`].
 fn population(
     formation: &ModelSpec,
     persistence: Option<&ModelSpec>,

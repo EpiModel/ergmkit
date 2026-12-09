@@ -49,8 +49,9 @@ Everything after this point is the crate.
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name (`spec::GivenColumns`): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
-     twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
+   - matches the columns by name (`spec::GivenColumns`): a missing one is `Error::MissingAttribute`, an extra
+     one `Error::UnknownAttribute`, one given twice `Error::DuplicateAttribute`, a column of the wrong kind
+     `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attributes.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
 2. `ModelSpec::build(&attributes)` in *src/spec.rs*, for each spec
@@ -86,7 +87,8 @@ Everything after this point is the crate.
    - `EtaParts::with_decomposition`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a
      `NodePair` (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then
      the table terms for every pair of types, the two nodes taking their codes
-     (`EtaDecomposition::codes_of_type`); `all_nodal` (`add_node_etas`, term by term), `all_types`.
+     (`EtaDecomposition::codes_of_type`); `compute_nodes`: `all_nodal` (`add_node_etas`, term by term) and
+     `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
@@ -186,8 +188,8 @@ A simulation changes the population and the coefficients between steps.
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 From R, `compiled_sync(model, n_nodes, node_attributes, edgelist)` → `rs_compiled_sync` in
-*src/rust/src/compiled.rs* codes every column (`Compiled::columns`) and calls `replace_population` with them and
-the new network.
+*src/rust/src/compiled.rs* codes every column (`Compiled::columns`) and calls `replace_population` with them
+and the new network.
 
 ## 4. Calibrating the number of proposals
 
@@ -240,7 +242,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
    `impl Term`:
    - `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its slice;
    - `is_dyad_independent()`, `attribute_ids()`, `is_categorical()`;
-   - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
+   - for a dyad-independent term, `split()`, and `add_node_etas` (nodal) or `eta_bound` (dyadic):
      the parts, both exact draws and the separable step then take it with no other change.
 3. **The enum**, in *src/compile/term/mod.rs*: its name in the `built_in!` list, which writes the `AnyTerm`
    variant, the static dispatch and the `From` impl.

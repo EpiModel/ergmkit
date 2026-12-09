@@ -30,8 +30,8 @@ network, and the step's controls. It is the crate's one entry point.
 - **Cloned** (`clone()`) to fork replicates from one compiled state: each copy is independent, and steps as
   the original would with the same generator.
 - **Updated between steps:** `set_coefs` (spec coefficients; which ones are −∞ is fixed; only the parts they
-  enter are recomputed), `replace_population` (every node, their attributes and the network, in any order;
-  every node's parts are computed from its attributes), and `set_control`.
+  enter are recomputed), `replace_population` (every node, their attributes and the network; every node's
+  parts are computed from its attributes), and `set_control`.
 - **Read:** `network()`, `n_nodes()`, `control()`, `formation()` and `persistence()` (the specs), and
   `n_types()` (the node types of each model's table).
 
@@ -96,10 +96,10 @@ method:
 ## Node churn
 
 Between steps, `replace_population` takes the population as the simulation has it: its number of nodes, every
-node's attributes and the network as an edgelist, nodes numbered `0..n_nodes` in any order. Departures,
-arrivals, attribute changes and edits to the network made between steps all arrive this way. The model keeps
-nothing of a node from one step to the next: a node's parts are computed from its attributes, and the network
-is built from the edgelist.
+node's attributes and the network as an edgelist, node k being row k of each column. Departures, arrivals,
+attribute changes and edits to the network made between steps all arrive this way. The model keeps nothing of
+a node from one step to the next: a node's parts are computed from its attributes, and the network is built
+from the edgelist.
 
 ## One-off networks
 

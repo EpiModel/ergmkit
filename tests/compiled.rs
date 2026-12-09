@@ -212,9 +212,10 @@ fn ongoing_coefs(n_stats: usize, degree_levels: usize, rng: &mut Xoshiro256StarS
 }
 
 /// 24 time steps of each network, with the edges coefficient moving between
-/// steps and nodes deleted and added every 4 steps (the population replaced): the digests the internal
-/// golden test records for the same models built term by term. The digests
-/// are recorded on Linux x86-64 (see `src/tests/golden.rs`).
+/// steps and nodes deleted and added every 4 steps (the population replaced):
+/// the digests the internal golden test records for the same models built
+/// term by term. The digests are recorded on Linux x86-64 (see
+/// `src/tests/golden.rs`).
 #[test]
 #[cfg_attr(
     not(all(target_os = "linux", target_arch = "x86_64")),

@@ -58,18 +58,16 @@ not change; `src/tests/compiled.rs` and `src/tests/parts.rs` compare the two, th
 population changes.
 
 **Measured** on an EpiModel HIV model's networks at 100k nodes (one exclusive node, 20 rounds), per step with
-everything included: the per-term predictor, parts built at every call, and parts kept between calls with only
-the changed nodes recomputed:
+everything included, the per-term predictor against parts built at every call:
 
-| network | per-term (before) | parts, built per call | kept |
-|---|---:|---:|---:|
-| main | 5.12 ms | 4.41 (−14%) | 4.68 (−9%) |
-| casual | 7.10 | 6.78 (−5%) | 6.38 (−10%) |
-| one-off | 15.22 | 9.98 (−34%) | 9.53 (−37%) |
+| network | per-term | parts |
+|---|---:|---:|
+| main | 5.12 ms | 4.41 (−14%) |
+| casual | 7.10 | 6.78 (−5%) |
+| one-off | 15.22 | 9.98 (−34%) |
 
-Most of the gain came from the parts themselves. What keeping adds is all that does not depend on the nodes:
-the model, `c`, `T` and the draw by types' hazards are built once, not at every call, and only the nodes'
-parts follow the population. That, and one path to test, is why only the compiled model remains.
+A compiled model also builds once what does not depend on the nodes: the model, `c`, `T` and the draw by
+types' hazards. That, and one path to test, is why it is the crate's one entry point.
 
 The same parts serve the exact draw by thinning ([Exact draws](6-Exact-draws.md)) and the separable step's
 formation and persistence draws ([The time step](5-Time-step.md)).
