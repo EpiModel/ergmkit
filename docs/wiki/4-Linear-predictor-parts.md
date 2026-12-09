@@ -66,9 +66,9 @@ everything included, the per-term predictor against parts built at every call:
 | casual | 7.10 | 6.78 (−5%) |
 | one-off | 15.22 | 9.98 (−34%) |
 
-A compiled model also keeps what does not depend on the nodes: the model, `c`, `T` and the draw by types'
-hazards follow the coefficients, not the population. That, and one path to test, is why it is the crate's one
-entry point.
+A compiled model also keeps what does not depend on each node: the model is built once, `c` and `T` change with
+the coefficients only, and the draw by types' hazards with the coefficients and each attribute's largest code.
+That, and one path to test, is why it is the crate's one entry point.
 
 The same parts serve the exact draw by thinning ([Exact draws](6-Exact-draws.md)) and the separable step's
 formation and persistence draws ([The time step](5-Time-step.md)).
