@@ -59,7 +59,8 @@ not change; `src/tests/compiled.rs` and `src/tests/parts.rs` compare the two, th
 population changes.
 
 **Measured** on an EpiModel HIV model's networks at 100k nodes (one exclusive node, 20 rounds), per step with
-everything included, when the crate still had a per-call path:
+everything included, when the crate still had a per-call path, and before `replace_population` (the kept
+model was updated node by node):
 
 | network | per-term (before) | parts, built per call | kept |
 |---|---:|---:|---:|
