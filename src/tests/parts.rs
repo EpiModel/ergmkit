@@ -228,11 +228,11 @@ fn a_node_type_and_its_codes_are_inverse() {
     assert_eq!(decomposition.n_types(), 15);
     let mut seen = [false; 15];
     for v in 0..300 {
-        let ty = usize::from(parts.type_of(&attributes, v));
+        let ty = usize::from(parts.types()[v as usize]);
         let codes: Vec<u32> = decomposition
             .table
             .iter()
-            .map(|a| attributes.code(attributes.get_categorical(&a.name).unwrap().id, v))
+            .map(|a| attributes.codes(attributes.get_categorical(&a.name).unwrap().id)[v as usize])
             .collect();
         assert_eq!(decomposition.codes_of_type(ty), codes);
         seen[ty] = true;

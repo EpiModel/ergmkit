@@ -164,6 +164,9 @@ impl Types {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawCache {
     state: Option<CacheState>,
+    /// How many times the cache started empty, the first draw included.
+    #[cfg(test)]
+    n_restarts: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -269,6 +272,12 @@ impl HazardTable {
 }
 
 impl DrawCache {
+    /// How many times the cache started empty, the first draw included.
+    #[cfg(test)]
+    pub(crate) fn n_restarts(&self) -> u32 {
+        self.n_restarts
+    }
+
     /// The table for a draw with `coefs` over the code space `radix`, after
     /// keeping, shifting or resetting the cache; `None` if the code space is
     /// too large.
@@ -294,6 +303,10 @@ impl DrawCache {
             _ => false,
         };
         if !keep {
+            #[cfg(test)]
+            {
+                self.n_restarts += 1;
+            }
             self.state = Some(CacheState {
                 coefs: coefs.to_vec(),
                 radix: radix.to_vec(),

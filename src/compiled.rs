@@ -2,28 +2,26 @@
 //! one entry point.
 //!
 //! [`CompiledStergm::new`] builds the models of its specs on the nodes'
-//! attributes, precomputes their linear predictors' parts, and keeps them up
-//! to date as the coefficients, the attributes and the population change.
+//! attributes and precomputes their linear predictors' parts.
 //!
 //! What a compiled model fixes: its specs (terms, attributes and their levels)
-//! and which coefficients are -Inf (structural zeros). Its population has at
-//! least 2 nodes, from compilation to the last departure: with fewer there is
-//! no dyad, and a change that would leave fewer is refused. What can change between
-//! steps: the finite coefficients, the attributes' codes and values, the nodes
-//! (deleted and added), the network, and the [`Control`].
+//! and which coefficients are -Inf (structural zeros). What can change between
+//! steps: the finite coefficients, the [`Control`], and the population (the
+//! nodes, their attributes and the network), which always has at least 2
+//! nodes: with fewer there is no dyad.
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
-use crate::engine::{self, DiscordTnt, Stop, kept_nodes, thinning};
+use crate::engine::{self, DiscordTnt, Stop, thinning};
 use crate::network::Network;
-use crate::spec::{GivenColumns, attribute_table};
+use crate::spec::attribute_table;
 use rand::Rng;
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Attributes, CategoricalId, Columns, Dyad, DynamicNetwork, Error, ModelSpec, StergmEtaParts,
-    StergmModel, StopControl,
+    Attributes, Columns, Dyad, DynamicNetwork, Error, ModelSpec, StergmEtaParts, StergmModel,
+    StopControl,
 };
 
 /// How a compiled STERGM steps.
@@ -171,8 +169,9 @@ impl CompiledStergm {
     ///
     /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
     /// an attribute; a coefficient vector has the wrong length or a NaN or
-    /// +Inf; an attribute is missing, unknown, of the wrong kind or length, or
-    /// has a code out of range; an edge is outside the network or given twice;
+    /// +Inf; an attribute is missing, unknown, given twice, of the wrong kind
+    /// or length, or has a code out of range or a value that is not finite; an
+    /// edge is outside the network, joins a node to itself or is given twice;
     /// or `control` is invalid or does not fit the model (see
     /// [`set_control`](Self::set_control)).
     pub fn new(
@@ -183,13 +182,13 @@ impl CompiledStergm {
         edges: impl IntoIterator<Item = Dyad>,
         control: Control,
     ) -> Result<Self, Error> {
-        if n_nodes < 2 {
-            return Err(Error::TooFewNodes(n_nodes));
-        }
-        let specs: Vec<&ModelSpec> = std::iter::once(formation.spec)
-            .chain(persistence.map(|p| p.spec))
-            .collect();
-        let attributes = attribute_table(&specs, n_nodes as usize, columns)?;
+        let (attributes, network) = population(
+            formation.spec,
+            persistence.map(|p| p.spec),
+            n_nodes,
+            columns,
+            edges,
+        )?;
         let model = StergmModel {
             formation: formation.spec.build(&attributes)?,
             persistence: persistence.map(|p| p.spec.build(&attributes)).transpose()?,
@@ -199,7 +198,7 @@ impl CompiledStergm {
             .transpose()?;
         let formation_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
-        let dynamic_network = DynamicNetwork::of(Network::checked(n_nodes, edges)?);
+        let dynamic_network = DynamicNetwork::of(network);
         let parts = StergmEtaParts::new(&model, &coefs, &attributes);
         let (proposal, stop) = Self::check_control(&model, control)?;
         Ok(Self {
@@ -301,176 +300,39 @@ impl CompiledStergm {
         Ok(())
     }
 
-    /// Updates the parts that read the categorical column `id`, after
-    /// it changed at `nodes`.
-    fn refresh(&mut self, id: CategoricalId, nodes: &[u32]) {
-        for (p, m) in self.parts.each_with(&self.model) {
-            if p.reads(m, id) {
-                p.refresh(m, &self.attributes, nodes);
-            }
-        }
-    }
-
-    /// Updates the parts after the population became the nodes `kept` (old
-    /// ids, in order) and the arrivals after them.
-    fn renumber(&mut self, kept: &[u32]) {
-        for (p, m) in self.parts.each_with(&self.model) {
-            p.renumber(m, &self.attributes, kept);
-        }
-    }
-
-    /// New codes for the categorical attribute `name` (every node); only the
-    /// nodes whose code changed are updated.
+    /// The population now: `n_nodes` nodes, node k being row k of each column
+    /// of `columns` (every attribute of the specs, as in [`new`](Self::new)),
+    /// and the network of `edges` (distinct dyads) on them. Each node's parts
+    /// are computed from its attributes. The specs, coefficients and controls
+    /// stay, and so do the hazards the draw by types keeps, keyed by attribute
+    /// codes: the next draw reuses them if each attribute's largest code in the
+    /// population is the same as at the last draw.
     ///
     /// # Errors
     ///
-    /// If the model reads no categorical attribute `name`, or the codes do not
-    /// cover the nodes or are out of range (then nothing changes).
-    pub fn set_codes(&mut self, name: &str, codes: Vec<u32>) -> Result<(), Error> {
-        let attribute = self.attributes.get_categorical(name)?;
-        let old = self.attributes.codes(attribute.id).to_vec();
-        self.attributes.set_codes(attribute, codes)?;
-        let new = self.attributes.codes(attribute.id);
-        let changed: Vec<u32> = (0..old.len())
-            .filter(|&v| old[v] != new[v])
-            .map(|v| v as u32)
-            .collect();
-        if !changed.is_empty() {
-            self.refresh(attribute.id, &changed);
-        }
-        Ok(())
-    }
-
-    /// New codes for some nodes (`nodes`, `codes`) of the categorical attribute
-    /// `name`: the update of [`set_codes`](Self::set_codes) without passing every
-    /// node.
-    ///
-    /// # Errors
-    ///
-    /// If the model reads no categorical attribute `name`, `nodes` and `codes`
-    /// differ in length, a node is outside the population or a code out of
-    /// range (then nothing changes).
-    pub fn update_codes(&mut self, name: &str, nodes: &[u32], codes: &[u32]) -> Result<(), Error> {
-        let attribute = self.attributes.get_categorical(name)?;
-        self.attributes.set_codes_at(attribute, nodes, codes)?;
-        self.refresh(attribute.id, nodes);
-        Ok(())
-    }
-
-    /// New values for the numeric attribute `name` (every node); nothing to
-    /// update if they are the same.
-    ///
-    /// # Errors
-    ///
-    /// If the model reads no numeric attribute `name`, or the values do not
-    /// cover the nodes or are not finite (then nothing changes).
-    pub fn set_values(&mut self, name: &str, values: Vec<f64>) -> Result<(), Error> {
-        let attribute = self.attributes.get_numeric(name)?;
-        if self.attributes.values(attribute.id) == values.as_slice() {
-            return Ok(());
-        }
-        self.attributes.insert_numeric(name, values)?;
-        // the nodal values only: a numeric attribute makes no node type
-        for (p, m) in self.parts.each_with(&self.model) {
-            p.refresh_nodal(m, &self.attributes);
-        }
-        Ok(())
-    }
-
-    /// Deletes nodes, their edges with them; the other ids shift down to stay
-    /// contiguous (node k becomes k - #{deleted ids < k}), like EpiModel's
-    /// `delete_vertices()`.
-    ///
-    /// # Errors
-    ///
-    /// If an id is outside the population or repeated, or fewer than 2 nodes
-    /// would remain (then nothing changes).
-    pub fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
-        let kept = kept_nodes(self.attributes.n_nodes(), ids)?;
-        if kept.len() < 2 {
-            return Err(Error::TooFewNodes(kept.len() as u32));
-        }
-        self.dynamic_network.keep_nodes(&kept);
-        self.attributes = self.attributes.subset(&kept);
-        self.renumber(&kept);
-        Ok(())
-    }
-
-    /// Adds `n_new` nodes without edges, ids after the current ones, with their
-    /// attributes `columns` by name (every attribute of the specs; none if
-    /// `n_new` is 0).
-    ///
-    /// # Errors
-    ///
-    /// If a column is missing, unknown, of the wrong kind or length, or has a
-    /// code or value out of range, or the population would pass `u32::MAX`
-    /// nodes ([`Error::TooManyNodes`]); then nothing changes.
-    pub fn add_nodes(&mut self, n_new: u32, columns: Columns) -> Result<(), Error> {
-        check_n_nodes(self.attributes.n_nodes(), n_new)?;
-        let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
-        let kept: Vec<u32> = (0..self.attributes.n_nodes() as u32).collect();
-        self.attributes
-            .push_nodes(n_new as usize, &codes, &values)?;
-        self.dynamic_network.add_nodes(n_new);
-        self.renumber(&kept);
-        Ok(())
-    }
-
-    /// Departures (`deleted`, as [`delete_nodes`](Self::delete_nodes)), then
-    /// `n_new` arrivals (`columns`, as [`add_nodes`](Self::add_nodes)), then the
-    /// network of `edges` (distinct dyads, on the new population): one rebuild
-    /// of the network, where the three calls make two.
-    ///
-    /// # Errors
-    ///
-    /// As [`delete_nodes`](Self::delete_nodes) and
-    /// [`add_nodes`](Self::add_nodes), fewer than 2 nodes in the new
-    /// population, or an edge outside it or given twice (then nothing
-    /// changes).
-    pub fn rebuild(
+    /// If there are fewer than 2 nodes; an attribute is missing, unknown,
+    /// given twice, of the wrong kind or length, or has a code out of range or
+    /// a value that is not finite; or an edge is outside the network, joins a
+    /// node to itself or is given twice. Then nothing changes.
+    pub fn replace_population(
         &mut self,
-        deleted: &[u32],
-        n_new: u32,
+        n_nodes: u32,
         columns: Columns,
         edges: impl IntoIterator<Item = Dyad>,
     ) -> Result<(), Error> {
-        let kept = kept_nodes(self.attributes.n_nodes(), deleted)?;
-        check_n_nodes(kept.len(), n_new)?;
-        let Arrivals { codes, values } = self.arrivals(columns, n_new)?;
-        let mut attributes = self.attributes.subset(&kept);
-        attributes.push_nodes(n_new as usize, &codes, &values)?;
-        if attributes.n_nodes() < 2 {
-            return Err(Error::TooFewNodes(attributes.n_nodes() as u32));
-        }
-        let network = Network::checked(attributes.n_nodes() as u32, edges)?;
+        let (attributes, network) = population(
+            &self.formation,
+            self.persistence.as_ref(),
+            n_nodes,
+            columns,
+            edges,
+        )?;
         self.attributes = attributes;
-        self.renumber(&kept);
+        for (p, m) in self.parts.each_with(&self.model) {
+            p.compute_nodes(m, &self.attributes);
+        }
         self.dynamic_network = DynamicNetwork::of(network);
         Ok(())
-    }
-
-    /// The columns of `n_new` arrivals in the table's order: the categorical
-    /// ones (codes), then the numeric ones (values). Without arrivals, the
-    /// columns may be left out.
-    fn arrivals(&self, columns: Columns, n_new: u32) -> Result<Arrivals, Error> {
-        let (categorical, numeric) = (
-            self.attributes.categorical_names(),
-            self.attributes.numeric_names(),
-        );
-        let mut given = GivenColumns::new(columns, |name| {
-            categorical.contains(&name) || numeric.contains(&name)
-        })?;
-        let optional = n_new == 0;
-        Ok(Arrivals {
-            codes: categorical
-                .iter()
-                .map(|name| given.codes(name, optional))
-                .collect::<Result<_, _>>()?,
-            values: numeric
-                .iter()
-                .map(|name| given.values(name, optional))
-                .collect::<Result<_, _>>()?,
-        })
     }
 
     /// One time step: returns the number of MH proposals (of formation, for a
@@ -586,6 +448,18 @@ impl CompiledStergm {
         self.persistence.as_ref()
     }
 
+    /// The parts of the linear predictors.
+    #[cfg(test)]
+    pub(crate) fn parts(&self) -> &StergmEtaParts {
+        &self.parts
+    }
+
+    /// The hazards the draw by types keeps.
+    #[cfg(test)]
+    pub(crate) fn draw_cache(&self) -> &DrawCache {
+        &self.cache
+    }
+
     /// The number of node types of the formation and persistence tables (0 for
     /// none).
     pub fn n_types(&self) -> (usize, usize) {
@@ -598,21 +472,23 @@ impl CompiledStergm {
     }
 }
 
-/// The attributes of arriving nodes, one column per attribute of the table,
-/// in its order.
-struct Arrivals {
-    /// The codes of each categorical attribute.
-    codes: Vec<Vec<u32>>,
-    /// The values of each numeric attribute.
-    values: Vec<Vec<f64>>,
-}
-
-/// Checks that `n_nodes` nodes and `n_new` arrivals are a population a `u32`
-/// counts.
-fn check_n_nodes(n_nodes: usize, n_new: u32) -> Result<(), Error> {
-    let total = n_nodes as u64 + u64::from(n_new);
-    if total > u64::from(u32::MAX) {
-        return Err(Error::TooManyNodes(total));
+/// The attribute table and the network of a population of `n_nodes` nodes,
+/// for the models of `formation` and `persistence`.
+///
+/// # Errors
+///
+/// As [`CompiledStergm::replace_population`].
+fn population(
+    formation: &ModelSpec,
+    persistence: Option<&ModelSpec>,
+    n_nodes: u32,
+    columns: Columns,
+    edges: impl IntoIterator<Item = Dyad>,
+) -> Result<(Attributes, Network), Error> {
+    if n_nodes < 2 {
+        return Err(Error::TooFewNodes(n_nodes));
     }
-    Ok(())
+    let specs: Vec<&ModelSpec> = std::iter::once(formation).chain(persistence).collect();
+    let attributes = attribute_table(&specs, n_nodes as usize, columns)?;
+    Ok((attributes, Network::checked(n_nodes, edges)?))
 }

@@ -56,10 +56,10 @@ instead be drawn afresh at every step (an **exact draw**).
 
 A model is **compiled** once for a simulation: its specs, their coefficients, the nodes' attributes and a
 network become a model that keeps its precomputed parts, attributes and network between steps. Between steps
-it is updated with what changed (coefficients, some nodes' attributes, departures and arrivals, a new network),
-and its **controls** say how it steps: tergm's chain, the separable step or an exact draw, and how many
-proposals. This is Stan's layout: a language (the spec), a compiled model, and bindings that only call it. A
-one-call simulation is a model compiled, stepped and dropped.
+it takes new coefficients and the population again (its nodes' attributes and the network), and its
+**controls** say how it steps: tergm's chain, the separable step or an exact draw, and how many proposals.
+This is Stan's layout: a language (the spec), a compiled model, and bindings that only call it. A one-call
+simulation is a model compiled, stepped and dropped.
 → [The time step](5-Time-step.md); inside: [The linear predictor in parts](4-Linear-predictor-parts.md),
 [Code walkthrough](11-Code-walkthrough.md)
 

@@ -18,11 +18,11 @@ week.
   - parses the formula's terms (`compile_term()`) into a spec list: the terms, every level kept, and each
     attribute's levels (its sorted unique values, as ergm takes them);
   - `spec$json` is the same spec as JSON, `spec$values` the levels as R values.
-- `compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control, ids)` in *R/compiled.R*
+- `compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control)` in *R/compiled.R*
   - `spec_attrs(spec, attrs)` in *R/simulate.R*: for each attribute of a spec, in the spec's order, its raw R
     vector and its levels;
   - `.Call(wrap__rs_compile, ...)`: the edgelist, both specs as JSON, their coefficients, raw attributes and
-    levels, the control vector, the nodes' ids.
+    levels, the control vector.
 - `rs_compile` in *src/rust/src/lib.rs* (R package)
   - `control(v)`: the 7-number control vector becomes a `Control`: `per_node` 0 means `StopControl::Tergm`,
     otherwise `StopControl::PerNode`; the last number, 0–3, becomes `Sampler::Chain`, `Separable`,
@@ -36,8 +36,8 @@ week.
     spec already has them;
   - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
     errors name R's ids;
-  - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the ids and the attributes' levels (for
-    later syncs).
+  - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the attributes' names and levels (for later
+    syncs).
 
 Everything after this point is the crate.
 
@@ -49,9 +49,9 @@ Everything after this point is the crate.
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name (`spec::GivenColumns`, which the arrivals of `add_nodes` and `rebuild` go
-     through too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
-     twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
+   - matches the columns by name (`spec::GivenColumns`): a missing one is `Error::MissingAttribute`, an extra
+     one `Error::UnknownAttribute`, one given twice `Error::DuplicateAttribute`, a column of the wrong kind
+     `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attributes.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
 2. `ModelSpec::build(&attributes)` in *src/spec.rs*, for each spec
@@ -87,7 +87,8 @@ Everything after this point is the crate.
    - `EtaParts::with_decomposition`: `compute_constant` and `compute_table`, by `pair_eta` at the dyad of a
      `NodePair` (*src/compile/pair.rs*: two nodes without edges): the constant terms with every code 0, then
      the table terms for every pair of types, the two nodes taking their codes
-     (`EtaDecomposition::codes_of_type`); `all_nodal` (`add_node_etas`, term by term), `all_types`.
+     (`EtaDecomposition::codes_of_type`); `compute_nodes`: `all_nodal` (`add_node_etas`, term by term) and
+     `all_types`.
 6. `check_control(&model, control)`
    - `DiscordTnt::new(discordance_fraction)` in *src/engine/proposal.rs*: in [0, 1);
    - `Stop::new(control.stop)` in *src/engine/stop.rs*: `TergmStop::new` checks tergm's controls and finds,
@@ -174,28 +175,21 @@ The returned count is the formation chain's (0 for an exact formation draw).
   - `reset_degrees`: both `Degrees` become the new y's degrees.
 
 The step returns 0 proposals. The cache lives in the compiled model, not in the `DynamicNetwork`, so it
-survives `rebuild`.
+survives `replace_population`.
 
 ## 3. Between steps
 
-A simulation changes the population and the coefficients between steps; each update recomputes only what
-changed.
+A simulation changes the population and the coefficients between steps.
 
 | call | what runs |
 |---|---|
 | `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
-| `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `EtaParts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`EtaParts::reads`) |
-| `update_codes(name, nodes, codes)` | `Attributes::set_codes_at`, then the same refresh on those nodes |
-| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `EtaParts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
-| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynamicNetwork::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
-| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynamicNetwork::add_nodes`; `EtaParts::renumber` computes the new nodes |
-| `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynamicNetwork` on it (`DynamicNetwork::of`) |
+| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
-From R, `compiled_sync(model, ids, attrs, el)` → `rs_compiled_sync` in *src/rust/src/lib.rs* finds the
-departures and arrivals by matching the new ids to the old in order, codes every column
-(`Compiled::columns`), calls `rebuild` with the arrivals' columns and the new network, then `set_codes` or
-`set_values` for every column: the crate updates the nodes whose codes or values changed.
+From R, `compiled_sync(model, n_nodes, node_attributes, edgelist)` → `rs_compiled_sync` in
+*src/rust/src/compiled.rs* codes every column (`Compiled::columns`) and calls `replace_population` with them
+and the new network.
 
 ## 4. Calibrating the number of proposals
 
@@ -248,7 +242,7 @@ A term is a term of the language: it goes in the spec and in the crate together.
    `impl Term`:
    - `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its slice;
    - `is_dyad_independent()`, `attribute_ids()`, `is_categorical()`;
-   - for a dyad-independent term, `split()`, and `node_eta`/`add_node_etas` (nodal) or `eta_bound` (dyadic):
+   - for a dyad-independent term, `split()`, and `add_node_etas` (nodal) or `eta_bound` (dyadic):
      the parts, both exact draws and the separable step then take it with no other change.
 3. **The enum**, in *src/compile/term/mod.rs*: its name in the `built_in!` list, which writes the `AnyTerm`
    variant, the static dispatch and the `From` impl.

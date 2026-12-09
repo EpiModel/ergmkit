@@ -40,10 +40,6 @@ impl Term for NodeCov {
         Some(Split::Nodal)
     }
 
-    fn node_eta(&self, attributes: &Attributes, coefs: &[f64], node: u32) -> f64 {
-        coefs[0] * attributes.values(self.attr.id)[node as usize]
-    }
-
     fn add_node_etas(&self, attributes: &Attributes, coefs: &[f64], out: &mut [f64]) {
         for (o, &x) in out.iter_mut().zip(attributes.values(self.attr.id)) {
             *o += coefs[0] * x;

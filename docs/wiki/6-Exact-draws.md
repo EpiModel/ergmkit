@@ -23,7 +23,7 @@ type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazard
 across draws, valid while the coefficients and the code space are unchanged. Given the same history of calls,
 the draws are the same, cached or not; after a shift of the coefficients (`set_coefs` moving only constant
 terms such as `edges`), a cached predictor is the old one plus the shift, so a cache made anew then may differ
-in the last bits. The compiled model keeps one, so it survives `rebuild` and every population change
+in the last bits. The compiled model keeps one, so it survives `replace_population`
 (`src/engine/dyadindep.rs`). A code space of more than 2⁶⁴ tuples is refused (`Error::Unsupported`): draw by
 thinning instead.
 

@@ -18,7 +18,7 @@
 //! `tests/compiled.rs` carries a copy of the digest helper and three of the digests (it gets them from
 //! specs, through the public API): a meant change updates both files.
 
-use super::{StepFresh, tergm};
+use super::{StepFresh, surviving_edges, tergm};
 use crate::engine::DiscordTnt;
 use crate::engine::dyadindep::DrawCache;
 use crate::{
@@ -365,8 +365,8 @@ fn steps() {
         for t in 0..24 {
             if t > 0 && t % 4 == 0 {
                 let ids = pop.churn(5, 7);
-                dynamic_network.delete_nodes(&ids).unwrap();
-                dynamic_network.add_nodes(7);
+                let edges = surviving_edges(dynamic_network.network(), &ids);
+                dynamic_network = DynamicNetwork::new(pop.n(), edges);
             }
             formation_coefs[0] += 0.01 * (f64::from(t % 5) - 2.0);
             let attributes = pop.attributes();
@@ -443,8 +443,8 @@ fn cached_exact_draws() {
             3 => pop.redraw("deg.tot", &mut redraw),
             _ if t > 0 => {
                 let ids = pop.churn(4, 6);
-                dynamic_network.delete_nodes(&ids).unwrap();
-                dynamic_network.add_nodes(6);
+                let edges = surviving_edges(dynamic_network.network(), &ids);
+                dynamic_network = DynamicNetwork::new(pop.n(), edges);
             }
             _ => {}
         }

@@ -46,7 +46,7 @@ side:
 - it parses ergm formulas into specs (`ergm_spec`) and maps fits;
 - it compiles a model behind an external pointer (`compile_stergm`) and steps it (`compiled_step`), with
   `stergm_control(per_node =, separable =)`; between steps, `compiled_sync` passes the population and network
-  now and the crate updates what changed. The pointer is invalid after `saveRDS()`, so callers compile again;
+  now. The pointer is invalid after `saveRDS()`, so callers compile again;
 - its one-call simulations (`simulate_stergm`, `simulate_exact`) compile a model, step it and drop it.
 
 Attributes go to Rust raw, with each categorical attribute's levels; they are coded there as R's `match()`

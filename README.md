@@ -15,8 +15,8 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 
 **One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
 formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
-time step. Between steps, the compiled model takes new coefficients, attributes, departures, arrivals and
-networks, and updates its precomputed parts in place. How it steps is its `Control`:
+time step. Between steps, the compiled model takes new coefficients and the population (its nodes' attributes
+and the network), and recomputes the precomputed parts that depend on them. How it steps is its `Control`:
 
 | setting | values |
 |---|---|
@@ -246,12 +246,14 @@ src/
                     numeric structural zero
     parts.rs        decompositions from specs; the chain on parts = the per-term chain
     compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
-                    changes, also separably
+                    changes, also separably; a replaced population's parts = a fresh compile's;
+                    the draw by types' hazards kept
     spec.rs         a model from a spec = the model built term by term
     calibration.rs  the flows against the statistics' changes; the decision on made-up replicates
 tests/            tests of the public API:
   compiled.rs     specs give the recorded reference chains; controls and inputs that are refused; exact
-                  draws across population changes; clones; the controls as JSON
+                  draws across population changes; a replaced population against a fresh compile, and
+                  the populations it refuses; clones; the controls as JSON
   spec.rs         specs: names, coefficients by name, change statistics, blocks, validation, JSON, the
                   example file
   calibration.rs  a calibration on a small network; the steps and settings it refuses

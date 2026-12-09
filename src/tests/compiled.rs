@@ -2,10 +2,10 @@
 //! predictor (every term evaluated at each toggle,
 //! `EtaDecomposition::residual`) on models built by hand: the same MH
 //! proposals and edges, step after step, while coefficients, attributes and
-//! the population change (the compiled model updated in place, the reference
-//! rebuilt).
+//! the population change (the compiled model given each population, the
+//! reference rebuilt).
 
-use super::tergm;
+use super::{surviving_edges, tergm};
 use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
@@ -71,9 +71,9 @@ impl Population {
         columns
     }
 
-    /// Deletes `n_deleted` nodes and adds `n_add`: the deleted ids, and the new
-    /// nodes' columns (categorical, then numeric).
-    fn churn(&mut self, n_deleted: u32, n_add: u32) -> (Vec<u32>, Vec<AttributeColumn>) {
+    /// Deletes `n_deleted` nodes and adds `n_add` after the others: the
+    /// deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
         while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
@@ -82,7 +82,6 @@ impl Population {
             }
         }
         let keep = |v: usize| !ids.contains(&(v as u32));
-        let mut new = Vec::new();
         for (codes, &(_, levels)) in self.codes.iter_mut().zip(&LEVELS) {
             *codes = codes
                 .iter()
@@ -94,7 +93,6 @@ impl Population {
                 .map(|_| self.rng.random_range(0..levels))
                 .collect();
             codes.extend(&added);
-            new.push(AttributeColumn::Codes(added));
         }
         self.age = self
             .age
@@ -107,8 +105,7 @@ impl Population {
             .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
             .collect();
         self.age.extend(&added);
-        new.push(AttributeColumn::Values(added));
-        (ids, new)
+        ids
     }
 
     /// Redraws the degree attribute of about one node in ten.
@@ -223,18 +220,6 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
     (ModelSpec::new(attributes, terms), persistence)
 }
 
-/// The arrivals' columns of [`Population::churn`], by name.
-fn named(new: Vec<AttributeColumn>, big: bool) -> Columns {
-    LEVELS
-        .iter()
-        .map(|&(name, _)| name)
-        .chain(["age"])
-        .zip(new)
-        .filter(|(name, _)| big || *name != "big")
-        .map(|(name, column)| (name.to_owned(), column))
-        .collect()
-}
-
 /// Formation coefficients (29 statistics: edges 0, nodematch(age, diff) 1-5,
 /// nodefactor(age) 6-10, nodematch(race) 11, nodemix(race) 12-17,
 /// nodefactor(deg) 18-21, concurrent 22, deg3+ 23, nodecov 24, absdiff 25,
@@ -316,31 +301,16 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
     let mut stop = tergm(tergm_control);
     for t in 0..16 {
         if t > 0 && t % 4 == 0 {
-            let (ids, new) = pop.churn(6, 8);
-            reference.delete_nodes(&ids).unwrap();
-            reference.add_nodes(8);
-            if t == 8 {
-                // in one go, with the reference's network
-                let edges: Vec<Dyad> = reference.network().edges().to_vec();
-                compiled.rebuild(&ids, 8, named(new, big), edges).unwrap();
-            } else {
-                compiled.delete_nodes(&ids).unwrap();
-                compiled.add_nodes(8, named(new, big)).unwrap();
-            }
+            let ids = pop.churn(6, 8);
+            let edges = surviving_edges(reference.network(), &ids);
+            reference = DynamicNetwork::new(pop.n(), edges);
         }
         if t > 0 {
-            let old = pop.codes[2].clone();
             pop.redraw_deg();
-            if t % 2 == 0 {
-                compiled.set_codes("deg", pop.codes[2].clone()).unwrap();
-            } else {
-                // only the changed nodes
-                let nodes: Vec<u32> = (0..old.len() as u32)
-                    .filter(|&v| old[v as usize] != pop.codes[2][v as usize])
-                    .collect();
-                let codes: Vec<u32> = nodes.iter().map(|&v| pop.codes[2][v as usize]).collect();
-                compiled.update_codes("deg", &nodes, &codes).unwrap();
-            }
+            let edges: Vec<Dyad> = reference.network().edges().to_vec();
+            compiled
+                .replace_population(pop.n(), pop.columns(big), edges)
+                .unwrap();
         }
         formation_coefs[0] += 0.02 * (f64::from(t % 5) - 2.0);
         if t == 7 {
@@ -435,10 +405,141 @@ fn structural_zeros_are_fixed() {
     assert!(c.set_coefs(&formation_coefs, Some(&[2.0; 6])).is_ok());
 }
 
-/// A model that reads no attribute: arrivals are counted, not inferred from
-/// their (empty) attribute columns.
+/// A replaced population keeps the hazards of the draw by types: the cache
+/// starts over only when a coefficient other than a constant term's changes.
 #[test]
-fn arrivals_without_attributes() {
+fn a_replaced_population_keeps_the_hazards() {
+    let levels = |name: &str, k: u32| AttributeSpec {
+        name: name.to_owned(),
+        levels: (0..k).map(|l| l.to_string()).collect(),
+        numeric: false,
+    };
+    let spec = ModelSpec::new(
+        vec![levels("race", 3), levels("deg", 4)],
+        vec![
+            TermSpec::Edges,
+            TermSpec::NodeMatch {
+                attr: "race".to_owned(),
+                diff: false,
+                levels: None,
+            },
+            TermSpec::NodeFactor {
+                attr: "deg".to_owned(),
+            },
+        ],
+    );
+    let columns = |nodes: &[u32]| -> Columns {
+        vec![
+            (
+                "race".to_owned(),
+                AttributeColumn::Codes(nodes.iter().map(|v| v % 3).collect()),
+            ),
+            (
+                "deg".to_owned(),
+                AttributeColumn::Codes(nodes.iter().map(|v| (v / 3) % 4).collect()),
+            ),
+        ]
+    };
+    let control = Control {
+        sampler: Sampler::Exact(crate::Draw::Types),
+        ..Control::default()
+    };
+    let mut coefs = vec![-4.0, 0.5, 0.0, 0.1, 0.2, 0.3];
+    let nodes: Vec<u32> = (0..300).collect();
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&spec, &coefs),
+        None,
+        300,
+        columns(&nodes),
+        [],
+        control,
+    )
+    .unwrap();
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1);
+    // fewer nodes, in reverse order: the same attribute tuples
+    let others: Vec<u32> = (24..300).rev().collect();
+    model
+        .replace_population(276, columns(&others), [Dyad::new(0, 1)])
+        .unwrap();
+    // before the draw: a cache dropped by the replacement would count 0
+    assert_eq!(model.draw_cache().n_restarts(), 1);
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1);
+    assert!(model.network().n_edges() > 0);
+    coefs[0] -= 0.1;
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1, "edges: shifted");
+    coefs[1] += 0.1;
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 2, "nodematch: restarted");
+}
+
+/// A replaced population gives the parts of a model compiled on it, bit for
+/// bit: the constant, the nodal values, the node types and the table, of
+/// formation and persistence.
+#[test]
+fn a_replaced_population_has_the_parts_of_a_fresh_compile() {
+    let (formation_spec, persistence_spec) = specs(false);
+    let mut formation_coefs = formation_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
+    let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
+    let new = |pop: &Population, coefs: &[f64]| {
+        CompiledStergm::new(
+            ModelInput::new(&formation_spec, coefs),
+            Some(ModelInput::new(&persistence_spec, &persistence_coefs)),
+            pop.n(),
+            pop.columns(false),
+            [],
+            Control::default(),
+        )
+        .unwrap()
+    };
+    let mut pop = Population::new(400, 6);
+    let mut replaced = new(&pop, &formation_coefs);
+    replaced
+        .step(&mut Xoshiro256StarStar::seed_from_u64(7))
+        .unwrap();
+    formation_coefs[7] += 0.3;
+    formation_coefs[11] -= 0.2;
+    replaced
+        .set_coefs(&formation_coefs, Some(&persistence_coefs))
+        .unwrap();
+    pop.churn(30, 50);
+    pop.redraw_deg();
+    // the nodes in reverse order
+    for codes in &mut pop.codes {
+        codes.reverse();
+    }
+    pop.age.reverse();
+    replaced
+        .replace_population(pop.n(), pop.columns(false), [])
+        .unwrap();
+    let fresh = new(&pop, &formation_coefs);
+    let bits = |x: &[f64]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    let each = |c: &CompiledStergm| {
+        let parts = c.parts();
+        [parts.formation(), parts.persistence().unwrap()].map(|p| {
+            (
+                p.constant().to_bits(),
+                bits(p.nodal()),
+                p.types().to_vec(),
+                bits(p.table()),
+            )
+        })
+    };
+    let (got, expected) = (each(&replaced), each(&fresh));
+    assert_eq!(got, expected);
+    assert_eq!(got[0].1.len(), 420);
+    assert!(!got[0].3.is_empty() && !got[1].3.is_empty(), "tables");
+}
+
+/// A model that reads no attribute: its number of nodes is given, not
+/// inferred from its (empty) attribute columns.
+#[test]
+fn a_population_without_attributes() {
     let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let control = Control {
         discordance_fraction: 0.0,
@@ -453,9 +554,7 @@ fn arrivals_without_attributes() {
         control,
     )
     .unwrap();
-    c.add_nodes(3, Vec::new()).unwrap();
-    assert_eq!(c.network().n_nodes(), 13);
-    c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
+    c.replace_population(15, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
     c.step(&mut Xoshiro256StarStar::seed_from_u64(1)).unwrap();
