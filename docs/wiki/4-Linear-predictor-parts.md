@@ -67,9 +67,9 @@ everything included, when the crate still had a per-call path:
 | casual | 7.10 | 6.78 (−5%) | 6.38 (−10%) |
 | one-off | 15.22 | 9.98 (−34%) | 9.53 (−37%) |
 
-Most of the gain came from the parts themselves. What keeping adds is that a binding need not re-send and
-re-code the attributes at every call; in R that also avoids allocations and garbage collection. That, and one
-path to test, is why only the compiled model remains.
+Most of the gain came from the parts themselves. What keeping adds is all that does not depend on the nodes:
+the model, `c`, `T` and the draw by types' hazards are built once, not at every call, and only the nodes'
+parts follow the population. That, and one path to test, is why only the compiled model remains.
 
 The same parts serve the exact draw by thinning ([Exact draws](6-Exact-draws.md)) and the separable step's
 formation and persistence draws ([The time step](5-Time-step.md)).

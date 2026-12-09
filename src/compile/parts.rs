@@ -270,6 +270,12 @@ impl EtaParts {
         &self.table
     }
 
+    /// Each node's type, if the decomposition has a table.
+    #[cfg(test)]
+    pub(crate) fn types(&self) -> &[u16] {
+        &self.types
+    }
+
     /// The terms of `model` that go to `part`, with the positions of their
     /// statistics.
     pub(crate) fn terms_of<'m>(

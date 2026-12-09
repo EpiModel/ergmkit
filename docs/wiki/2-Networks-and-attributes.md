@@ -34,8 +34,8 @@ be there (`Error::MissingAttribute`), once (`Error::DuplicateAttribute`), of its
 checked (`AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and
 persistence specs read must be the same in both. Between steps a compiled model takes new codes (`set_codes`,
 every node; `update_codes`, some nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`,
-`rebuild`; none without arrivals), all by name, or a whole new population (`replace_population`). `set_codes` and `set_values` update only what changed, so a
-binding can pass every column at every step.
+`rebuild`; none without arrivals), all by name, or a whole new population (`replace_population`). `set_codes`
+and `set_values` update only what changed, so a binding can pass every column at every step.
 
 **Inside, `Attributes`** is a table of columns, one row per node:
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);

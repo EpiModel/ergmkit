@@ -32,7 +32,8 @@ network, and the step's controls. It is the crate's one entry point.
 - **Updated between steps:** `set_coefs` (spec coefficients; which ones are −∞ is fixed), `set_codes` and
   `update_codes`, `set_values`, `delete_nodes` and `add_nodes`, or `rebuild` (departures, arrivals and a new
   network at once), or `replace_population` (every node, their attributes and the network, in any order), and
-  `set_control`. Each recomputes only what changed.
+  `set_control`. Each recomputes only what changed, except `replace_population`, which computes every node's
+  parts afresh.
 - **Read:** `network()`, `n_nodes()`, `control()`, `formation()` and `persistence()` (the specs), and
   `n_types()` (the node types of each model's table).
 

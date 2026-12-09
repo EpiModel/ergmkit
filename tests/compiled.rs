@@ -746,10 +746,13 @@ fn population(n_nodes: u32, categorical_only: bool, seed: u64) -> Columns {
 
 /// A replaced population gives the model compiled on it, with every sampler:
 /// the same draws from the same seed. The nodes come in another order and
-/// number, the coefficients changed too.
+/// number, and the coefficients change too, except for the draw by types,
+/// which then draws from the hazards it kept.
 #[test]
 fn a_replaced_population_steps_as_a_fresh_compile() {
-    let (small_spec, _) = small();
+    // a table term too, so the node types are read
+    let (mut table_spec, _) = small();
+    table_spec.terms.push(nodematch("race", false));
     let categorical_spec = ModelSpec::new(
         vec![categorical("race"), categorical("deg.tot")],
         vec![
@@ -771,7 +774,7 @@ fn a_replaced_population_steps_as_a_fresh_compile() {
         let (spec, mut coefs) = if categorical_only {
             (&categorical_spec, vec![-5.0, 0.8, 0.0, 0.2, 0.4, 0.6])
         } else {
-            (&small_spec, SMALL.to_vec())
+            (&table_spec, [&SMALL[..], &[0.4]].concat())
         };
         let control = Control {
             stop: StopControl::PerNode(2.0),
@@ -808,8 +811,11 @@ fn a_replaced_population_steps_as_a_fresh_compile() {
             .collect();
         assert!(!edges.is_empty(), "{sampler:?}");
         let columns = population(230, categorical_only, 3);
-        coefs[0] -= 0.2;
-        coefs[1] += 0.1;
+        // the draw by types keeps its hazards only with the same coefficients
+        if !categorical_only {
+            coefs[0] -= 0.2;
+            coefs[1] += 0.1;
+        }
         replaced
             .replace_population(230, columns.clone(), edges.clone())
             .unwrap();

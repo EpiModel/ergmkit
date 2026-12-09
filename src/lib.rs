@@ -15,7 +15,7 @@
 //!   coefficients ([`ModelInput`]), the nodes' attributes and a network into a
 //!   model kept from step to step, and [`CompiledStergm::step`] runs a time
 //!   step. Between steps it takes new coefficients, attributes, departures and
-//!   arrivals. How it steps is its [`Control`]: tergm's chain, the separable
+//!   arrivals, or a whole new population. How it steps is its [`Control`]: tergm's chain, the separable
 //!   step, or an exact draw ([`Sampler`]), and how many proposals
 //!   ([`StopControl`]).
 //!   [`CompiledStergm::calibrate`] measures how many proposals per node its

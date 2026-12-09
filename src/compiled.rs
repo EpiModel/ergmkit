@@ -622,6 +622,12 @@ impl CompiledStergm {
         self.persistence.as_ref()
     }
 
+    /// The parts of the linear predictors.
+    #[cfg(test)]
+    pub(crate) fn parts(&self) -> &StergmEtaParts {
+        &self.parts
+    }
+
     /// The hazards the draw by types keeps.
     #[cfg(test)]
     pub(crate) fn draw_cache(&self) -> &DrawCache {

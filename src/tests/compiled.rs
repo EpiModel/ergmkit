@@ -514,6 +514,8 @@ fn a_replaced_population_keeps_the_hazards() {
     model
         .replace_population(276, columns(&others), [Dyad::new(0, 1)])
         .unwrap();
+    // before the draw: a cache dropped by the replacement would count 0
+    assert_eq!(model.draw_cache().n_restarts(), 1);
     model.step(&mut rng).unwrap();
     assert_eq!(model.draw_cache().n_restarts(), 1);
     assert!(model.network().n_edges() > 0);
@@ -525,6 +527,64 @@ fn a_replaced_population_keeps_the_hazards() {
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();
     assert_eq!(model.draw_cache().n_restarts(), 2, "nodematch: restarted");
+}
+
+/// A replaced population gives the parts of a model compiled on it, bit for
+/// bit: the constant, the nodal values, the node types and the table, of
+/// formation and persistence.
+#[test]
+fn a_replaced_population_has_the_parts_of_a_fresh_compile() {
+    let (formation_spec, persistence_spec) = specs(false);
+    let mut formation_coefs = formation_coefs(&mut Xoshiro256StarStar::seed_from_u64(5), false);
+    let persistence_coefs = [3.0, 0.2, 0.1, 0.0, 0.3, 0.4];
+    let new = |pop: &Population, coefs: &[f64]| {
+        CompiledStergm::new(
+            ModelInput::new(&formation_spec, coefs),
+            Some(ModelInput::new(&persistence_spec, &persistence_coefs)),
+            pop.n(),
+            pop.columns(false),
+            [],
+            Control::default(),
+        )
+        .unwrap()
+    };
+    let mut pop = Population::new(400, 6);
+    let mut replaced = new(&pop, &formation_coefs);
+    replaced
+        .step(&mut Xoshiro256StarStar::seed_from_u64(7))
+        .unwrap();
+    formation_coefs[7] += 0.3;
+    formation_coefs[11] -= 0.2;
+    replaced
+        .set_coefs(&formation_coefs, Some(&persistence_coefs))
+        .unwrap();
+    pop.churn(30, 50);
+    pop.redraw_deg();
+    // the nodes in reverse order
+    for codes in &mut pop.codes {
+        codes.reverse();
+    }
+    pop.age.reverse();
+    replaced
+        .replace_population(pop.n(), pop.columns(false), [])
+        .unwrap();
+    let fresh = new(&pop, &formation_coefs);
+    let bits = |x: &[f64]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    let each = |c: &CompiledStergm| {
+        let parts = c.parts();
+        [parts.formation(), parts.persistence().unwrap()].map(|p| {
+            (
+                p.constant().to_bits(),
+                bits(p.nodal()),
+                p.types().to_vec(),
+                bits(p.table()),
+            )
+        })
+    };
+    let (got, expected) = (each(&replaced), each(&fresh));
+    assert_eq!(got, expected);
+    assert_eq!(got[0].1.len(), 420);
+    assert!(!got[0].3.is_empty() && !got[1].3.is_empty(), "tables");
 }
 
 /// A model that reads no attribute: arrivals are counted, not inferred from
