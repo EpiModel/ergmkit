@@ -17,8 +17,8 @@ The first release.
   - ergm's names for the statistics, coefficients by name, and change statistics.
 - **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients
   (each a `ModelInput`: a spec and its coefficients, named fields rather than a tuple), the nodes' attributes and
-  a network, then steps. Between steps it takes new coefficients, attributes, departures, arrivals and networks,
-  or a whole new population (`replace_population`), its nodes in any order. It is `Clone`: replicates fork from
+  a network, then steps. Between steps it takes new coefficients and the population (`replace_population`: the
+  nodes' attributes and the network, the nodes in any order). It is `Clone`: replicates fork from
   one compiled state.
 - **Samplers** (`Sampler`, in a `Control`):
   - tergm's chain, with discordTNT proposals;
@@ -33,8 +33,8 @@ The first release.
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
     numeric attribute, or the reverse), `AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`;
   - coefficients: `CoefLength`, `InvalidCoef`, `CoefNames` (names that do not map onto the statistics);
-  - the population and its edges: `TooFewNodes` (fewer than 2 nodes, at compilation or after departures),
-    `TooManyNodes` (more than a `u32` counts), `InvalidNode`, `SelfLoop`, `DuplicateEdge`;
+  - the population and its edges: `TooFewNodes` (fewer than 2 nodes), `InvalidNode`, `SelfLoop`,
+    `DuplicateEdge`;
   - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,
     `Unsupported`, `NotDyadIndependent`, `NumericAttributes`.
 - **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain never fails. A

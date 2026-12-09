@@ -5,7 +5,8 @@ change. Each section links to its source files. [Code walkthrough](11-Code-walkt
 that build and use these structures.*
 
 **Concept.** A compiled model is a few flat arrays indexed by node, edge, statistic or node type. They are built
-once, when the model is compiled, and updated in place between steps. Names are resolved at that point too: a
+once, when the model is compiled; between steps the coefficients' parts are updated in place, and a new
+population rebuilds the per-node arrays. Names are resolved at that point too: a
 toggle reads everything by position.
 
 ## Map
@@ -154,9 +155,8 @@ Attributes { n_nodes: 6 }                            node    0     1     2     3
   `get_categorical` return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric`
   a `Numeric`. Terms keep the handles, so a toggle reads `code(id, node)` without a name or a check.
 - **Order:** the attributes the specs declare, in order of first appearance (`spec::attribute_table`).
-- **Changes:** `set_codes` and `set_codes_at` replace codes; `subset` keeps some nodes (departures);
-  `push_nodes` appends some (arrivals); `with_nodes` makes a table with the same columns and every code and
-  value 0, the two nodes of a `NodePair`, which `set_code` and `copy_node` then set.
+- **One table per population:** a new population is a new table. `with_nodes` makes a table with the same
+  columns and every code and value 0, the two nodes of a `NodePair`, which `set_code` and `copy_node` then set.
 
 ## Terms and models
 

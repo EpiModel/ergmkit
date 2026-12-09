@@ -50,10 +50,10 @@ The internals are tested inside the crate (`src/tests/`, which reach crate-priva
 | `src/tests/distribution.rs` | exact distributions on a 4-node network, against a chi-square: tergm's chain, the separable step, `WeightedTnt`, a structural zero; proposals per node |
 | `src/tests/thinning.rs` | every dyad's probability under thinning, thinning against the draw by types, a numeric structural zero |
 | `src/tests/parts.rs` | decompositions from specs; the chain on parts against the per-term chain |
-| `src/tests/compiled.rs` | a compiled model, built from specs, against the per-term chain on models built term by term, through coefficient changes, attribute changes, departures and arrivals, and separably; a model given the whole population at each step against both; a replaced population's parts against a fresh compile's; the draw by types' hazards kept across a replacement |
+| `src/tests/compiled.rs` | a compiled model, built from specs, against the per-term chain on models built term by term, through coefficient changes and new populations (attribute changes, departures and arrivals), and separably; a replaced population's parts against a fresh compile's; the draw by types' hazards kept across a replacement |
 | `src/tests/spec.rs` | a model from a spec against the same model built term by term |
 | `src/tests/calibration.rs` | a calibration's flows against the statistics' changes counted by hand; its decision on made-up replicates |
-| `tests/compiled.rs` | through the public API: specs give the golden digests of `src/tests/golden.rs`; the controls and inputs a compiled model refuses; exact draws across population changes; a replaced population against a fresh compile, with every sampler, and the populations it refuses; a clone against its original; `set_values` against a fresh model; the controls as JSON |
+| `tests/compiled.rs` | through the public API: specs give the golden digests of `src/tests/golden.rs`; the controls and inputs a compiled model refuses; exact draws across population changes; a replaced population against a fresh compile, with every sampler, and the populations it refuses; a clone against its original; the controls as JSON |
 | `tests/spec.rs` | specs: names, coefficients by name, change statistics, blocks, validation, JSON, the example file |
 | `tests/calibration.rs` | a calibration on a small network at equilibrium: too few proposals fail, the reference's dissolutions match their exact expectation; the steps and settings it refuses |
 

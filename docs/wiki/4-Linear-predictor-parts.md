@@ -44,12 +44,11 @@ instead of every term's.
 
 ## Built once, kept
 
-A `CompiledStergm` builds its parts once (`StergmEtaParts::new`) and updates them in place:
+A `CompiledStergm` builds its parts once (`StergmEtaParts::new`) and keeps them between steps:
 - new coefficients recompute only the parts that use them (the edges correction touches `c` alone:
   `EtaParts::set_coefs`);
-- changed attributes recompute the changed nodes' `a` and `τ`, in the parts that read the attribute
-  (`EtaParts::refresh`);
-- departures and arrivals renumber the nodes and compute the new ones (`EtaParts::renumber`).
+- a new population recomputes every node's `a` and `τ` (`EtaParts::compute_nodes`); `c` and `T` depend on the
+  coefficients and the levels only, and stay.
 
 What a compiled model fixes: its terms, its attributes and their levels, and which coefficients are −∞.
 
@@ -59,8 +58,8 @@ not change; `src/tests/compiled.rs` and `src/tests/parts.rs` compare the two, th
 population changes.
 
 **Measured** on an EpiModel HIV model's networks at 100k nodes (one exclusive node, 20 rounds), per step with
-everything included, when the crate still had a per-call path, and before `replace_population` (the kept
-model was updated node by node):
+everything included: the per-term predictor, parts built at every call, and parts kept between calls with only
+the changed nodes recomputed:
 
 | network | per-term (before) | parts, built per call | kept |
 |---|---:|---:|---:|

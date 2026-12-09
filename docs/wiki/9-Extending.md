@@ -13,8 +13,7 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
    `is_categorical()`, and `split()` with `node_eta`/`add_node_etas` or `eta_bound`. That is enough for the
    parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column the term
-   reads: the parts follow it, so a missing one gives a stale table, and a stale `reads()` (the parts are not
-   refreshed when that column changes).
+   reads: the parts follow it, so a missing one gives a stale table.
 2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
    `AnyTerm` variant, the dispatch and the `From` impl).
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments
@@ -36,8 +35,8 @@ stays `None`, so it goes to the remainder.
 
 Categorical (`u32` codes) and numeric (`f64`) columns exist. A new kind, a matrix for `edgecov` say, needs a
 column type in `Attributes` with a handle, a kind in the spec (`AttributeSpec`, an `AttributeColumn` variant,
-and its place in `spec::GivenColumns`, the intake of columns that `spec::attribute_table` and
-`CompiledStergm`'s arrivals share), and the terms that read it. The parts work unchanged if the terms say
+and its place in `spec::GivenColumns`, the intake of columns of `spec::attribute_table`), and the terms that
+read it. The parts work unchanged if the terms say
 their `split()`.
 
 ## Shared-partner terms (triangles, `gwesp`)

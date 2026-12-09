@@ -907,20 +907,16 @@ pub(crate) fn attribute_table(
     let mut attributes = Attributes::new(n_nodes);
     for a in declared {
         if a.numeric {
-            attributes.insert_numeric(&a.name, given.values(&a.name, false)?)?;
+            attributes.insert_numeric(&a.name, given.values(&a.name)?)?;
         } else {
-            attributes.insert_categorical(
-                &a.name,
-                a.levels.len() as u32,
-                given.codes(&a.name, false)?,
-            )?;
+            attributes.insert_categorical(&a.name, a.levels.len() as u32, given.codes(&a.name)?)?;
         }
     }
     Ok(attributes)
 }
 
 /// Columns given by name, each taken once by the attribute that reads it: the
-/// one intake of [`Columns`], for a population and for arrivals.
+/// one intake of [`Columns`].
 pub(crate) struct GivenColumns(HashMap<String, AttributeColumn>);
 
 impl GivenColumns {
@@ -944,29 +940,20 @@ impl GivenColumns {
         Ok(Self(given))
     }
 
-    /// The column of attribute `name`; an empty one made by `empty` if it
-    /// was not given and is `optional` (no node to describe).
-    fn take(
-        &mut self,
-        name: &str,
-        optional: bool,
-        empty: fn() -> AttributeColumn,
-    ) -> Result<AttributeColumn, Error> {
-        match self.0.remove(name) {
-            Some(column) => Ok(column),
-            None if optional => Ok(empty()),
-            None => Err(Error::MissingAttribute(name.to_owned())),
-        }
+    /// The column of attribute `name`.
+    fn take(&mut self, name: &str) -> Result<AttributeColumn, Error> {
+        self.0
+            .remove(name)
+            .ok_or_else(|| Error::MissingAttribute(name.to_owned()))
     }
 
-    /// The codes of the categorical attribute `name`; none if the column was
-    /// not given and is `optional`.
+    /// The codes of the categorical attribute `name`.
     ///
     /// # Errors
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for values.
-    pub(crate) fn codes(&mut self, name: &str, optional: bool) -> Result<Vec<u32>, Error> {
-        match self.take(name, optional, || AttributeColumn::Codes(Vec::new()))? {
+    pub(crate) fn codes(&mut self, name: &str) -> Result<Vec<u32>, Error> {
+        match self.take(name)? {
             AttributeColumn::Codes(codes) => Ok(codes),
             AttributeColumn::Values(_) => Err(Error::AttributeKind {
                 name: name.to_owned(),
@@ -975,14 +962,13 @@ impl GivenColumns {
         }
     }
 
-    /// The values of the numeric attribute `name`; none if the column was not
-    /// given and is `optional`.
+    /// The values of the numeric attribute `name`.
     ///
     /// # Errors
     ///
     /// [`Error::MissingAttribute`], or [`Error::AttributeKind`] for codes.
-    pub(crate) fn values(&mut self, name: &str, optional: bool) -> Result<Vec<f64>, Error> {
-        match self.take(name, optional, || AttributeColumn::Values(Vec::new()))? {
+    pub(crate) fn values(&mut self, name: &str) -> Result<Vec<f64>, Error> {
+        match self.take(name)? {
             AttributeColumn::Values(values) => Ok(values),
             AttributeColumn::Codes(_) => Err(Error::AttributeKind {
                 name: name.to_owned(),

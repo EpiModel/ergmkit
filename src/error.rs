@@ -32,8 +32,8 @@ pub enum Error {
     },
     /// An edge given twice.
     DuplicateEdge(crate::Dyad),
-    /// An attribute's codes or values are not one per node: of the
-    /// population, of the arrivals, or of the nodes an update names.
+    /// An attribute's codes or values are not one per node of the
+    /// population.
     AttributeLength {
         /// Attribute name.
         name: String,
@@ -78,12 +78,10 @@ pub enum Error {
     InvalidControl(&'static str),
     /// A model or setting this method cannot handle: why.
     Unsupported(&'static str),
-    /// A node id outside the network, or repeated.
+    /// A node id outside the network.
     InvalidNode(u32),
     /// A dyad from a node (its id) to itself: a network has no self-loop.
     SelfLoop(u32),
-    /// A population of more nodes (the number asked) than a `u32` counts.
-    TooManyNodes(u64),
     /// A population of fewer than 2 nodes (the number given): it has no dyad,
     /// so there is no network to simulate.
     TooFewNodes(u32),
@@ -145,11 +143,8 @@ impl fmt::Display for Error {
             Self::NotDyadIndependent => write!(f, "an exact draw needs a dyad-independent model"),
             Self::InvalidControl(what) => write!(f, "invalid control: {what}"),
             Self::Unsupported(why) => write!(f, "unsupported: {why}"),
-            Self::InvalidNode(node) => write!(f, "invalid or repeated node id {node}"),
+            Self::InvalidNode(node) => write!(f, "node id {node} outside the network"),
             Self::SelfLoop(node) => write!(f, "self-loop at node {node}: a dyad joins two nodes"),
-            Self::TooManyNodes(n) => {
-                write!(f, "{n} nodes: a model has at most {} (a u32)", u32::MAX)
-            }
             Self::TooFewNodes(n) => write!(
                 f,
                 "{n} nodes: a model needs at least 2 (a dyad) to have a network"

@@ -2,11 +2,10 @@
 //! predictor (every term evaluated at each toggle,
 //! `EtaDecomposition::residual`) on models built by hand: the same MH
 //! proposals and edges, step after step, while coefficients, attributes and
-//! the population change (the compiled model updated in place, the reference
-//! rebuilt). A third model, given the whole population at each step
-//! (`replace_population`), gives the same chains too.
+//! the population change (the compiled model given each population, the
+//! reference rebuilt).
 
-use super::tergm;
+use super::{surviving_edges, tergm};
 use crate::compile::parts::EtaDecomposition;
 use crate::compile::term::{AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix};
 use crate::engine::DiscordTnt;
@@ -72,9 +71,9 @@ impl Population {
         columns
     }
 
-    /// Deletes `n_deleted` nodes and adds `n_add`: the deleted ids, and the new
-    /// nodes' columns (categorical, then numeric).
-    fn churn(&mut self, n_deleted: u32, n_add: u32) -> (Vec<u32>, Vec<AttributeColumn>) {
+    /// Deletes `n_deleted` nodes and adds `n_add` after the others: the
+    /// deleted ids.
+    fn churn(&mut self, n_deleted: u32, n_add: u32) -> Vec<u32> {
         let mut ids = Vec::new();
         while ids.len() < n_deleted as usize {
             let id = self.rng.random_range(0..self.n());
@@ -83,7 +82,6 @@ impl Population {
             }
         }
         let keep = |v: usize| !ids.contains(&(v as u32));
-        let mut new = Vec::new();
         for (codes, &(_, levels)) in self.codes.iter_mut().zip(&LEVELS) {
             *codes = codes
                 .iter()
@@ -95,7 +93,6 @@ impl Population {
                 .map(|_| self.rng.random_range(0..levels))
                 .collect();
             codes.extend(&added);
-            new.push(AttributeColumn::Codes(added));
         }
         self.age = self
             .age
@@ -108,8 +105,7 @@ impl Population {
             .map(|_| 15.0 + 50.0 * self.rng.random::<f64>())
             .collect();
         self.age.extend(&added);
-        new.push(AttributeColumn::Values(added));
-        (ids, new)
+        ids
     }
 
     /// Redraws the degree attribute of about one node in ten.
@@ -224,18 +220,6 @@ fn specs(big: bool) -> (ModelSpec, ModelSpec) {
     (ModelSpec::new(attributes, terms), persistence)
 }
 
-/// The arrivals' columns of [`Population::churn`], by name.
-fn named(new: Vec<AttributeColumn>, big: bool) -> Columns {
-    LEVELS
-        .iter()
-        .map(|&(name, _)| name)
-        .chain(["age"])
-        .zip(new)
-        .filter(|(name, _)| big || *name != "big")
-        .map(|(name, column)| (name.to_owned(), column))
-        .collect()
-}
-
 /// Formation coefficients (29 statistics: edges 0, nodematch(age, diff) 1-5,
 /// nodefactor(age) 6-10, nodematch(race) 11, nodemix(race) 12-17,
 /// nodefactor(deg) 18-21, concurrent 22, deg3+ 23, nodecov 24, absdiff 25,
@@ -311,42 +295,20 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
         control,
     )
     .unwrap();
-    // the same model given the whole population at each step
-    let mut replaced = compiled.clone();
     let mut rng_ref = Xoshiro256StarStar::seed_from_u64(9);
     let mut rng_comp = Xoshiro256StarStar::seed_from_u64(9);
-    let mut rng_replaced = Xoshiro256StarStar::seed_from_u64(9);
     let proposal = DiscordTnt::new(discordance_fraction).unwrap();
     let mut stop = tergm(tergm_control);
     for t in 0..16 {
         if t > 0 && t % 4 == 0 {
-            let (ids, new) = pop.churn(6, 8);
-            reference.delete_nodes(&ids).unwrap();
-            reference.add_nodes(8);
-            if t == 8 {
-                // in one go, with the reference's network
-                let edges: Vec<Dyad> = reference.network().edges().to_vec();
-                compiled.rebuild(&ids, 8, named(new, big), edges).unwrap();
-            } else {
-                compiled.delete_nodes(&ids).unwrap();
-                compiled.add_nodes(8, named(new, big)).unwrap();
-            }
+            let ids = pop.churn(6, 8);
+            let edges = surviving_edges(reference.network(), &ids);
+            reference = DynamicNetwork::new(pop.n(), edges);
         }
         if t > 0 {
-            let old = pop.codes[2].clone();
             pop.redraw_deg();
-            if t % 2 == 0 {
-                compiled.set_codes("deg", pop.codes[2].clone()).unwrap();
-            } else {
-                // only the changed nodes
-                let nodes: Vec<u32> = (0..old.len() as u32)
-                    .filter(|&v| old[v as usize] != pop.codes[2][v as usize])
-                    .collect();
-                let codes: Vec<u32> = nodes.iter().map(|&v| pop.codes[2][v as usize]).collect();
-                compiled.update_codes("deg", &nodes, &codes).unwrap();
-            }
             let edges: Vec<Dyad> = reference.network().edges().to_vec();
-            replaced
+            compiled
                 .replace_population(pop.n(), pop.columns(big), edges)
                 .unwrap();
         }
@@ -356,9 +318,6 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             formation_coefs[11] -= 0.2; // a nodematch one: the table is
         }
         compiled
-            .set_coefs(&formation_coefs, persistence_coefs)
-            .unwrap();
-        replaced
             .set_coefs(&formation_coefs, persistence_coefs)
             .unwrap();
 
@@ -391,16 +350,6 @@ fn run_with(big: bool, persistence: bool, separable: bool) {
             edges_of(compiled.network()),
             edges_of(reference.network()),
             "edges after step {t}"
-        );
-        assert_eq!(
-            replaced.step(&mut rng_replaced).unwrap(),
-            n_comp,
-            "MH proposals at step {t}, population replaced"
-        );
-        assert_eq!(
-            edges_of(replaced.network()),
-            edges_of(compiled.network()),
-            "edges after step {t}, population replaced"
         );
     }
     assert!(
@@ -587,10 +536,10 @@ fn a_replaced_population_has_the_parts_of_a_fresh_compile() {
     assert!(!got[0].3.is_empty() && !got[1].3.is_empty(), "tables");
 }
 
-/// A model that reads no attribute: arrivals are counted, not inferred from
-/// their (empty) attribute columns.
+/// A model that reads no attribute: its number of nodes is given, not
+/// inferred from its (empty) attribute columns.
 #[test]
-fn arrivals_without_attributes() {
+fn a_population_without_attributes() {
     let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let control = Control {
         discordance_fraction: 0.0,
@@ -605,9 +554,7 @@ fn arrivals_without_attributes() {
         control,
     )
     .unwrap();
-    c.add_nodes(3, Vec::new()).unwrap();
-    assert_eq!(c.network().n_nodes(), 13);
-    c.rebuild(&[0, 5], 4, Vec::new(), [Dyad::new(0, 14)])
+    c.replace_population(15, Vec::new(), [Dyad::new(0, 14)])
         .unwrap();
     assert_eq!((c.network().n_nodes(), c.n_nodes()), (15, 15));
     c.step(&mut Xoshiro256StarStar::seed_from_u64(1)).unwrap();

@@ -40,6 +40,7 @@ impl Network {
     }
 
     /// A network with `edges` (distinct dyads), added in order.
+    #[cfg(test)]
     pub(crate) fn from_edges(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
         let edges = edges.into_iter();
         let mut network = Self::with_capacity(n_nodes, edges.size_hint().0);
@@ -190,22 +191,6 @@ impl Network {
             degrees.fill(0);
         }
     }
-
-    /// Adds `n_add` nodes without edges, ids `n_nodes..n_nodes + n_add`.
-    ///
-    /// # Panics
-    ///
-    /// If the network would have 2^32 nodes or more: `CompiledStergm` checks
-    /// it first ([`Error::TooManyNodes`]).
-    pub(crate) fn add_nodes(&mut self, n_add: u32) {
-        self.n_nodes = self
-            .n_nodes
-            .checked_add(n_add)
-            .expect("fewer than 2^32 nodes");
-        if let Some(degrees) = &mut self.degrees {
-            degrees.resize(self.n_nodes as usize, 0);
-        }
-    }
 }
 
 /// One degree per node of a network whose edges are not stored. A step keeps
@@ -253,11 +238,6 @@ impl Degrees {
             self.degrees[i] += 1;
             self.degrees[j] += 1;
         }
-    }
-
-    /// Adds `n_add` nodes of degree 0.
-    pub(crate) fn add_nodes(&mut self, n_add: u32) {
-        self.degrees.resize(self.degrees.len() + n_add as usize, 0);
     }
 }
 

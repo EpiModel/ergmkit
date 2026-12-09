@@ -14,8 +14,8 @@ mod weighted;
 
 use crate::engine::{Proposal, Stop};
 use crate::{
-    Attributes, DynamicNetwork, Error, StergmCoefs, StergmEtaParts, StergmModel, StopControl,
-    TergmControl,
+    Attributes, Dyad, DynamicNetwork, Error, Network, StergmCoefs, StergmEtaParts, StergmModel,
+    StopControl, TergmControl,
 };
 use rand_xoshiro::Xoshiro256StarStar;
 
@@ -85,4 +85,28 @@ pub(crate) fn per_node(k: f64) -> Result<Stop, Error> {
 /// tergm's rule.
 pub(crate) fn tergm(control: TergmControl) -> Stop {
     Stop::new(StopControl::Tergm(control)).unwrap()
+}
+
+/// The edges of `network` between nodes other than `deleted`, in its order,
+/// renumbered as EpiModel's `delete_vertices()` does: node k becomes
+/// k - #{deleted nodes < k}.
+pub(crate) fn surviving_edges(network: &Network, deleted: &[u32]) -> Vec<Dyad> {
+    let mut new_id: Vec<Option<u32>> = vec![None; network.n_nodes() as usize];
+    let mut next = 0;
+    for (v, id) in new_id.iter_mut().enumerate() {
+        if !deleted.contains(&(v as u32)) {
+            *id = Some(next);
+            next += 1;
+        }
+    }
+    network
+        .edges()
+        .iter()
+        .filter_map(|d| {
+            Some(Dyad::new(
+                new_id[d.low() as usize]?,
+                new_id[d.high() as usize]?,
+            ))
+        })
+        .collect()
 }

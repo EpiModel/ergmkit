@@ -32,22 +32,20 @@ A user gives the nodes' attributes as **`Columns`**, a list of `(name, Attribute
 be there (`Error::MissingAttribute`), once (`Error::DuplicateAttribute`), of its kind
 (`Error::AttributeKind`), and only those (`Error::UnknownAttribute`); lengths, code ranges and finiteness are
 checked (`AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and
-persistence specs read must be the same in both. Between steps a compiled model takes new codes (`set_codes`,
-every node; `update_codes`, some nodes) and values (`set_values`), and the arrivals' columns (`add_nodes`,
-`rebuild`; none without arrivals), all by name, or a whole new population (`replace_population`). `set_codes`
-and `set_values` update only what changed, so a binding can pass every column at every step.
+persistence specs read must be the same in both. Between steps a compiled model takes the population again
+(`replace_population`), with every column, by name.
 
 **Inside, `Attributes`** is a table of columns, one row per node:
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);
 - **numeric columns:** a name, one finite `f64` per node.
 
-**Checked once, used freely.** `insert_categorical`, `insert_numeric`, `set_codes`, `set_codes_at` and `push_nodes`
-check lengths, code ranges and finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A
+**Checked once, used freely.** `insert_categorical` and `insert_numeric` check lengths, code ranges and
+finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A
 term then reads `codes(id)` or `values(id)` without checks.
 
-**The population can change.** `subset(nodes)` keeps some nodes (departures); `push_nodes` appends new ones
-(arrivals, with their codes and values). `with_nodes` builds a table with the same columns for the two nodes of
-a `NodePair`, on which the parts and the draw by types evaluate their terms for given attributes.
+**A table per population.** A new population gets a new table (`spec::attribute_table`). `with_nodes` builds
+a table with the same columns for the two nodes of a `NodePair`, on which the parts and the draw by types
+evaluate their terms for given attributes.
 
 ## Choices
 

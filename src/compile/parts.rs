@@ -22,9 +22,9 @@
 //! coefficients; building them costs `O(n_nodes)` and a table of `types^2`
 //! cells.
 //!
-//! A [`CompiledStergm`](crate::CompiledStergm) builds the parts once and
-//! updates them in place as coefficients, attributes and the population
-//! change. The chains are those of the per-term linear predictor
+//! A [`CompiledStergm`](crate::CompiledStergm) builds the parts once,
+//! recomputes those of new coefficients, and every node's for a new
+//! population. The chains are those of the per-term linear predictor
 //! (`EtaDecomposition::residual`: every term evaluated at every toggle). The
 //! two sum in different orders, so they could in principle differ in the last
 //! bit; no test or benchmark chain ever has.
@@ -157,7 +157,8 @@ impl EtaDecomposition {
     }
 
     /// The codes of the table's attributes of node type `ty`: the inverse of a
-    /// node's type (`EtaParts::type_of`), the first attribute varying fastest.
+    /// node's type (its codes in mixed radix), the first attribute varying
+    /// fastest.
     pub fn codes_of_type(&self, ty: usize) -> Vec<u32> {
         let mut rest = ty as u32;
         self.table
@@ -245,8 +246,7 @@ impl EtaParts {
         };
         parts.constant = parts.compute_constant(model, attributes);
         parts.table = parts.compute_table(model, attributes);
-        parts.nodal = parts.all_nodal(model, attributes);
-        parts.types = parts.all_types(attributes);
+        parts.compute_nodes(model, attributes);
         parts
     }
 
@@ -334,17 +334,7 @@ impl EtaParts {
         table
     }
 
-    /// The nodal value of `node`.
-    fn nodal_of(&self, model: &Model, attributes: &Attributes, node: u32) -> f64 {
-        let mut a = 0.0;
-        for (term, range) in self.terms_of(model, Part::Nodal) {
-            a += term.node_eta(attributes, &self.coefs.values()[range], node);
-        }
-        a
-    }
-
-    /// The nodal values of every node, term by term (the sums of `nodal_of`, in
-    /// the same order).
+    /// The nodal values of every node, term by term.
     fn all_nodal(&self, model: &Model, attributes: &Attributes) -> Vec<f64> {
         let mut nodal = vec![0.0; attributes.n_nodes()];
         for (term, range) in self.terms_of(model, Part::Nodal) {
@@ -353,17 +343,8 @@ impl EtaParts {
         nodal
     }
 
-    /// The type of `node`: its codes of the table's attributes, in mixed radix
-    /// (the inverse of [`EtaDecomposition::codes_of_type`]).
-    pub(crate) fn type_of(&self, attributes: &Attributes, node: u32) -> u16 {
-        let mut t = 0u32;
-        for (&id, a) in self.ids.iter().zip(&self.decomposition.table).rev() {
-            t = t * a.levels + attributes.code(id, node);
-        }
-        t as u16
-    }
-
-    /// The types of every node, attribute by attribute (`type_of`).
+    /// The types of every node: their codes of the table's attributes, in
+    /// mixed radix.
     fn all_types(&self, attributes: &Attributes) -> Vec<u16> {
         if self.ids.is_empty() {
             return Vec::new();
@@ -375,14 +356,6 @@ impl EtaParts {
             }
         }
         types.into_iter().map(|t| t as u16).collect()
-    }
-
-    /// Whether a nodal or table term reads the categorical column `id`.
-    pub(crate) fn reads(&self, model: &Model, id: CategoricalId) -> bool {
-        self.ids.contains(&id)
-            || self
-                .terms_of(model, Part::Nodal)
-                .any(|(t, _)| t.attribute_ids().contains(&id))
     }
 
     /// The coefficients.
@@ -415,41 +388,10 @@ impl EtaParts {
         }
     }
 
-    /// The nodal values of every node, after a numeric attribute changed: the
-    /// node types read categorical attributes only, so they stay.
-    pub(crate) fn refresh_nodal(&mut self, model: &Model, attributes: &Attributes) {
-        self.nodal = self.all_nodal(model, attributes);
-    }
-
-    /// The nodal values and types of every node, after the population was
-    /// replaced.
-    pub(crate) fn refresh_all_nodes(&mut self, model: &Model, attributes: &Attributes) {
+    /// Computes the nodal value and type of every node of `attributes`.
+    pub(crate) fn compute_nodes(&mut self, model: &Model, attributes: &Attributes) {
         self.nodal = self.all_nodal(model, attributes);
         self.types = self.all_types(attributes);
-    }
-
-    /// The nodal values and types of `nodes`, after their attributes changed.
-    pub(crate) fn refresh(&mut self, model: &Model, attributes: &Attributes, nodes: &[u32]) {
-        for &v in nodes {
-            self.nodal[v as usize] = self.nodal_of(model, attributes, v);
-            if self.decomposition.has_table() {
-                self.types[v as usize] = self.type_of(attributes, v);
-            }
-        }
-    }
-
-    /// The population became the nodes `kept` (old ids, in order) and then
-    /// those of `attributes` beyond them, which are computed.
-    pub(crate) fn renumber(&mut self, model: &Model, attributes: &Attributes, kept: &[u32]) {
-        let n = attributes.n_nodes();
-        self.nodal = kept.iter().map(|&v| self.nodal[v as usize]).collect();
-        self.nodal.resize(n, 0.0);
-        if self.decomposition.has_table() {
-            self.types = kept.iter().map(|&v| self.types[v as usize]).collect();
-            self.types.resize(n, 0);
-        }
-        let added: Vec<u32> = (kept.len()..n).map(|v| v as u32).collect();
-        self.refresh(model, attributes, &added);
     }
 
     /// The linear predictor of toggling `dyad`; `changes`, where the

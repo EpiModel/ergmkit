@@ -58,6 +58,7 @@ pub(crate) struct DynamicNetwork {
 impl DynamicNetwork {
     /// A network on `n_nodes` nodes with `edges` (distinct dyads), added in
     /// order.
+    #[cfg(test)]
     pub(crate) fn new(n_nodes: u32, edges: impl IntoIterator<Item = Dyad>) -> Self {
         Self::of(Network::from_edges(n_nodes, edges))
     }
@@ -100,50 +101,6 @@ impl DynamicNetwork {
     /// Number of nodes.
     pub(crate) fn n_nodes(&self) -> u32 {
         self.y.n_nodes()
-    }
-
-    /// Deletes nodes between time steps: their edges go, and the remaining
-    /// ids shift down to stay contiguous (node k becomes k - #{deleted ids <
-    /// k}), like EpiModel's `tergmLite` `delete_vertices()`.
-    ///
-    /// # Errors
-    ///
-    /// If an id is outside the network or repeated (then nothing changes).
-    #[cfg(test)]
-    pub(crate) fn delete_nodes(&mut self, ids: &[u32]) -> Result<(), Error> {
-        let kept = kept_nodes(self.n_nodes() as usize, ids)?;
-        self.keep_nodes(&kept);
-        Ok(())
-    }
-
-    /// Keeps the nodes `kept` (old ids, in order, from [`kept_nodes`]), which
-    /// become `0..kept.len()`, and their edges, in y's order.
-    pub(crate) fn keep_nodes(&mut self, kept: &[u32]) {
-        const GONE: u32 = u32::MAX;
-        let mut new_id = vec![GONE; self.n_nodes() as usize];
-        for (k, &v) in kept.iter().enumerate() {
-            new_id[v as usize] = k as u32;
-        }
-        let edges: Vec<Dyad> = self
-            .y
-            .edges()
-            .iter()
-            .filter_map(|d| {
-                let (i, j) = (new_id[d.low() as usize], new_id[d.high() as usize]);
-                (i != GONE && j != GONE).then(|| Dyad::new(i, j))
-            })
-            .collect();
-        *self = Self::new(kept.len() as u32, edges);
-    }
-
-    /// Adds `n_add` nodes without edges between time steps, ids
-    /// `n_nodes..n_nodes + n_add`, like EpiModel's `add_vertices()`.
-    pub(crate) fn add_nodes(&mut self, n_add: u32) {
-        self.y.add_nodes(n_add);
-        self.discord.add_nodes(n_add);
-        self.drawn.add_nodes(n_add);
-        self.formation.add_nodes(n_add);
-        self.persistence.add_nodes(n_add);
     }
 
     /// After y was replaced between steps: y | y0 and y & y0 become y.
@@ -457,20 +414,4 @@ pub(crate) fn can_step_separably(model: &StergmModel) -> Result<(), Error> {
         )),
         Some(_) => Ok(()),
     }
-}
-
-/// The nodes of `0..n` other than `deleted`, in order.
-///
-/// # Errors
-///
-/// If an id of `deleted` is outside `0..n` or repeated.
-pub(crate) fn kept_nodes(n: usize, deleted: &[u32]) -> Result<Vec<u32>, Error> {
-    let mut gone = vec![false; n];
-    for &id in deleted {
-        if id as usize >= n || gone[id as usize] {
-            return Err(Error::InvalidNode(id));
-        }
-        gone[id as usize] = true;
-    }
-    Ok((0..n).filter(|&v| !gone[v]).map(|v| v as u32).collect())
 }

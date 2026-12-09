@@ -49,8 +49,7 @@ Everything after this point is the crate.
    - validates each spec;
    - lists the attributes the specs declare, in order of first appearance; an attribute in both specs must be
      the same;
-   - matches the columns by name (`spec::GivenColumns`, which the arrivals of `add_nodes` and `rebuild` go
-     through too): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
+   - matches the columns by name (`spec::GivenColumns`): a missing one is `Error::MissingAttribute`, an extra one `Error::UnknownAttribute`, one given
      twice `Error::DuplicateAttribute`, a column of the wrong kind `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attributes.rs*): `insert_categorical` (name, number of levels,
      codes, checked against the levels) and `insert_numeric` (finite values).
@@ -174,23 +173,16 @@ The returned count is the formation chain's (0 for an exact formation draw).
   - `reset_degrees`: both `Degrees` become the new y's degrees.
 
 The step returns 0 proposals. The cache lives in the compiled model, not in the `DynamicNetwork`, so it
-survives `rebuild` and `replace_population`.
+survives `replace_population`.
 
 ## 3. Between steps
 
-A simulation changes the population and the coefficients between steps; each update recomputes only what
-changed.
+A simulation changes the population and the coefficients between steps.
 
 | call | what runs |
 |---|---|
 | `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
-| `set_codes(name, codes)` | `Attributes::set_codes`; the nodes whose code changed; `refresh` → `EtaParts::refresh` on those nodes (their `a` and type), in the parts that read the attribute (`EtaParts::reads`) |
-| `update_codes(name, nodes, codes)` | `Attributes::set_codes_at`, then the same refresh on those nodes |
-| `set_values(name, values)` | nothing if equal; else `Attributes::insert_numeric` and `EtaParts::refresh_nodal` (every node's `a`; the types read no numeric attribute) |
-| `delete_nodes(ids)` | `engine::kept_nodes` (checked ids); `DynamicNetwork::keep_nodes` (y rebuilt from the surviving edges, renumbered, in y's order); `Attributes::subset`; `EtaParts::renumber` |
-| `add_nodes(n_new, columns)` | `arrivals`: the columns by name, in the table's order (none needed without arrivals); `Attributes::push_nodes`; `DynamicNetwork::add_nodes`; `EtaParts::renumber` computes the new nodes |
-| `rebuild(deleted, n_new, columns, edges)` | the two above in one go, then `Network::checked` and a new `DynamicNetwork` on it (`DynamicNetwork::of`) |
-| `replace_population(n_nodes, columns, edges)` | `spec::attribute_table` as in `new`, and `Network::checked`, both before anything changes; `EtaParts::refresh_all_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork`. The coefficients, `c`, `T` and the `DrawCache` stay, and no node is matched to an old one |
+| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 From R, `compiled_sync(model, n_nodes, node_attributes, edgelist)` → `rs_compiled_sync` in
