@@ -6,7 +6,7 @@ statistics** of a toggle, its effect on each statistic.
 
 ## For users: the terms of a spec
 
-A model is written as a spec ([Specs and bindings](7-Specs-and-bindings.md)), a list of `TermSpec`s:
+A model is written as a spec ([Specs and bindings](07-Specs-and-bindings.md)), a list of `TermSpec`s:
 
 | `TermSpec` | ergm term | statistics |
 |---|---|---|
@@ -63,7 +63,7 @@ A model is built at run time, so its terms are a list, and the hot loop calls ea
 - **So `Model` holds `AnyTerm`**, an enum of the terms, dispatched by a `match` and inlined (the `built_in!`
   macro writes the enum, the dispatch and the `From` impls).
 - **There are no custom terms.** A term is a term of the language: a new one is a `TermSpec`, an `AnyTerm`
-  variant and a `Term` impl, inside the crate ([Extending](9-Extending.md)).
+  variant and a `Term` impl, inside the crate ([Extending](09-Extending.md)).
 
 ## `Model` and `Coefs`
 
@@ -77,4 +77,4 @@ A model is built at run time, so its terms are a list, and the hot loop calls ea
 - **`StergmModel`** pairs a formation model with an optional persistence model; `StergmCoefs` their
   coefficients.
 
-See [Extending](9-Extending.md) for adding a term.
+See [Extending](09-Extending.md) for adding a term.

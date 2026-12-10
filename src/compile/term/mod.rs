@@ -14,7 +14,7 @@
 //! the statistics are evaluated on (in a STERGM step, y | y0 or y & y0) and
 //! the node attributes. Terms that need more of the network (shared partners,
 //! triangles) would extend the view with neighbourhoods; see
-//! `docs/wiki/9-Extending.md`.
+//! `docs/wiki/09-Extending.md`.
 
 mod degree;
 mod dyadic;

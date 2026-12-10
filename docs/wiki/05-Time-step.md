@@ -13,7 +13,7 @@ network, and the step's controls. It is the crate's one entry point.
   - `formation`: the formation model's spec and its coefficients, one per statistic of the spec, as a
     `ModelInput::new(&spec, &coefs)`;
   - `persistence`: the same for the persistence model, or `None` for a duration-1 network;
-  - `columns`: the nodes' attributes by name ([Networks and attributes](2-Networks-and-attributes.md));
+  - `columns`: the nodes' attributes by name ([Networks and attributes](02-Networks-and-attributes.md));
   - `edges`: the network at the start, distinct dyads;
   - `control`: how it steps (below).
 
@@ -39,7 +39,7 @@ network, and the step's controls. It is the crate's one entry point.
 
 | field | what |
 |---|---|
-| `sampler: Sampler` | `Chain`: tergm's single chain; `Separable`: the separable step; `Exact(Draw)`: a fresh exact draw ([Exact draws](6-Exact-draws.md)) |
+| `sampler: Sampler` | `Chain`: tergm's single chain; `Separable`: the separable step; `Exact(Draw)`: a fresh exact draw ([Exact draws](06-Exact-draws.md)) |
 | `stop: StopControl` | how many MH proposals: tergm's chain, and the separable step's formation chain |
 | `discordance_fraction` | discordTNT's share of proposals among the dyads toggled earlier in the step, in [0, 1); tergm's chain only |
 
@@ -107,7 +107,7 @@ Without persistence, tergm's chain starts from the previous network and runs the
 rule stops long before the network turns over: at 100k nodes, about half of last step's one-off edges survive,
 where the model says almost none should. More proposals help only slowly: 64 per node still keeps 0.7%, against
 0.004% for the exact draw. `Sampler::Exact` draws the network afresh at every step
-([Exact draws](6-Exact-draws.md)), the direct way to the model's distribution.
+([Exact draws](06-Exact-draws.md)), the direct way to the model's distribution.
 
 ## Inside: `DynamicNetwork` and tergm's chain
 

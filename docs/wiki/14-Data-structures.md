@@ -232,8 +232,8 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
 ## Parts
 
 [`src/compile/parts.rs`](../../src/compile/parts.rs). The words (shape, part, table, remainder) are defined
-in [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part); why the parts exist, in
-[The linear predictor in parts](4-Linear-predictor-parts.md).
+in [Concepts](01-Concepts.md#terminology-a-terms-shape-and-its-part); why the parts exist, in
+[The linear predictor in parts](04-Linear-predictor-parts.md).
 
 ```mermaid
 classDiagram
@@ -300,7 +300,7 @@ table     t × t f64, row by row       t node types, at most 1,024
 ## Network and dyads
 
 [`src/network/mod.rs`](../../src/network/mod.rs), [`src/network/index.rs`](../../src/network/index.rs),
-[`src/dyad.rs`](../../src/dyad.rs). More in [Networks and attributes](2-Networks-and-attributes.md).
+[`src/dyad.rs`](../../src/dyad.rs). More in [Networks and attributes](02-Networks-and-attributes.md).
 
 ```text
 Network { n_nodes: 5 }
@@ -329,7 +329,7 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
 ## A step's state: `DynamicNetwork`
 
 [`src/engine/mod.rs`](../../src/engine/mod.rs), [`src/engine/proposal.rs`](../../src/engine/proposal.rs).
-More in [The time step](5-Time-step.md).
+More in [The time step](05-Time-step.md).
 
 ```text
 DynamicNetwork                               y₀, the network at the start of the step, is not stored
@@ -433,7 +433,7 @@ the start of each step; `TergmStop` keeps tergm's decayed sums of the discord se
 ## Exact draws
 
 [`src/engine/thinning.rs`](../../src/engine/thinning.rs),
-[`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs). More in [Exact draws](6-Exact-draws.md).
+[`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs). More in [Exact draws](06-Exact-draws.md).
 
 - **By thinning:** nothing is kept between draws. Each draw reads the parts, weighs each node by w = exp(aᵢ),
   and builds `rand_distr`'s `WeightedAliasIndex` over the weights (Walker's alias table: a probability array

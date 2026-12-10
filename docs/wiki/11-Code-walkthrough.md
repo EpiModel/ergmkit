@@ -23,7 +23,7 @@ A binding turns its own syntax into the crate's inputs, then calls `CompiledSter
 - **`Columns`:** `(name, column)` pairs, one per attribute the specs declare. A categorical attribute's raw
   values are coded into its levels (`AttributeColumn::Codes`), a numeric one is passed as is
   (`AttributeColumn::Values`). Coding raw values is the binding's job, since value types are language
-  specific ([Specs and bindings](7-Specs-and-bindings.md#bindings));
+  specific ([Specs and bindings](07-Specs-and-bindings.md#bindings));
 - **the edges,** as `Dyad`s;
 - **a `Control`:** the sampler (`Sampler::Chain`, `Separable`, `Exact(Draw::Thinning)`, `Exact(Draw::Types)`)
   and the stopping rule (`StopControl`). With the `serde` feature it reads from JSON, a field left out taking
@@ -256,4 +256,4 @@ A term is a term of the language: it goes in the spec and in the crate together.
 *src/tests/mod.rs* holds the helpers: `StepFresh`, a step on parts built for the call (the reference), and
 the stopping rules by name (`fixed`, `per_node`, `tergm`). Any change to a chain changes a digest. A change
 meant to alter a chain is allowed once the statistical tests pass; its author then records the new digests on
-Linux x86-64 ([Reproducibility and tests](8-Reproducibility-and-tests.md)).
+Linux x86-64 ([Reproducibility and tests](08-Reproducibility-and-tests.md)).

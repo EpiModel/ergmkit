@@ -104,7 +104,7 @@ from step 1. Each network's model is compiled on its t0 network.
 **The alternative: a reset with the API as it is.** A separate model per network is compiled once with the
 cross-sectional coefficients and no persistence model, then stepped once. Without a persistence model, the
 formation model is scored on the network itself, so the step is an ERGM chain.
-- **A dyad-independent model** is drawn exactly (`Sampler::Exact`, [Exact draws](6-Exact-draws.md)).
+- **A dyad-independent model** is drawn exactly (`Sampler::Exact`, [Exact draws](06-Exact-draws.md)).
 - **A dyad-dependent model** runs a chain from the empty network, so no old edge survives. It uses
   `discordance_fraction` 0 and `StopControl::PerNode`.
 - **The check, against ergm.** At 10k, the draws were compared with ergm's long chain from each model (1000
@@ -152,13 +152,13 @@ formation model is scored on the network itself, so the step is an ERGM chain.
 Any language with a foreign-function interface can bind the crate: PyO3 for Python, or a small `ergmkit-capi`
 crate exporting a C ABI for Julia and others. A binding builds `ModelSpec`s (JSON) from its own syntax, codes
 its attribute values with the spec's levels, and calls a compiled model
-([Specs and bindings](7-Specs-and-bindings.md)).
+([Specs and bindings](07-Specs-and-bindings.md)).
 
 ## Statnet terms not yet supported
 
 This section lists the statnet terms that ergmkit could add, cheapest first. It draws on the term documentation
 of ergm 4.13 and tergm 4.2 (155 terms and operators) and on EpiModel's three terms of its own. The supported
-terms are in [Terms and models](3-Terms-and-models.md#for-users-the-terms-of-a-spec). ergm's level selections
+terms are in [Terms and models](03-Terms-and-models.md#for-users-the-terms-of-a-spec). ergm's level selections
 (`levels = -1`, `levels2 = -1`) already work: the spec keeps every level, and the statistics a fit dropped get
 coefficient 0.
 
@@ -168,7 +168,7 @@ directed, bipartite and valued terms are listed [at the end](#out-of-scope).
 ### What a term costs
 
 What a term's change statistic reads decides two things: the work it takes, and which samplers can run it. The
-parts are explained in [Terminology](1-Concepts.md#terminology-a-terms-shape-and-its-part).
+parts are explained in [Terminology](01-Concepts.md#terminology-a-terms-shape-and-its-part).
 
 | The change statistic of dyad ij reads | Part | Samplers | Work |
 |---|---|---|---|

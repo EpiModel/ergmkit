@@ -49,7 +49,7 @@ only on the two nodes' attributes:
 - dyad-independent: `edges`, `nodematch`, `nodefactor`, `nodemix`, `nodecov`, `absdiff`, and structural zeros;
 - dyad-dependent: `concurrent`, `degrange` and `isolates`.
 
-A model is dyad-independent when all of its terms are ([Concepts](1-Concepts.md#dyad-independence)).
+A model is dyad-independent when all of its terms are ([Concepts](01-Concepts.md#dyad-independence)).
 Persistence models built from mean durations, such as `offset(edges)` plus offsets on `nodematch` in EpiModel,
 are dyad-independent.
 
@@ -128,7 +128,7 @@ network, the model keeps 0.004% of y₀'s edges, by chance alone. Steps of tergm
 
 The calibration gives no number for this network: even at 4 proposals per node, its flows fall a third short.
 
-**Which draw** ([Exact draws](6-Exact-draws.md)). Both give the same distribution:
+**Which draw** ([Exact draws](06-Exact-draws.md)). Both give the same distribution:
 - **`Draw::Thinning`, the default:** any attributes, numeric ones included, and no kept state;
 - **`Draw::Types`:** categorical attributes only, whose levels make at most 2,048 combinations. It is faster
   when they make few node types: on the one-off network at 100k, 2.25 ms against 4.19 ms. Its cost grows with
@@ -170,4 +170,4 @@ Only tergm's chain uses `discordance_fraction`:
   step, and at what cost.
 - **Reproducibility:** every sampler gives the same chain from the same seed on one platform, with the same
   versions, and the same distributions across platforms and versions
-  ([Reproducibility and tests](8-Reproducibility-and-tests.md)).
+  ([Reproducibility and tests](08-Reproducibility-and-tests.md)).

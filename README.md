@@ -270,7 +270,7 @@ examples/
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
 - **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms
-  ([Extending](docs/wiki/9-Extending.md) says what they would need).
+  ([Extending](docs/wiki/09-Extending.md) says what they would need).
 - **The separable step and proposals per node** are validated one step at a time on an EpiModel HIV model's
   networks (10k and 100k nodes) and in EpiModel HIV simulations at 100k and 1M nodes; their draws are not
   tergm's, so parity with tergm is statistical.

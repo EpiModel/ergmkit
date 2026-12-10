@@ -21,7 +21,7 @@ The crate gives what bindings would otherwise each write:
   name that matches no statistic, several, or comes twice is `Error::CoefNames`;
 - the spec's change statistics for some dyads of a network (`change_stats(n_nodes, columns, edges, dyads)`),
   to check a binding's terms against another implementation;
-- the compiled model: [`CompiledStergm::new`](5-Time-step.md) takes the specs, their coefficients (one per
+- the compiled model: [`CompiledStergm::new`](05-Time-step.md) takes the specs, their coefficients (one per
   statistic of the spec; the blocks' are appended inside) and the attributes by name.
 
 With the `serde` feature a spec is JSON. Reading one checks its format only (the fields, each term's own

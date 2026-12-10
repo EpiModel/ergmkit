@@ -11,7 +11,7 @@ defined in the notation table of [DESIGN.md](../../DESIGN.md).
 An undirected network without self-loops: nodes 0 to n−1, and edges between pairs of distinct nodes (dyads),
 never from a node to itself. Cycles are allowed: A–B, B–C and A–C can all be edges. Nodes carry attributes:
 categorical ones (age group, race), given as codes into a list of levels, and numeric ones (age).
-→ [Networks and attributes](2-Networks-and-attributes.md)
+→ [Networks and attributes](02-Networks-and-attributes.md)
 
 ## ERGMs: statistics and coefficients
 
@@ -20,16 +20,16 @@ An ERGM gives a network y the probability P(y) ∝ exp(θ · g(y)). The statisti
 sampler never needs g itself, only how it changes when one dyad is toggled: the **change statistics**. The
 **linear predictor** of a toggle, η = θ · Δg, decides whether the sampler accepts it. A coefficient of −∞ is a
 **structural zero**: a dyad whose change on that statistic is not 0 can never be an edge.
-→ [Terms and models](3-Terms-and-models.md)
+→ [Terms and models](03-Terms-and-models.md)
 
 ## Dyad independence
 
 A term is **dyad-independent** when its change statistics at a dyad depend only on the two nodes' attributes
 (edges, nodematch, nodefactor, absdiff), not on the rest of the network (concurrent, degree terms). A model of
 such terms makes every dyad an edge independently, with probability logistic(η). Two things follow:
-- the network can be drawn exactly, without MCMC (→ [Exact draws](6-Exact-draws.md));
+- the network can be drawn exactly, without MCMC (→ [Exact draws](06-Exact-draws.md));
 - the dyad-independent part of η can be computed before the chain runs: a constant, a value per node, a table
-  over pairs of node types (→ [The linear predictor in parts](4-Linear-predictor-parts.md)).
+  over pairs of node types (→ [The linear predictor in parts](04-Linear-predictor-parts.md)).
 
 ## STERGMs: one time step
 
@@ -39,7 +39,7 @@ A separable temporal ERGM moves a network y₀ to y₁ in one step, with two mod
 
 The two parts act on different dyads (non-edges and edges of y₀), so given y₀ they are independent. A network
 whose relations last one step (one-off contacts) has only a formation model, simulated on its own.
-→ [The time step](5-Time-step.md)
+→ [The time step](05-Time-step.md)
 
 ## The within-step chain
 
@@ -50,7 +50,7 @@ rule, a number per node, or a fixed number. How many per node a model needs can 
 **calibration** ([Stopping rules](12-Stopping-rules.md)). ergmkit can also draw the two parts separately (the **separable
 step**): persistence exactly, formation exactly or by MCMC over y₀'s non-edges alone. A duration-1 network can
 instead be drawn afresh at every step (an **exact draw**).
-→ [The time step](5-Time-step.md); which to use when: [Choosing a sampler](13-Choosing-a-sampler.md)
+→ [The time step](05-Time-step.md); which to use when: [Choosing a sampler](13-Choosing-a-sampler.md)
 
 ## One way in: specs, compiled once
 
@@ -60,7 +60,7 @@ it takes new coefficients and the population again (its nodes' attributes and th
 **controls** say how it steps: tergm's chain, the separable step or an exact draw, and how many proposals.
 This is Stan's layout: a language (the spec), a compiled model, and bindings that only call it. A one-call
 simulation is a model compiled, stepped and dropped.
-→ [The time step](5-Time-step.md); inside: [The linear predictor in parts](4-Linear-predictor-parts.md),
+→ [The time step](05-Time-step.md); inside: [The linear predictor in parts](04-Linear-predictor-parts.md),
 [Code walkthrough](11-Code-walkthrough.md)
 
 ## Models as data
@@ -68,19 +68,19 @@ simulation is a model compiled, stepped and dropped.
 A **model spec** describes a model without data: its attributes and their levels, its terms, its structural
 zeros. It is the only way to define a model. Bindings build specs from their own syntax (the R package from
 ergm formulas); ergmkit validates them, names their statistics as ergm does, and compiles them.
-→ [Specs and bindings](7-Specs-and-bindings.md)
+→ [Specs and bindings](07-Specs-and-bindings.md)
 
 ## Reproducible chains
 
 On one platform, the same seed, inputs and versions give the same chain, draw for draw. That lets a refactor
 be checked by equality. Across platforms, ergmkit versions and dependency updates, chains are statistically
 equivalent, not bit-identical: they sample the same distributions, which statistical tests check.
-→ [Reproducibility and tests](8-Reproducibility-and-tests.md)
+→ [Reproducibility and tests](08-Reproducibility-and-tests.md)
 
 ## What is not there
 
 Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and an MCMC
-sampler for static ERGMs with dyad-dependent terms. [Extending](9-Extending.md) says what each would touch.
+sampler for static ERGMs with dyad-dependent terms. [Extending](09-Extending.md) says what each would touch.
 
 ## Notation: the Greek letters
 
@@ -120,4 +120,4 @@ A term the other parts cannot hold goes to the remainder:
 - a numeric nodal term (`nodecov`) with a coefficient of −∞, since −∞ × 0 would be NaN.
 
 So "dyadic" says how a term's contribution varies, and "table" how it is stored.
-→ [The linear predictor in parts](4-Linear-predictor-parts.md)
+→ [The linear predictor in parts](04-Linear-predictor-parts.md)

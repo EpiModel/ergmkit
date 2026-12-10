@@ -24,7 +24,7 @@ instead of every term's.
   and which attributes make up the node types (`TableAttribute`: name, levels).
   - The part follows from the term's shape (`Split::{Constant, Nodal, Dyadic}`, the term's alone): a dyadic
     term goes to the table if it is categorical, to the remainder if not. The words are defined in
-    [Concepts](1-Concepts.md#terminology-a-terms-shape-and-its-part).
+    [Concepts](01-Concepts.md#terminology-a-terms-shape-and-its-part).
   - It depends on the model and on which coefficients are −∞, not on the population. The tests make it from a
     spec alone (`ModelSpec::eta_decomposition`, test-only).
   - A table stops at `MAX_TYPES` (1,024) types; beyond, its terms go to the remainder.
@@ -70,5 +70,5 @@ A compiled model also keeps what does not depend on each node: the model is buil
 the coefficients only, and the draw by types' hazards with the coefficients only.
 That, and one path to test, is why it is the crate's one entry point.
 
-The same parts serve the exact draw by thinning ([Exact draws](6-Exact-draws.md)) and the separable step's
-formation and persistence draws ([The time step](5-Time-step.md)).
+The same parts serve the exact draw by thinning ([Exact draws](06-Exact-draws.md)) and the separable step's
+formation and persistence draws ([The time step](05-Time-step.md)).

@@ -32,7 +32,7 @@ that size a draw without the cache would evaluate every pair of types at every s
 
 ## By Poisson thinning: `Draw::Thinning`
 
-The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](4-Linear-predictor-parts.md):
+The method of EpiModelHIV-p's `simulate_dyadindep()`, built on the model's [parts](04-Linear-predictor-parts.md):
 - η = c + aᵢ + aⱼ + T[τᵢ, τⱼ] + r(i, j), where T + r, the table and the remainder, is bounded by B (the largest
   table cell plus the remainder terms' `eta_bound`);
 - candidate pairs arrive as a Poisson process of rate exp(c + B) W²/2, the nodes drawn in proportion to
@@ -54,5 +54,5 @@ cost nothing extra, which makes it the draw for models with `nodecov` or `absdif
 Both draw the same distribution (`src/tests/thinning.rs` checks every dyad's probability, and compares the
 two). In
 a time step, the separable step uses thinning for a dyad-independent formation model
-([The time step](5-Time-step.md)). For duration-1 networks (one-off contacts), an exact draw at every step
+([The time step](05-Time-step.md)). For duration-1 networks (one-off contacts), an exact draw at every step
 reaches the model's distribution, which tergm's chain does not.

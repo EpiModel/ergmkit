@@ -8,7 +8,7 @@ attributes and a network, and steps it.
 
 ## How to read this wiki
 
-Start with **[Concepts](1-Concepts.md)**: one page, no code, what each piece is and why it exists. Every
+Start with **[Concepts](01-Concepts.md)**: one page, no code, what each piece is and why it exists. Every
 concept there links to the page that explains it technically. Then **[Choosing a sampler](13-Choosing-a-sampler.md)**
 says which sampler fits which model. You only need the pages of the parts you work on.
 
@@ -16,15 +16,15 @@ says which sampler fits which model. You only need the pages of the parts you wo
 
 | page | concept | technical |
 |---|---|---|
-| [Concepts](1-Concepts.md) | everything, briefly | — |
+| [Concepts](01-Concepts.md) | everything, briefly | — |
 | [Choosing a sampler](13-Choosing-a-sampler.md) | which sampler to use in which case, and why | `Control`: `Sampler`, `StopControl`, `discordance_fraction` |
-| [Networks and attributes](2-Networks-and-attributes.md) | the graph, node attributes | `Dyad`, the read-only `Network`, columns by name |
-| [Terms and models](3-Terms-and-models.md) | statistics, change statistics, coefficients | the terms of the specs, structural zeros |
-| [The time step](5-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Sampler`, `StopControl`, the separable step |
+| [Networks and attributes](02-Networks-and-attributes.md) | the graph, node attributes | `Dyad`, the read-only `Network`, columns by name |
+| [Terms and models](03-Terms-and-models.md) | statistics, change statistics, coefficients | the terms of the specs, structural zeros |
+| [The time step](05-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Sampler`, `StopControl`, the separable step |
 | [Stopping rules](12-Stopping-rules.md) | how many proposals a step needs: a tutorial | tergm's rule, `PerNode`, `Fixed`; calibrating with `CompiledStergm::calibrate` |
-| [Exact draws](6-Exact-draws.md) | dyad-independent models without MCMC | `Sampler::Exact`: thinning, draw by node types |
-| [Specs and bindings](7-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
-| [Reproducibility and tests](8-Reproducibility-and-tests.md) | the same chain from the same seed on one platform, the same distributions across platforms | what fixes a chain, golden digests as regression tests, exact distributions |
+| [Exact draws](06-Exact-draws.md) | dyad-independent models without MCMC | `Sampler::Exact`: thinning, draw by node types |
+| [Specs and bindings](07-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
+| [Reproducibility and tests](08-Reproducibility-and-tests.md) | the same chain from the same seed on one platform, the same distributions across platforms | what fixes a chain, golden digests as regression tests, exact distributions |
 | [Performance](10-Performance.md) | where the time goes | measurements at 100k and 1M nodes |
 
 ### For developers: how the crate works inside
@@ -33,11 +33,11 @@ says which sampler fits which model. You only need the pages of the parts you wo
 |---|---|
 | [Code walkthrough](11-Code-walkthrough.md) | what happens in the code when a model is compiled, stepped with each sampler and changed between steps; where a new term goes |
 | [Data structures](14-Data-structures.md) | each structure, what it holds and what owns it, with diagrams and links to the source |
-| [Terms and models](3-Terms-and-models.md) | the `Term` trait, `AnyTerm`, `Model`, `Coefs` (internal) |
-| [The linear predictor in parts](4-Linear-predictor-parts.md) | `EtaDecomposition`, `EtaParts`: the precomputation behind every step (internal) |
-| [The time step](5-Time-step.md) | `DynamicNetwork`, discordTNT, the stopping rules' state (internal) |
-| [Reproducibility and tests](8-Reproducibility-and-tests.md) | which tests guard which chains |
-| [Extending](9-Extending.md) | new terms, attribute kinds, estimation, a starting network (reset): what each touches; the statnet terms not yet supported |
+| [Terms and models](03-Terms-and-models.md) | the `Term` trait, `AnyTerm`, `Model`, `Coefs` (internal) |
+| [The linear predictor in parts](04-Linear-predictor-parts.md) | `EtaDecomposition`, `EtaParts`: the precomputation behind every step (internal) |
+| [The time step](05-Time-step.md) | `DynamicNetwork`, discordTNT, the stopping rules' state (internal) |
+| [Reproducibility and tests](08-Reproducibility-and-tests.md) | which tests guard which chains |
+| [Extending](09-Extending.md) | new terms, attribute kinds, estimation, a starting network (reset): what each touches; the statnet terms not yet supported |
 
 The format of the model spec is in the [README](../../README.md#the-model-spec-json); the choices behind
 the design, in short, in [DESIGN.md](../../DESIGN.md).

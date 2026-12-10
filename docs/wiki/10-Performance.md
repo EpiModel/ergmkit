@@ -2,7 +2,7 @@
 
 **Concept.** A step's cost is its number of MH proposals times the cost of one, plus rebuilding the network
 when a simulation hands over a new edgelist. At large sizes the number of proposals matters more than their
-cost: tergm's rule takes too few of them ([The time step](5-Time-step.md)).
+cost: tergm's rule takes too few of them ([The time step](05-Time-step.md)).
 
 ## Per proposal
 

@@ -16,7 +16,7 @@ Inside:
   An open-addressing index (linear probing, murmur3's finalizer as the hash) maps a dyad to its position.
 - **Removal swaps the last edge into the hole.** The array's order, and so every random edge pick, follows from
   the network's history alone. This is one of the things that make chains reproducible
-  ([Reproducibility](8-Reproducibility-and-tests.md)).
+  ([Reproducibility](08-Reproducibility-and-tests.md)).
 - **Degrees on request** (`track_degrees`, internal): the degree terms need them at every toggle.
 
 Inside the time step, the crate also keeps two `Degrees` (crate-internal). They are not networks: each is one
@@ -55,4 +55,4 @@ evaluate their terms for given attributes.
   `f32` for floats was rejected separately (ergmkit #3): no speed gain, and the chains would leave the `f64`
   ones after a few hundred steps.
 - **Levels are positions, not values.** A binding maps its values to codes with the levels in the spec
-  ([Specs and bindings](7-Specs-and-bindings.md)), so every language codes nodes the same way.
+  ([Specs and bindings](07-Specs-and-bindings.md)), so every language codes nodes the same way.
