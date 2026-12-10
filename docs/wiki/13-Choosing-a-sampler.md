@@ -16,15 +16,15 @@ from measurements on an EpiModel HIV model's three networks (main, casual and on
 
 ## In short
 
-| case | `sampler` | `stop` | R |
-|---|---|---|---|
-| parity with tergm | `Chain` | `Tergm` (the default) | `stergm_control()`, or `as_stergm_control(ctl)` |
-| persistence and formation dyad-independent | `Separable` | none: the step is exact | `stergm_control(separable = TRUE)` |
-| persistence dyad-independent, formation dyad-dependent | `Separable` | `PerNode(c)` | `stergm_control(separable = TRUE, per_node = c)` |
-| persistence dyad-dependent | `Chain` | `PerNode(c)` | `stergm_control(per_node = c)` |
-| duration 1, formation dyad-independent | `Exact(Draw::Thinning)` | none: drawn afresh | `stergm_control(exact = "thinning")` |
-| the same, categorical attributes making few node types | `Exact(Draw::Types)`, faster | none: drawn afresh | `stergm_control(exact = "types")` |
-| duration 1, formation dyad-dependent | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large | `stergm_control(per_node = c, discordance_fraction = 0)` |
+| case | `sampler` | `stop` |
+|---|---|---|
+| parity with tergm | `Chain` | `Tergm` (the default) |
+| persistence and formation dyad-independent | `Separable` | none: the step is exact |
+| persistence dyad-independent, formation dyad-dependent | `Separable` | `PerNode(c)` |
+| persistence dyad-dependent | `Chain` | `PerNode(c)` |
+| duration 1, formation dyad-independent | `Exact(Draw::Thinning)` | none: drawn afresh |
+| the same, categorical attributes making few node types | `Exact(Draw::Types)`, faster | none: drawn afresh |
+| duration 1, formation dyad-dependent | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 
 - **"Persistence"** means the network's relations can last more than one step. **"Duration 1"** means there is
   no persistence model: one-off contacts.
@@ -40,6 +40,9 @@ let chain = Control { stop: StopControl::PerNode(c), ..Control::default() };
 let exact = Control { sampler: Sampler::Exact(Draw::Thinning), ..Control::default() };
 let duration_one = Control { stop: StopControl::PerNode(c), discordance_fraction: 0.0, ..Control::default() };
 ```
+
+Each binding sets these through its own calls (for R, the
+[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
 
 **Which models are dyad-independent.** A term is dyad-independent when its change statistics at a dyad depend
 only on the two nodes' attributes:
@@ -62,8 +65,9 @@ chain.
 - discordTNT proposals;
 - tergm's adaptive rule, with tergm's defaults.
 
-In R, `as_stergm_control()` takes its settings from a tergm control list. Its steps match tergm's
-statistically, not draw for draw.
+`TergmControl`'s fields are tergm's `MCMC.burnin.*` settings
+([Stopping rules](12-Stopping-rules.md#tergms-rule-stopcontroltergmtergmcontrol-the-default)), so a tergm
+control list maps onto it. Its steps match tergm's statistically, not draw for draw.
 
 **Its limit is size.** tergm's rule makes fewer proposals per node as the population grows. On the main
 network:

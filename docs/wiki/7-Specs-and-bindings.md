@@ -43,11 +43,13 @@ The enums that may grow (`TermSpec`, `Sampler`, `Draw`, `StopControl`, `Error`) 
 
 **R (the package ergmkit, repository ergmkit-R)** carries the crate as a git subtree and stays on the statnet
 side:
-- it parses ergm formulas into specs (`ergm_spec`) and maps fits;
-- it compiles a model behind an external pointer (`compile_stergm`) and steps it (`compiled_step`), with
-  `stergm_control(per_node =, separable =)`; between steps, `compiled_sync` passes the population and network
-  now. The pointer is invalid after `saveRDS()`, so callers compile again;
-- its one-call simulations (`simulate_stergm`, `simulate_exact`) compile a model, step it and drop it.
+- it parses ergm formulas into specs and maps fits;
+- it compiles a model behind an external pointer and steps it, with a `Control` built from R arguments;
+  between steps, it passes the population and network now (`replace_population`). The pointer does not
+  survive serialization, so callers compile again;
+- its one-call simulations compile a model, step it and drop it.
+
+Its functions are in its [README](https://github.com/EpiModel/ergmkit-R#readme).
 
 Attributes go to Rust raw, with each categorical attribute's levels; they are coded there as R's `match()`
 would (numbers, strings, logicals, factors), so no call allocates codes in R. Simulators built on it, such as
