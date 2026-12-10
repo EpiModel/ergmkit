@@ -21,8 +21,7 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    checks (`validate`); its statistics' names, as ergm writes them (`names`), and their number (`n_stats_of`,
    which counts without writing the names); and its construction (`build`). `TermSpec` is non-exhaustive, so
    a new variant breaks no caller.
-4. **The binding:** the formula parser (ergmkit-R's `compile_term()` in `R/spec.R`) maps ergm's arguments to the
-   spec's fields.
+4. **The binding:** its formula parser (ergmkit-R's, for R) maps ergm's arguments to the spec's fields.
 5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
    against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
    `EtaDecomposition::residual`, every term evaluated at every toggle) is the test that catches a wrong
@@ -189,7 +188,7 @@ These need changes to ergmkit-R only, not the crate.
 | `nodemain(attr)` | An alias of `nodecov`. |
 | `nodematch(keep = )` | ergm's old name for `levels` (by position). |
 | Attribute expressions: `nodecov(~ age^2)`, `nodefactor(~ race > 2)`, `nodematch(function(nw) ...)`, `nodefactor(c("race", "sex"))` | ergm's nodal attribute specs. The binding evaluates the expression into a column of its own. A compiled model keeps the expression and recomputes the column at each sync. This covers every term at once. |
-| Grouped levels: `nodefactor(levels = list(...))`, `nodemix(levels2 = <matrix>)` | A group's statistic is the sum of its cells' statistics. So the model is the ungrouped term, with each cell given its group's coefficient. `spec_coefs` must then map one coefficient to several statistics. |
+| Grouped levels: `nodefactor(levels = list(...))`, `nodemix(levels2 = <matrix>)` | A group's statistic is the sum of its cells' statistics. So the model is the ungrouped term, with each cell given its group's coefficient. The binding must then map one coefficient to several statistics. |
 | `Sum(formulas, label)` | The same mechanism. If the sum's statistics are A g, its coefficients θ act as Aᵀθ on g. |
 | `Label`, `I()`, `For()` | Parser only: rename, substitute, expand. |
 | `Offset(formula, coef, which)` | The inner terms, with the given coefficients merged into the coefficient vector. |

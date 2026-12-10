@@ -2,8 +2,9 @@
 
 **Concept.** A STERGM time step is drawn by a Markov chain that starts at the previous network. The stopping
 rule says when that chain ends. This page is a tutorial: what goes wrong when a chain stops too early, the
-three rules, and how to measure the number of proposals a model needs. The examples are in Rust and in R
-(the R package ergmkit).
+three rules, and how to measure the number of proposals a model needs. The examples use the crate's API;
+each binding's own calls are in its documentation (for R, the
+[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
 
 ## 1. What a step needs
 
@@ -29,7 +30,7 @@ Two things to take from it:
 
 ## 2. The three rules
 
-A compiled model's `Control` has a `stop: StopControl`. In R, it is in `stergm_control()`.
+A compiled model's `Control` has a `stop: StopControl`.
 
 ### tergm's rule: `StopControl::Tergm(TergmControl)`, the default
 
@@ -59,11 +60,8 @@ let longer = Control {
 };
 ```
 
-```r
-stergm_control()                    # tergm's rule
-stergm_control(min_proposals = 5000)
-as_stergm_control(tergm::control.simulate.formula.tergm())  # from a tergm control list
-```
+A binding that reads tergm's control lists maps `MCMC.burnin.min`, `MCMC.burnin.max`, `MCMC.burnin.pval` and
+`MCMC.burnin.add` to these four fields.
 
 ### A number per node: `StopControl::PerNode(c)`
 
@@ -77,10 +75,6 @@ size. The question is which c: section 3 measures it.
 
 ```rust
 let per_node = Control { stop: StopControl::PerNode(1.0), ..Control::default() };
-```
-
-```r
-stergm_control(per_node = 1)
 ```
 
 ### A fixed number: `StopControl::Fixed(k)`
@@ -121,14 +115,6 @@ let report = model.calibrate(&Calibration::default(), &mut Xoshiro256StarStar::s
 if let Some(c) = report.per_node {
     model.set_control(Control { stop: StopControl::PerNode(c), ..model.control() })?;
 }
-```
-
-```r
-model <- compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs,
-                        control = stergm_control(separable = TRUE))
-cal <- calibrate_proposals(model)
-cal
-compiled_set_control(model, stergm_control(per_node = cal$per_node, separable = TRUE))
 ```
 
 The model itself does not change: every step of the calibration runs on a copy of its network.
@@ -174,32 +160,40 @@ The model itself does not change: every step of the calibration runs on a copy o
 
 ### Reading the report
 
-The EpiModel HIV model's main network at 10k nodes, tergm's chain, the defaults, in R:
+A `CalibrationReport` holds:
+- `flows`: per flow, its name, the reference's mean and standard deviation, whether it is `tested`, and the
+  replicates it would need (`needed`);
+- `candidates`: per candidate, its `per_node`, the flows' means, the intervals of the differences relative to
+  the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether it `passes`;
+- `threshold`: the smallest candidate that passes, if any;
+- `per_node`: the recommendation, the threshold times `safety`.
 
-```
-ergmkit calibration: 2 proposals per node (threshold 1, safety factor 2)
-4000 steps per candidate against 16 per node; margin 5%, tests at 0.05
+The EpiModel HIV model's main network at 10k nodes, tergm's chain, the defaults: `threshold` 1, `per_node` 2.
+Each candidate's farthest tested flow, with its interval:
 
-The farthest tested flow of each candidate (interval of the difference, relative):
- per_node passes                            flow  lower  upper
-    0.125  FALSE formation: nodefactor.age.grp.1 -36.6% -33.7%
-    0.250  FALSE formation: nodefactor.age.grp.1 -18.7% -15.7%
-    0.500  FALSE formation: nodefactor.age.grp.1  -7.9%  -4.7%
-    1.000   TRUE    formation: nodefactor.race.1  -0.3%  +2.7%
-    2.000   TRUE              dissolution: edges  -2.4%  +0.1%
-    4.000   TRUE              dissolution: edges  -3.1%  -0.6%
+| candidate `per_node` | `passes` | farthest tested flow | `lower` | `upper` |
+|---:|:---:|---|---:|---:|
+| 0.125 | no | formation: nodefactor.age.grp.1 | −36.6% | −33.7% |
+| 0.25 | no | formation: nodefactor.age.grp.1 | −18.7% | −15.7% |
+| 0.5 | no | formation: nodefactor.age.grp.1 | −7.9% | −4.7% |
+| 1 | yes | formation: nodefactor.race.1 | −0.3% | +2.7% |
+| 2 | yes | dissolution: edges | −2.4% | +0.1% |
+| 4 | yes | dissolution: edges | −3.1% | −0.6% |
 
-Not tested: 23 of 30 flows (too noisy for the margin, or of mean 0); the closest to being tested:
-  formation: nodematch.age.grp.1 (needs 4,225 replicates)
-  dissolution: nodematch.age.grp.1 (needs 4,850 replicates)
-  formation: nodefactor.deg.casl.1 (needs 5,631 replicates)
-  formation: nodematch.role.class.2 (needs 5,844 replicates)
-  formation: nodefactor.age.grp.2 (needs 6,991 replicates)
-```
+23 of the 30 flows are not tested (too noisy for the margin, or of mean 0). The closest to being tested, with
+their `needed` replicates:
 
-- Each row is a candidate and its farthest tested flow. At 0.5 per node, the youngest age group forms 4.7%
-  to 7.9% fewer partnerships than with the reference, beyond the 5% margin. At 1 per node, every tested flow
-  is within it.
+| flow | `needed` |
+|---|---:|
+| formation: nodematch.age.grp.1 | 4,225 |
+| dissolution: nodematch.age.grp.1 | 4,850 |
+| formation: nodefactor.deg.casl.1 | 5,631 |
+| formation: nodematch.role.class.2 | 5,844 |
+| formation: nodefactor.age.grp.2 | 6,991 |
+
+- Each row of the first table is a candidate and its farthest tested flow. At 0.5 per node, the youngest age
+  group forms 4.7% to 7.9% fewer partnerships than with the reference, beyond the 5% margin. At 1 per node,
+  every tested flow is within it.
 - The flows that fail first are the fastest ones: the youngest age group turns over the most, so its chain
   needs the most proposals. The total of formations alone would have passed at 0.5.
 - The threshold, 1, is what the single-step comparisons above found. With the safety factor, the
@@ -234,11 +228,6 @@ thresholds.
   step. Even at 4 proposals per node its flows are a third short of the reference's, and the reference itself
   (16 per node) keeps 6% of y₀'s edges. The calibration rightly gives no number. This network is
   dyad-independent, so it is better drawn exactly.
-
-In Rust, the same is in the `CalibrationReport`: `flows` (each flow's name, the reference's mean and standard
-deviation, whether it is tested, the replicates it needs), `candidates` (per candidate: the means, the intervals
-relative to the reference's mean, which flows are equivalent, whether it passes), `threshold` and `per_node`.
-In R, `cal$flows`, `cal$rungs` (one row per candidate and flow) and `cal$candidates`.
 
 ### Settings and cost
 

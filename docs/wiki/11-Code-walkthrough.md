@@ -3,43 +3,34 @@
 **Concept.** What happens in the code when a model is compiled, stepped and changed between steps, call by
 call. The public API is the spec and the compiled model (`src/spec.rs`, `src/compiled.rs`); everything they
 call is crate-private: `src/compile/` holds what a model is made of, `src/engine/` the algorithms that run on
-it. Paths are relative to the crate; the R side is in the R package ergmkit (repository ergmkit-R).
+it. Paths are relative to the crate. Each binding's own calls are in its documentation (for R, the
+[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
 [Data structures](14-Data-structures.md) draws what these calls build.
 
 The example: an EpiModel-like main network, `~ edges + nodematch("age.grp", diff = TRUE) +
-nodefactor("race") + concurrent` for formation and `~ edges` for persistence, compiled from R, stepped once a
-week.
+nodefactor("race") + concurrent` for formation and `~ edges` for persistence, written as ergm formulas,
+stepped once a week.
 
 ## 1. Compiling a model
 
-### From R to Rust
+### What a binding hands the crate
 
-- `ergm_spec(formula, attrs)` in *R/spec.R* (R package)
-  - parses the formula's terms (`compile_term()`) into a spec list: the terms, every level kept, and each
-    attribute's levels (its sorted unique values, as ergm takes them);
-  - `spec$json` is the same spec as JSON, `spec$values` the levels as R values.
-- `compile_stergm(el, n, formation, persistence, coef_form, coef_pers, attrs, control)` in *R/compiled.R*
-  - `spec_attrs(spec, attrs)` in *R/simulate.R*: for each attribute of a spec, in the spec's order, its raw R
-    vector and its levels;
-  - `.Call(wrap__rs_compile, ...)`: the edgelist, both specs as JSON, their coefficients, raw attributes and
-    levels, the control vector.
-- `rs_compile` in *src/rust/src/lib.rs* (R package)
-  - `control(v)`: the 7-number control vector becomes a `Control`: `per_node` 0 means `StopControl::Tergm`,
-    otherwise `StopControl::PerNode`; the last number, 0–3, becomes `Sampler::Chain`, `Separable`,
-    `Exact(Draw::Thinning)`, `Exact(Draw::Types)`;
-  - `parse(json)`: serde reads the JSON into a `ModelSpec` (`TermSpec` goes through `RawTerm`, which refuses
-    unknown fields), then `ModelSpec::validate`;
-  - `columns(spec, attrs, levels)`: per attribute, `spec_levels` builds a `Levels` encoder from the R levels,
-    and `column` codes the raw values as R's `match()` would (`Levels::encode`: numbers, strings, logicals,
-    factors) into an `AttributeColumn::Codes`, or reads a numeric one into `AttributeColumn::Values`. The
-    result is `Columns`: `(name, column)` pairs. The persistence spec's columns are added unless the formation
-    spec already has them;
-  - `edges(n, tails, heads)`: 1-based pairs become `Dyad`s, checked for range, self-loops and duplicates, so
-    errors name R's ids;
-  - `CompiledStergm::new(...)`, kept behind an `ExternalPtr` with the attributes' names and levels (for later
-    syncs).
+A binding turns its own syntax into the crate's inputs, then calls `CompiledStergm::new`:
+- **two `ModelSpec`s,** formation and persistence: the terms, every level kept, and each attribute's levels
+  (for an ergm formula, its sorted unique values, as ergm takes them). With the `serde` feature a spec reads
+  from JSON: `TermSpec` goes through `RawTerm`, which refuses unknown fields;
+- **their coefficients,** one per statistic of each spec, as `ModelInput`s;
+- **`Columns`:** `(name, column)` pairs, one per attribute the specs declare. A categorical attribute's raw
+  values are coded into its levels (`AttributeColumn::Codes`), a numeric one is passed as is
+  (`AttributeColumn::Values`). Coding raw values is the binding's job, since value types are language
+  specific ([Specs and bindings](7-Specs-and-bindings.md#bindings));
+- **the edges,** as `Dyad`s;
+- **a `Control`:** the sampler (`Sampler::Chain`, `Separable`, `Exact(Draw::Thinning)`, `Exact(Draw::Types)`)
+  and the stopping rule (`StopControl`). With the `serde` feature it reads from JSON, a field left out taking
+  its default: `{"sampler": "separable", "stop": {"per_node": 2.0}}`.
 
-Everything after this point is the crate.
+The binding keeps the compiled model between calls, with what it needs to code later populations the same way
+(the attributes' names and levels).
 
 ### `CompiledStergm::new` in *src/compiled.rs*
 
@@ -101,10 +92,9 @@ Everything after this point is the crate.
 
 ## 2. A step
 
-`compiled_step(model, nsteps, seed)` in *R/compiled.R* → `rs_compiled_step` in *src/rust/src/lib.rs*:
-`rng(seed)` makes a `Xoshiro256StarStar` (`rand_xoshiro`'s, a dependency of the binding: ergmkit takes any
-`rand::Rng`), `CompiledStergm::step(&mut rng)` runs once per step, and `edgelist` returns the network sorted and
-1-based, with the proposal counts. `CompiledStergm::step` dispatches on `control.sampler`.
+`CompiledStergm::step(&mut rng)` in *src/compiled.rs* runs one step and returns its number of proposals;
+`network()` is the network after it. The crate takes any `rand::Rng`: the caller picks the generator and seeds
+it, and runs one call per step. `CompiledStergm::step` dispatches on `control.sampler`.
 
 ### `Sampler::Chain`: tergm's chain
 
@@ -188,19 +178,17 @@ A simulation changes the population and the coefficients between steps.
 | `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
-From R, `compiled_sync(model, n_nodes, node_attributes, edgelist)` → `rs_compiled_sync` in
-*src/rust/src/compiled.rs* codes every column (`Compiled::columns`) and calls `replace_population` with them
-and the new network.
+A binding codes the new population's columns with the levels it kept at compile time, then calls
+`replace_population` with them and the new network.
 
 ## 4. Calibrating the number of proposals
 
 A calibration steps copies of the model many times from its current state and compares the steps' flows
 ([Stopping rules](12-Stopping-rules.md)).
 
-- `calibrate_proposals(model, ladder, reference, replicates, margin, alpha, safety)` in *R/compiled.R* (R
-  package) → `rs_compiled_calibrate` in *src/rust/src/lib.rs*, which returns the report as vectors that the R
-  side makes data frames.
-- `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*:
+- `CompiledStergm::calibrate(calibration, rng)` in *src/compiled.rs*, with a `Calibration` (the ladder, the
+  reference, the replicates, the margin, alpha and the safety factor; with the `serde` feature it reads from
+  JSON), returns a `CalibrationReport`:
   - `Calibration::validate` in *src/calibration.rs*: the settings' ranges;
   - refuses a sampler without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
@@ -251,8 +239,8 @@ A term is a term of the language: it goes in the spec and in the crate together.
    - a spec with the term against the same model built by hand (*src/tests/spec.rs*), and its names in
      *tests/spec.rs*;
    - for a dyad-independent term, every dyad's probability under thinning (*src/tests/thinning.rs*);
-   - its change statistics against ergm's, in the R package (`change_stats()` against `summary()`
-     differences).
+   - its change statistics against ergm's, in ergmkit-R's tests (`ModelSpec::change_stats` against
+     differences of ergm's `summary()`).
 
 ## 6. What guards the chains
 
