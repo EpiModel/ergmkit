@@ -418,6 +418,62 @@ fn controls_must_fit_the_model() {
     );
 }
 
+/// A draw by types needs the levels of the attributes the model reads to make
+/// at most 2048 combinations: more are refused when the model is compiled and
+/// by `set_control`, whichever codes the nodes have.
+#[test]
+fn a_draw_by_types_takes_at_most_2048_combinations_of_levels() {
+    let new = |levels_b: u32, draw: Draw| {
+        let levels = |k: u32| (0..k).map(|l| l.to_string()).collect::<Vec<_>>();
+        let spec = ModelSpec::new(
+            vec![
+                AttributeSpec::categorical("a", &levels(32)),
+                AttributeSpec::categorical("b", &levels(levels_b)),
+            ],
+            vec![
+                TermSpec::Edges,
+                nodematch("a", false),
+                nodematch("b", false),
+            ],
+        );
+        let columns = vec![
+            ("a".to_owned(), AttributeColumn::Codes(vec![0, 1, 0, 1])),
+            ("b".to_owned(), AttributeColumn::Codes(vec![0, 0, 1, 1])),
+        ];
+        let control = Control {
+            sampler: Sampler::Exact(draw),
+            ..Control::default()
+        };
+        CompiledStergm::new(
+            ModelInput::new(&spec, &[-1.0, 0.5, 0.5]),
+            None,
+            4,
+            columns,
+            [],
+            control,
+        )
+    };
+    // 2048 codes: the largest hazard tables
+    let mut largest = new(64, Draw::Types).unwrap();
+    assert_eq!(
+        largest
+            .step(&mut Xoshiro256StarStar::seed_from_u64(1))
+            .unwrap(),
+        0
+    );
+    assert!(matches!(new(65, Draw::Types), Err(Error::Unsupported(_))));
+    let mut model = new(65, Draw::Thinning).unwrap();
+    let types = Control {
+        sampler: Sampler::Exact(Draw::Types),
+        ..model.control()
+    };
+    assert!(matches!(
+        model.set_control(types),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(model.control().sampler, Sampler::Exact(Draw::Thinning));
+}
+
 #[test]
 fn inputs_are_checked() {
     let (spec, columns) = small();

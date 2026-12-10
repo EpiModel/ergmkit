@@ -126,8 +126,9 @@ The calibration gives no number for this network: even at 4 proposals per node, 
 
 **Which draw** ([Exact draws](6-Exact-draws.md)). Both give the same distribution:
 - **`Draw::Thinning`, the default:** any attributes, numeric ones included, and no kept state;
-- **`Draw::Types`:** categorical attributes only. It is faster when they make few node types: on the one-off
-  network at 100k, 2.25 ms against 4.19 ms. Its cost grows with the square of the number of types.
+- **`Draw::Types`:** categorical attributes only, whose levels make at most 2,048 combinations. It is faster
+  when they make few node types: on the one-off network at 100k, 2.25 ms against 4.19 ms. Its cost grows with
+  the square of the number of types.
 
 **With a dyad-dependent formation model,** there is no exact draw. Use tergm's chain with
 `discordance_fraction` 0, as EpiModel does, and `PerNode(c)` with a large c. Calibrate it with a longer

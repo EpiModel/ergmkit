@@ -110,8 +110,9 @@ pub enum Draw {
     Thinning,
     /// By node types (each pair of types a binomial number of edges, by
     /// geometric skips), with hazards kept between draws: categorical
-    /// attributes only. Faster than thinning when they make few node types;
-    /// its cost grows with the square of their number.
+    /// attributes only, whose levels make at most 2048 combinations. Faster
+    /// than thinning when they make few node types; its cost grows with the
+    /// square of their number.
     Types,
 }
 
@@ -200,7 +201,7 @@ impl CompiledStergm {
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
         let dynamic_network = DynamicNetwork::of(network);
         let parts = StergmEtaParts::new(&model, &coefs, &attributes);
-        let (proposal, stop) = Self::check_control(&model, control)?;
+        let (proposal, stop) = Self::check_control(&model, &attributes, control)?;
         Ok(Self {
             formation: formation.spec.clone(),
             persistence: persistence.map(|p| p.spec.clone()),
@@ -215,8 +216,13 @@ impl CompiledStergm {
         })
     }
 
-    /// The proposal and stopping rule of `control`, if it fits `model`.
-    fn check_control(model: &StergmModel, control: Control) -> Result<(DiscordTnt, Stop), Error> {
+    /// The proposal and stopping rule of `control`, if it fits `model` (built
+    /// on `attributes`).
+    fn check_control(
+        model: &StergmModel,
+        attributes: &Attributes,
+        control: Control,
+    ) -> Result<(DiscordTnt, Stop), Error> {
         let proposal = DiscordTnt::new(control.discordance_fraction)?;
         let stop = Stop::new(control.stop)?;
         match control.sampler {
@@ -228,7 +234,7 @@ impl CompiledStergm {
                         "an exact draw replaces the network at every step: no persistence model",
                     ));
                 }
-                engine::can_draw(&model.formation, draw)?;
+                engine::can_draw(&model.formation, attributes, draw)?;
             }
         }
         Ok((proposal, stop))
@@ -242,10 +248,11 @@ impl CompiledStergm {
     /// tergm's controls, proposals per node not finite and positive, 0 fixed
     /// proposals), or the sampler does not fit the model: the separable step
     /// needs a dyad-independent persistence model, an exact draw no persistence
-    /// model and a dyad-independent formation model (categorical attributes
-    /// only, by types). Then nothing changes.
+    /// model and a dyad-independent formation model (by types: categorical
+    /// attributes only, whose levels make at most 2048 combinations). Then
+    /// nothing changes.
     pub fn set_control(&mut self, control: Control) -> Result<(), Error> {
-        let (proposal, stop) = Self::check_control(&self.model, control)?;
+        let (proposal, stop) = Self::check_control(&self.model, &self.attributes, control)?;
         self.control = control;
         self.proposal = proposal;
         self.stop = stop;
@@ -304,9 +311,8 @@ impl CompiledStergm {
     /// of `columns` (every attribute of the specs, as in [`new`](Self::new)),
     /// and the network of `edges` (distinct dyads) on them. Each node's parts
     /// are computed from its attributes. The specs, coefficients and controls
-    /// stay, and so do the hazards the draw by types keeps, keyed by attribute
-    /// codes: the next draw reuses them if each attribute's largest code in the
-    /// population is the same as at the last draw.
+    /// stay, and so do the hazards the draw by types keeps, which are keyed by
+    /// the attributes' levels.
     ///
     /// # Errors
     ///
@@ -345,18 +351,16 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// tergm's chain ([`Sampler::Chain`]) never fails. The others can, on what
-    /// [`set_control`](Self::set_control) cannot check because it depends on
-    /// the coefficients and the nodes, which change after it; the error comes
-    /// before any change, so the network is left as it was:
-    /// - a draw by thinning (`Exact(Draw::Thinning)`, or a separable step's
-    ///   formation drawn exactly) whose rate of candidates overflows, or is
-    ///   far too large for the draw to end (a million per dyad), or whose node
-    ///   weights are not valid: the coefficients, with the nodal values, are
-    ///   too large ([`Error::Unsupported`]);
-    /// - a draw by types (`Exact(Draw::Types)`) whose attributes' ranges of
-    ///   codes multiply to more than 2^64 ([`Error::Unsupported`]): draw by
-    ///   thinning instead.
+    /// tergm's chain ([`Sampler::Chain`]) and the draw by types
+    /// (`Exact(Draw::Types)`) never fail. A draw by thinning
+    /// (`Exact(Draw::Thinning)`, or a separable step's formation drawn
+    /// exactly) can, on what [`set_control`](Self::set_control) cannot check
+    /// because it depends on the coefficients and the nodes, which change
+    /// after it: its rate of candidates overflows, or is far too large for the
+    /// draw to end (a million per dyad), or its node weights are not valid
+    /// (the coefficients, with the nodal values, are too large):
+    /// [`Error::Unsupported`]. The error comes before any change, so the
+    /// network is left as it was.
     pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {
         match self.control.sampler {
             Sampler::Chain => Ok(self.dynamic_network.step_chain(

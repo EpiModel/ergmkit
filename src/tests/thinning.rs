@@ -206,28 +206,30 @@ fn the_draw_by_types_refuses_numeric_terms() {
     assert!(draw_dyadindep_thinned(&mut network, &model, &coefs, &attributes, &mut rng).is_ok());
 }
 
-/// Attribute ranges whose product passes 2^64 have no code per tuple: the
-/// draw by types refuses them, and leaves the network as it was.
+/// Levels that make more than 2048 combinations are refused by the draw by
+/// types, whichever codes the nodes have, and the network is left as it was;
+/// 2048 combinations are drawn.
 #[test]
-fn the_draw_by_types_refuses_an_overflowing_code_space() {
-    let levels = 1 << 23;
-    let mut attributes = Attributes::new(3);
-    let mut model = Model::new().with(Edges);
-    for name in ["a", "b", "c"] {
-        let attribute = attributes
-            .insert_categorical(name, levels, vec![0, 1, levels - 1])
-            .unwrap();
-        model = model.with(NodeMatch::new(attribute));
-    }
-    let coefs = Coefs::new(&model, &[-1.0, 0.5, 0.5, 0.5]).unwrap();
-    let mut network = Network::from_edges(3, [Dyad::new(0, 1)]);
-    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
-    assert!(matches!(
-        draw_dyadindep(&mut network, &model, &coefs, &attributes, &mut rng),
-        Err(Error::Unsupported(_))
-    ));
+fn the_draw_by_types_refuses_more_than_2048_codes() {
+    let draw = |levels: [u32; 2]| {
+        let mut attributes = Attributes::new(3);
+        let mut model = Model::new().with(Edges);
+        for (name, k) in ["a", "b"].into_iter().zip(levels) {
+            let attribute = attributes
+                .insert_categorical(name, k, vec![0, 1, 0])
+                .unwrap();
+            model = model.with(NodeMatch::new(attribute));
+        }
+        let coefs = Coefs::new(&model, &[-1.0, 0.5, 0.5]).unwrap();
+        let mut network = Network::from_edges(3, [Dyad::new(0, 1)]);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+        let result = draw_dyadindep(&mut network, &model, &coefs, &attributes, &mut rng);
+        (result, network)
+    };
+    let (refused, network) = draw([32, 65]);
+    assert!(matches!(refused, Err(Error::Unsupported(_))));
     assert_eq!(network.edges(), &[Dyad::new(0, 1)]);
-    assert!(draw_dyadindep_thinned(&mut network, &model, &coefs, &attributes, &mut rng).is_ok());
+    assert!(draw([32, 64]).0.is_ok());
 }
 
 #[test]
