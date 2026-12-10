@@ -62,8 +62,8 @@ pub enum Error {
     },
     /// A coefficient that is NaN or +Inf (-Inf is a structural zero).
     InvalidCoef {
-        /// Position of the coefficient.
-        index: usize,
+        /// Position of the coefficient, counting from 1.
+        position: usize,
         /// Its value.
         value: f64,
     },
@@ -129,9 +129,9 @@ impl fmt::Display for Error {
             Self::CoefLength { expected, found } => {
                 write!(f, "{found} coefficients for {expected} statistics")
             }
-            Self::InvalidCoef { index, value } => write!(
+            Self::InvalidCoef { position, value } => write!(
                 f,
-                "coefficient {index} is {value}: coefficients are finite or -Inf (structural zeros)"
+                "coefficient {position} is {value}: coefficients are finite or -Inf (structural zeros)"
             ),
             Self::CoefNames(message) => write!(f, "coefficient names: {message}"),
             Self::PersistenceMismatch => {

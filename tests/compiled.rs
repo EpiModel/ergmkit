@@ -522,6 +522,20 @@ fn inputs_are_checked() {
         Control::default(),
     );
     assert!(matches!(wrong, Err(Error::CoefLength { .. })));
+    // positions count from 1
+    let mut not_a_number = SMALL;
+    not_a_number[1] = f64::NAN;
+    let e = CompiledStergm::new(
+        ModelInput::new(&spec, &not_a_number),
+        None,
+        50,
+        columns.clone(),
+        [],
+        Control::default(),
+    )
+    .unwrap_err();
+    assert!(matches!(e, Error::InvalidCoef { position: 2, .. }));
+    assert!(e.to_string().starts_with("coefficient 2 is NaN"), "{e}");
 
     let mut twice = columns.clone();
     twice.push(columns[1].clone());

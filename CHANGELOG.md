@@ -31,7 +31,8 @@ The first release.
   when one is refused. Among the variants:
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
     numeric attribute, or the reverse), `AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`;
-  - coefficients: `CoefLength`, `InvalidCoef`, `CoefNames` (names that do not map onto the statistics);
+  - coefficients: `CoefLength`, `InvalidCoef` (its position counting from 1), `CoefNames` (names that do not
+    map onto the statistics);
   - the population and its edges: `TooFewNodes` (fewer than 2 nodes), `InvalidNode`, `SelfLoop`,
     `DuplicateEdge`;
   - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,
