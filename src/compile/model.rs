@@ -123,10 +123,7 @@ impl Coefs {
             .enumerate()
             .find(|&(_, v)| v.is_nan() || *v == f64::INFINITY)
         {
-            return Err(Error::InvalidCoef {
-                position: index + 1,
-                value,
-            });
+            return Err(Error::InvalidCoef { index, value });
         }
         Ok(Self {
             values: values.to_vec(),
