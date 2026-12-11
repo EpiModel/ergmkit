@@ -40,6 +40,9 @@ The first release.
 - **Steps that can fail:** `CompiledStergm::step` returns `Result<u32, Error>`. tergm's chain and the draw by
   types never fail. A draw by thinning (exact, or a separable step's formation) whose rate of candidates
   overflows, or passes a million per dyad, is an error, checked before any change: the network stays as it was.
+  The node weights are scaled by the largest nodal value and the rate is computed in log space, so a large
+  intercept that cancels large nodal values is drawn at its probability; nodal values so far apart that a
+  node's weight still rounds to 0 are refused the same way.
 - **The draw by types' code space** is the levels of the attributes the model reads, at most 2,048
   combinations (`Error::Unsupported` beyond, when the model is compiled or its control set), so its hazard
   cache holds whatever the population.

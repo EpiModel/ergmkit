@@ -18,6 +18,11 @@
 //!   dyad a `Poisson(mu_ij)` count, independently. A dyad with a kept candidate
 //!   is an edge, which happens with probability `1 - exp(-mu_ij) = p_ij`.
 //!
+//! The weights are computed as `exp(a_i - max a)`, the factor `exp(2 max a)`
+//! moved into `exp(c + B)`, and the rate in log space: a large constant that
+//! cancels large nodal values leaves every weight representable. A draw in
+//! which a node of finite `a_i` would still get a weight of 0 is refused.
+//!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
 //! `exp(B) / mean(exp(T + r))` times the edges. There is no grouping of the
 //! nodes by all their attributes, so numeric attributes (`nodecov`, `absdiff`
@@ -86,8 +91,9 @@ pub(crate) fn draw_dyadindep_thinned(
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
-/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad. `network` is then
-/// left as it was.
+/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal
+/// values are so far apart that a node's scaled weight underflows to 0.
+/// `network` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
     network: &mut Network,
@@ -117,22 +123,43 @@ pub(crate) fn draw_thinned(
         return Ok(0);
     }
     let nodal = parts.nodal();
-    let w: Vec<f64> = nodal.iter().map(|&a| a.exp()).collect();
-    let total: f64 = w.iter().sum();
-    // no node can have an edge (every weight 0), or the weights overflowed
-    if total.is_nan() || total <= 0.0 {
+    // the weights are scaled by exp(-max a): the largest is 1, none underflows
+    // because a large constant cancels large nodal values
+    let max_nodal = nodal.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    // no node can have an edge: every nodal value is -Inf
+    if max_nodal == f64::NEG_INFINITY {
         network.clear();
         return Ok(0);
     }
-    let log_c = constant + bound;
-    let rate = log_c.exp() * total * total / 2.0;
+    if max_nodal.is_nan() || max_nodal == f64::INFINITY {
+        return Err(Error::Unsupported(
+            "thinning: the node weights are not valid",
+        ));
+    }
+    let w: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
+    // a finite nodal value whose weight rounds to 0 would never be proposed
+    if nodal
+        .iter()
+        .zip(&w)
+        .any(|(&a, &weight)| a.is_finite() && weight == 0.0)
+    {
+        return Err(Error::Unsupported(
+            "thinning: the nodal values span too wide a range to draw every node",
+        ));
+    }
+    let total: f64 = w.iter().sum();
+    // log of the scale of the candidates' rates, exp(c + B) exp(2 max a):
+    // c + B first, so that a large constant cancels before anything overflows
+    let log_c = (constant + bound + max_nodal) + max_nodal;
+    let log_rate = log_c + 2.0 * total.ln() - std::f64::consts::LN_2;
     // before the network is cleared: the error leaves it as it was
     let n_dyads = f64::from(n) * (f64::from(n) - 1.0) / 2.0;
-    if !rate.is_finite() || rate > MAX_CANDIDATES_PER_DYAD * n_dyads {
+    if log_rate.is_nan() || log_rate > (MAX_CANDIDATES_PER_DYAD * n_dyads).ln() {
         return Err(Error::Unsupported(
             "thinning: the candidate rate overflows or is too large (coefficients too large)",
         ));
     }
+    let rate = log_rate.exp();
     let alias = WeightedAliasIndex::new(w)
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     network.clear();
@@ -158,7 +185,8 @@ pub(crate) fn draw_thinned(
         if eta == f64::NEG_INFINITY {
             continue;
         }
-        let log_bound = log_c + nodal[i as usize] + nodal[j as usize];
+        // the log of the dyad's rate of candidates, as the rate's scale and weights give it
+        let log_bound = log_c + (nodal[i as usize] - max_nodal) + (nodal[j as usize] - max_nodal);
         // the bound is at least the hazard, up to rounding
         let accept = (log1p_exp(eta).ln() - log_bound).exp().min(1.0);
         if rng.random_bool(accept) && !network.contains(dyad) {

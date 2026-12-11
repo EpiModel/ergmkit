@@ -688,6 +688,81 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
     }
 }
 
+/// A large intercept that cancels large nodal values, either way, is drawn at
+/// the dyads' probability, 1/2 here, by thinning and by a separable step's
+/// formation: the node weights once underflowed to 0 and the draw was empty.
+#[test]
+fn a_cancelling_intercept_is_drawn_at_its_probability() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    for separable in [false, true] {
+        for coefs in [[1600.0, -800.0], [-1600.0, 800.0]] {
+            let control = Control {
+                sampler: if separable {
+                    Sampler::Separable
+                } else {
+                    Sampler::Exact(Draw::Thinning)
+                },
+                ..Control::default()
+            };
+            let mut model = CompiledStergm::new(
+                ModelInput::new(&spec, &coefs),
+                separable.then_some(ModelInput::new(&edges, &[0.0][..])),
+                32,
+                vec![("x".to_owned(), AttributeColumn::Values(vec![1.0; 32]))],
+                [],
+                control,
+            )
+            .unwrap();
+            model
+                .step(&mut Xoshiro256StarStar::seed_from_u64(3))
+                .unwrap();
+            // Binomial(496, 1/2): 248 edges, sd about 11
+            let n_edges = model.network().n_edges();
+            assert!(
+                (193..=303).contains(&n_edges),
+                "{n_edges} edges, separable {separable}, coefs {coefs:?}"
+            );
+        }
+    }
+}
+
+/// Nodal values too far apart for every node's weight to be represented are
+/// refused by thinning, with the network as it was, rather than leaving the
+/// nodes of weight 0 without edges.
+#[test]
+fn an_unrepresentable_thinning_draw_fails_and_keeps_the_network() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let x = AttributeColumn::Values((0..32).map(|v| f64::from(v % 2)).collect());
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&spec, &[-1.0, 0.0]),
+        None,
+        32,
+        vec![("x".to_owned(), x)],
+        [],
+        control,
+    )
+    .unwrap();
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    model.step(&mut rng).unwrap();
+    let before = model.network().edges().to_vec();
+    assert_ne!(before, [] as [Dyad; 0]);
+    // the nodes of x = 1 have a weight of exp(-800) relative to the others
+    model.set_coefs(&[-1.0, -800.0], None).unwrap();
+    assert!(matches!(model.step(&mut rng), Err(Error::Unsupported(_))));
+    assert_eq!(model.network().edges(), &before[..]);
+}
+
 /// A clone is an independent copy: stepped with the same seed, it gives the
 /// original's network, and the original does not move with it.
 #[test]
