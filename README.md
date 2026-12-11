@@ -96,13 +96,16 @@ to the recorded chains needs.
 
 `examples/stergm.rs`, one year of weekly steps. Any generator that implements ergmkit's re-exported
 `rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
-`rand_core` with ergmkit's `rand` 0.10:
+`rand_core` with ergmkit's `rand` 0.10. ergmkit is not on crates.io yet, so depend on the repository, or on a
+checkout with `ergmkit = { path = "../ergmkit" }`:
 
 ```toml
 [dependencies]
-ergmkit = "0.1"
+ergmkit = { git = "https://github.com/EpiModel/ergmkit" }
 rand_xoshiro = "0.8"
 ```
+
+Once 0.1.0 is released, `ergmkit = "0.1"` replaces the first line.
 
 `SeedableRng` comes through ergmkit's re-export of `rand`, so `rand` need not be a dependency of its own:
 

@@ -16,22 +16,35 @@ ergmkit = { path = "$root" }
 rand_xoshiro = "0.8"
 EOF
 
-# the first rust block after the README's "## Example" heading
-{
-  echo "fn main() {"
-  awk '/^## Example/ { found = 1 } found && /^```rust$/ { inside = 1; next } inside && /^```$/ { exit } inside' \
-    "$root/README.md"
-  echo "}"
-} > src/main.rs
+# Prints a block found by the awk program $1 in file $2, and fails unless the
+# block was found, closed and holds at least one line: a renamed heading or
+# changed fence must fail the check, not build an empty main.
+extract() {
+  awk "$1"'
+    END {
+      if (!closed || n_lines == 0) {
+        print "no complete, nonempty quick-start block in " FILENAME > "/dev/stderr"
+        exit 1
+      }
+    }' "$2"
+}
+
+# the first rust block of the README's "## Example" section
+readme_block=$(extract '
+  /^## Example$/ { found = 1; next }
+  found && !inside && /^## / { exit }
+  found && !inside && /^```rust$/ { inside = 1; next }
+  inside && /^```$/ { closed = 1; exit }
+  inside { n_lines++; print }' "$root/README.md")
 
 # the crate docs' first example, without its `//! ` prefix
+crate_docs_block=$(extract '
+  /^\/\/! ```$/ { if (inside) { closed = 1; exit } inside = 1; next }
+  inside { sub(/^\/\/! ?/, ""); n_lines++; print }' "$root/src/lib.rs")
+
+printf 'fn main() {\n%s\n}\n' "$readme_block" > src/main.rs
 mkdir -p src/bin
-{
-  echo "fn main() {"
-  awk '/^\/\/! ```$/ { if (inside) exit; inside = 1; next } inside { sub(/^\/\/! ?/, ""); print }' \
-    "$root/src/lib.rs"
-  echo "}"
-} > src/bin/crate_docs.rs
+printf 'fn main() {\n%s\n}\n' "$crate_docs_block" > src/bin/crate_docs.rs
 
 cargo build --quiet
 echo "the quick-starts build with ergmkit and rand_xoshiro alone"
