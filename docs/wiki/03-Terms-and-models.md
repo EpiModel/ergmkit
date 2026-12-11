@@ -6,7 +6,7 @@ statistics** of a toggle, its effect on each statistic.
 
 ## For users: the terms of a spec
 
-A model is written as a spec ([Specs and bindings](07-Specs-and-bindings.md)), a list of `TermSpec`s:
+A model is written as a spec ([Model specs](07-Model-specs.md)), a list of `TermSpec`s:
 
 | `TermSpec` | ergm term | statistics |
 |---|---|---|
