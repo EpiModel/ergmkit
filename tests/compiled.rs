@@ -730,6 +730,54 @@ fn a_cancelling_intercept_is_drawn_at_its_probability() {
     }
 }
 
+/// A matching term beside a cancelling intercept keeps its share of the bound:
+/// `edges + nodecov(x) + nodematch(group)` with every dyad at eta 4 is drawn at
+/// logistic(4) when the coefficients' rounding is small, and refused, with the
+/// network as it was, when it could exceed the bound (coefficients near 1e18,
+/// where adding the bound to the constant first once rounded it away).
+#[test]
+fn a_bound_beside_a_cancelling_intercept_is_kept() {
+    let spec = ModelSpec::new(
+        vec![
+            AttributeSpec::numeric("x"),
+            AttributeSpec::categorical("group", &["A", "B"]),
+        ],
+        vec![
+            TermSpec::Edges,
+            TermSpec::nodecov("x"),
+            TermSpec::nodematch("group"),
+        ],
+    );
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let start = [Dyad::new(0, 1)];
+    let compile = |coefs: &[f64]| {
+        CompiledStergm::new(
+            ModelInput::new(&spec, coefs),
+            None,
+            100,
+            vec![
+                ("x".to_owned(), AttributeColumn::Values(vec![1.0; 100])),
+                ("group".to_owned(), AttributeColumn::Codes(vec![0; 100])),
+            ],
+            start,
+            control,
+        )
+        .unwrap()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(7);
+    let mut moderate = compile(&[-2000.0, 1000.0, 4.0]);
+    moderate.step(&mut rng).unwrap();
+    // Binomial(4950, logistic(4)): about 4861 edges, sd about 9.3
+    let n_edges = moderate.network().n_edges();
+    assert!((4814..=4908).contains(&n_edges), "{n_edges} edges");
+    let mut extreme = compile(&[-2e18, 1e18, 4.0]);
+    assert!(matches!(extreme.step(&mut rng), Err(Error::Unsupported(_))));
+    assert_eq!(extreme.network().edges(), &start[..]);
+}
+
 /// Nodal values too far apart for every node's weight to be represented are
 /// refused by thinning, with the network as it was, rather than leaving the
 /// nodes of weight 0 without edges.

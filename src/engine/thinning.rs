@@ -21,7 +21,10 @@
 //! The weights are computed as `exp(a_i - max a)`, the factor `exp(2 max a)`
 //! moved into `exp(c + B)`, and the rate in log space: a large constant that
 //! cancels large nodal values leaves every weight representable. A draw in
-//! which a node of finite `a_i` would still get a weight of 0 is refused.
+//! which a node of finite `a_i` would still get a weight of 0 is refused. The
+//! scale `c + B + 2 max a` is raised by a bound on the rounding error of these
+//! sums, so that it stays above every dyad's eta as computed: coefficients so
+//! large that the error would matter make the rate too large, and are refused.
 //!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
 //! `exp(B) / mean(exp(T + r))` times the edges. There is no grouping of the
@@ -92,7 +95,9 @@ pub(crate) fn draw_dyadindep_thinned(
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
 /// term), or the coefficients are so large that the rate of candidates
 /// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal
-/// values are so far apart that a node's scaled weight underflows to 0.
+/// values are so far apart that a node's scaled weight underflows to 0 (both
+/// include coefficients so large that the sums' rounding error, added to the
+/// bound, makes the rate too large).
 /// `network` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
@@ -148,9 +153,13 @@ pub(crate) fn draw_thinned(
         ));
     }
     let total: f64 = w.iter().sum();
-    // log of the scale of the candidates' rates, exp(c + B) exp(2 max a):
-    // c + B first, so that a large constant cancels before anything overflows
-    let log_c = (constant + bound + max_nodal) + max_nodal;
+    // log of the scale of the candidates' rates, exp(c + B) exp(2 max a): a
+    // large constant cancels the nodal scale first, so B is not rounded away,
+    // and the bound is raised by the rounding error any order of these sums
+    // can make, so that it stays above every dyad's eta as computed
+    let log_c = ((constant + max_nodal) + max_nodal)
+        + bound
+        + rounding_slack(model, parts, attributes, max_nodal);
     let log_rate = log_c + 2.0 * total.ln() - std::f64::consts::LN_2;
     // before the network is cleared: the error leaves it as it was
     let n_dyads = f64::from(n) * (f64::from(n) - 1.0) / 2.0;
@@ -194,4 +203,29 @@ pub(crate) fn draw_thinned(
         }
     }
     Ok(candidates)
+}
+
+/// An upper bound on the rounding error of a dyad's eta, or of the scale of
+/// the candidates' rates, summed in any order: each term's magnitude (the
+/// constant, twice the largest nodal value, the table's largest cell in
+/// absolute value and the remainder's finite bounds; a -Inf cell is a
+/// structural zero, never drawn) times one rounding per term added, twice
+/// over for the two sums compared.
+fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_nodal: f64) -> f64 {
+    let coefs = parts.coefs();
+    let table_magnitude = parts
+        .table()
+        .iter()
+        .filter(|cell| cell.is_finite())
+        .map(|cell| cell.abs())
+        .fold(0.0, f64::max);
+    let residual_magnitude: f64 = parts
+        .terms_of(model, Part::Residual)
+        .map(|(term, range)| term.eta_bound(attributes, &coefs.values()[range]).abs())
+        .filter(|magnitude| magnitude.is_finite())
+        .sum();
+    let magnitude =
+        parts.constant().abs() + 2.0 * max_nodal.abs() + table_magnitude + residual_magnitude;
+    let n_additions = (model.len() + 4) as f64;
+    2.0 * n_additions * f64::EPSILON * magnitude
 }
