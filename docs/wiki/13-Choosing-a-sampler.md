@@ -92,14 +92,19 @@ apart:
 
 **Why.** Its target is the step's distribution, the same one tergm's chain reaches when it runs long enough.
 `src/tests/distribution.rs` checks this exactly on a 4-node network, for both kinds of formation. The
-separable step spends no proposals on persistence or on y₀'s edges. So its formation chain never needed more
-proposals than tergm's chain, and often needed half. The calibrated thresholds, in proposals per node:
+separable step spends no proposals on persistence or on y₀'s edges, so it can need fewer proposals than
+tergm's chain. Sharing the target distribution sets no bound on how many fewer: that is measured, per model.
+The calibrated thresholds on the EpiModel HIV model's networks, in proposals per node, at the calibration's
+default settings (4,000 replicates; [Stopping rules](12-Stopping-rules.md) has the runs), were half of
+tergm's chain's for main at 10k and for casual at 10k and 100k, and the same for main at 100k:
 
 | network | tergm's chain | separable |
 |---|---:|---:|
 | main, 10k | 1 | 0.5 |
 | main, 100k, 4,000 replicates | 1 | 1 |
 | casual, 10k and 100k | 0.5 | 0.25 |
+
+Calibrate your own model with the sampler it will use (section 4) rather than assume these ratios.
 
 At 1M nodes, inside an EpiModel simulation, a main network step took:
 - 151 ms with the separable step at 0.5 per node;

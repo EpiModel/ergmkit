@@ -4,8 +4,10 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
   discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals, or a number of proposals
   per node, which keeps large networks at their model's distribution;
-- **a separable step:** persistence drawn exactly, formation exactly or by MCMC over the previous network's
-  non-edges, the same distribution with half the proposals;
+- **a separable step**, which targets the same distribution: persistence drawn exactly given the previous
+  network, and formation drawn exactly when its model is dyad-independent, otherwise by a chain whose proposals
+  touch only the previous network's non-edges. It spends no proposals on persistence, so it can need fewer;
+  how many it needs is measured per model ([Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md));
 - **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
   without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
   attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws;
