@@ -74,10 +74,12 @@ impl Term for NodeCov {
     }
 
     /// A dyad's part is the coefficient times two values: at most twice the
-    /// largest value in magnitude.
+    /// largest weighted value in magnitude, weighted first so that a large
+    /// coefficient on small values does not overflow on its own.
     fn is_representable(&self, attributes: &Attributes, coefs: &[f64]) -> bool {
         let (lo, hi) = value_range(attributes, self.attr);
-        is_inert(coefs[0]) || (2.0 * coefs[0] * lo.abs().max(hi.abs())).is_finite()
+        let largest = coefs[0].abs() * lo.abs().max(hi.abs());
+        is_inert(coefs[0]) || (2.0 * largest).is_finite()
     }
 }
 

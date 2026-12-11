@@ -858,6 +858,22 @@ fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
     // a constant column of large values has no difference to overflow
     let constant = vec![("x".to_owned(), AttributeColumn::Values(vec![1e200; 32]))];
     assert!(thinning_step(&spec, &[-1.0], constant).0.is_ok());
+
+    // a large coefficient on small values: nodecov at 1e308 on a column of 0
+    // draws as at 0, seed for seed, and on 1e-308 (eta about 2) it draws
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::nodecov("x")],
+    );
+    let column = |value: f64| -> Columns {
+        vec![("x".to_owned(), AttributeColumn::Values(vec![value; 32]))]
+    };
+    let (drawn, at_zero) = thinning_step(&spec, &[0.0], column(0.0));
+    drawn.unwrap();
+    let (drawn, large) = thinning_step(&spec, &[1e308], column(0.0));
+    drawn.unwrap();
+    assert_eq!(large, at_zero);
+    assert!(thinning_step(&spec, &[1e308], column(1e-308)).0.is_ok());
 }
 
 /// A very negative table cell, which cannot raise the bound, does not widen
