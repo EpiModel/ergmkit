@@ -94,14 +94,23 @@ to the recorded chains needs.
 
 ## Example
 
-`examples/stergm.rs`, one year of weekly steps. Any `rand::Rng` works; the example uses `rand_xoshiro`'s
-generator, which you add as a dependency:
+`examples/stergm.rs`, one year of weekly steps. Any generator that implements ergmkit's re-exported
+`rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
+`rand_core` with ergmkit's `rand` 0.10:
+
+```toml
+[dependencies]
+ergmkit = "0.1"
+rand_xoshiro = "0.8"
+```
+
+`SeedableRng` comes through ergmkit's re-export of `rand`, so `rand` need not be a dependency of its own:
 
 ```rust
 use ergmkit::{
     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
 };
-use rand::SeedableRng;
+use ergmkit::rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 let n = 1_000;
@@ -261,6 +270,8 @@ examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
   spec.rs            a model from that file: names, coefficients by name, a year of steps
+scripts/
+  check-quickstart.sh  the quick-starts, built in a crate with only the documented dependencies
 ```
 
 `docs/wiki/` explains each part, and walks through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md));

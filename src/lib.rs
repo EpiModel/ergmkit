@@ -36,14 +36,17 @@
 //! | the same, categorical attributes making few node types | `Exact(Draw::Types)` (faster) | none |
 //! | duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
 //!
-//! Any `rand::Rng` works. The example uses `rand_xoshiro`'s generator, which
-//! you add as a dependency.
+//! Any generator that implements the re-exported [`rand::Rng`] works. The
+//! example uses `rand_xoshiro`'s, which you add as a dependency (`rand_xoshiro
+//! = "0.8"`, which shares `rand_core` with ergmkit's `rand` 0.10); it names
+//! `SeedableRng` through ergmkit's re-export, so `rand` need not be a
+//! dependency of its own.
 //!
 //! ```
 //! use ergmkit::{
 //!     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
 //! };
-//! use rand::SeedableRng;
+//! use ergmkit::rand::SeedableRng;
 //! use rand_xoshiro::Xoshiro256StarStar;
 //!
 //! // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
