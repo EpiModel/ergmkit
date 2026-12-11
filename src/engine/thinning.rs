@@ -93,7 +93,8 @@ pub(crate) fn draw_dyadindep_thinned(
 /// # Errors
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
-/// term); if a part of the predictor overflowed to NaN; if the coefficients
+/// term); if a numeric term's statistic times its coefficient overflows, or a
+/// part of the predictor overflowed to NaN; if the coefficients
 /// are so large that the rate of candidates overflows or passes
 /// [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal values so far apart that
 /// a node's scaled weight underflows to 0 (both include coefficients so large
@@ -111,6 +112,14 @@ pub(crate) fn draw_thinned(
         return Err(Error::NotDyadIndependent);
     }
     let coefs = parts.coefs();
+    if !model
+        .terms_with_ranges()
+        .all(|(term, range)| term.is_representable(attributes, &coefs.values()[range]))
+    {
+        return Err(Error::Unsupported(
+            "thinning: a numeric term's statistic times its coefficient overflows",
+        ));
+    }
     // the bound of T + r: the table's largest cell, and the remainder's bounds
     let table = parts.table();
     let mut bound = if table.is_empty() {

@@ -779,8 +779,12 @@ fn a_bound_beside_a_cancelling_intercept_is_kept() {
 }
 
 /// A step of thinning on 32 nodes with `columns`, from the network `(0, 1)`:
-/// the network after it, or the error.
-fn thinning_step(spec: &ModelSpec, coefs: &[f64], columns: Columns) -> Result<Vec<Dyad>, Error> {
+/// its result, and the network after it.
+fn thinning_step(
+    spec: &ModelSpec,
+    coefs: &[f64],
+    columns: Columns,
+) -> (Result<u32, Error>, Vec<Dyad>) {
     let control = Control {
         sampler: Sampler::Exact(Draw::Thinning),
         ..Control::default()
@@ -795,7 +799,7 @@ fn thinning_step(spec: &ModelSpec, coefs: &[f64], columns: Columns) -> Result<Ve
     )
     .unwrap();
     let result = model.step(&mut Xoshiro256StarStar::seed_from_u64(5));
-    result.map(|_| model.network().edges().to_vec())
+    (result, model.network().edges().to_vec())
 }
 
 /// Nodal values that overflow to NaN (1e308 times 4 minus 1e308 times 4) are
@@ -814,14 +818,46 @@ fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
             ("y".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
         ]
     };
-    assert!(matches!(
-        thinning_step(&spec, &[4.0, -4.0], columns()),
-        Err(Error::Unsupported(_))
-    ));
-    assert_eq!(
-        thinning_step(&spec, &[f64::NEG_INFINITY, 0.0], columns()),
-        Ok(Vec::new())
+    let (refused, network) = thinning_step(&spec, &[4.0, -4.0], columns());
+    assert!(matches!(refused, Err(Error::Unsupported(_))));
+    assert_eq!(network, [Dyad::new(0, 1)]);
+    let (drawn, network) = thinning_step(&spec, &[f64::NEG_INFINITY, 0.0], columns());
+    assert!(drawn.is_ok() && network.is_empty());
+}
+
+/// A numeric term with coefficient 0 plays no part, however large its
+/// statistic: `absdiff(x, pow = 2)` at 0 with x in {0, 1e200} draws the same
+/// edges, seed for seed, as with x in {0, 1}, where its square once overflowed
+/// and 0 times Inf accepted every candidate. With a nonzero coefficient, the
+/// overflow is refused with the network as it was, whatever the sign.
+#[test]
+fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::absdiff("x", 2.0)],
     );
+    let x = |high: f64| -> Columns {
+        let values = (0..32)
+            .map(|v| if v % 2 == 0 { 0.0 } else { high })
+            .collect();
+        vec![("x".to_owned(), AttributeColumn::Values(values))]
+    };
+    let (drawn, harmless) = thinning_step(&spec, &[0.0], x(1.0));
+    drawn.unwrap();
+    let (drawn, large) = thinning_step(&spec, &[0.0], x(1e200));
+    drawn.unwrap();
+    assert_eq!(large, harmless);
+    for coef in [-1.0, 1.0] {
+        let (refused, network) = thinning_step(&spec, &[coef], x(1e200));
+        assert!(
+            matches!(refused, Err(Error::Unsupported(_))),
+            "coefficient {coef}"
+        );
+        assert_eq!(network, [Dyad::new(0, 1)], "coefficient {coef}");
+    }
+    // a constant column of large values has no difference to overflow
+    let constant = vec![("x".to_owned(), AttributeColumn::Values(vec![1e200; 32]))];
+    assert!(thinning_step(&spec, &[-1.0], constant).0.is_ok());
 }
 
 /// A very negative table cell, which cannot raise the bound, does not widen
@@ -834,7 +870,8 @@ fn a_very_negative_table_cell_does_not_widen_the_bound() {
         vec![TermSpec::nodemix("group")],
     );
     let group = vec![("group".to_owned(), AttributeColumn::Codes(vec![0; 32]))];
-    let edges = thinning_step(&spec, &[0.0, 0.0, -1e18], group).unwrap();
+    let (drawn, edges) = thinning_step(&spec, &[0.0, 0.0, -1e18], group);
+    drawn.unwrap();
     // Binomial(496, 1/2): 248 edges, sd about 11
     assert!((193..=303).contains(&edges.len()), "{} edges", edges.len());
 }
