@@ -778,6 +778,67 @@ fn a_bound_beside_a_cancelling_intercept_is_kept() {
     assert_eq!(extreme.network().edges(), &start[..]);
 }
 
+/// A step of thinning on 32 nodes with `columns`, from the network `(0, 1)`:
+/// the network after it, or the error.
+fn thinning_step(spec: &ModelSpec, coefs: &[f64], columns: Columns) -> Result<Vec<Dyad>, Error> {
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let mut model = CompiledStergm::new(
+        ModelInput::new(spec, coefs),
+        None,
+        32,
+        columns,
+        [Dyad::new(0, 1)],
+        control,
+    )
+    .unwrap();
+    let result = model.step(&mut Xoshiro256StarStar::seed_from_u64(5));
+    result.map(|_| model.network().edges().to_vec())
+}
+
+/// Nodal values that overflow to NaN (1e308 times 4 minus 1e308 times 4) are
+/// refused with the network as it was, where they once read as every nodal
+/// value -Inf and emptied the network; nodal values that are all -Inf do
+/// empty it.
+#[test]
+fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x"), AttributeSpec::numeric("y")],
+        vec![TermSpec::nodecov("x"), TermSpec::nodecov("y")],
+    );
+    let columns = || -> Columns {
+        vec![
+            ("x".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
+            ("y".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
+        ]
+    };
+    assert!(matches!(
+        thinning_step(&spec, &[4.0, -4.0], columns()),
+        Err(Error::Unsupported(_))
+    ));
+    assert_eq!(
+        thinning_step(&spec, &[f64::NEG_INFINITY, 0.0], columns()),
+        Ok(Vec::new())
+    );
+}
+
+/// A very negative table cell, which cannot raise the bound, does not widen
+/// it: `nodemix(group)` at `[0, 0, -1e18]` with every node in group A is drawn
+/// at probability 1/2, where the cell's size once made the rate too large.
+#[test]
+fn a_very_negative_table_cell_does_not_widen_the_bound() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::categorical("group", &["A", "B"])],
+        vec![TermSpec::nodemix("group")],
+    );
+    let group = vec![("group".to_owned(), AttributeColumn::Codes(vec![0; 32]))];
+    let edges = thinning_step(&spec, &[0.0, 0.0, -1e18], group).unwrap();
+    // Binomial(496, 1/2): 248 edges, sd about 11
+    assert!((193..=303).contains(&edges.len()), "{} edges", edges.len());
+}
+
 /// Nodal values too far apart for every node's weight to be represented are
 /// refused by thinning, with the network as it was, rather than leaving the
 /// nodes of weight 0 without edges.

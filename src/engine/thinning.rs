@@ -93,12 +93,12 @@ pub(crate) fn draw_dyadindep_thinned(
 /// # Errors
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
-/// term), or the coefficients are so large that the rate of candidates
-/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal
-/// values are so far apart that a node's scaled weight underflows to 0 (both
-/// include coefficients so large that the sums' rounding error, added to the
-/// bound, makes the rate too large).
-/// `network` is then left as it was.
+/// term); if a part of the predictor overflowed to NaN; if the coefficients
+/// are so large that the rate of candidates overflows or passes
+/// [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal values so far apart that
+/// a node's scaled weight underflows to 0 (both include coefficients so large
+/// that the sums' rounding error, added to the bound, makes the rate too
+/// large). `network` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
     network: &mut Network,
@@ -123,11 +123,18 @@ pub(crate) fn draw_thinned(
     }
     let n = network.n_nodes();
     let constant = parts.constant();
+    let nodal = parts.nodal();
+    // a part that overflowed to NaN (+Inf minus +Inf) has no predictor to draw
+    // from; f64::max would skip it below and read the rest as -Inf
+    if constant.is_nan() || bound.is_nan() || nodal.iter().chain(table).any(|x| x.is_nan()) {
+        return Err(Error::Unsupported(
+            "thinning: the linear predictor overflows (coefficients times attributes too large)",
+        ));
+    }
     if n < 2 || constant == f64::NEG_INFINITY || bound == f64::NEG_INFINITY {
         network.clear();
         return Ok(0);
     }
-    let nodal = parts.nodal();
     // the weights are scaled by exp(-max a): the largest is 1, none underflows
     // because a large constant cancels large nodal values
     let max_nodal = nodal.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -136,7 +143,7 @@ pub(crate) fn draw_thinned(
         network.clear();
         return Ok(0);
     }
-    if max_nodal.is_nan() || max_nodal == f64::INFINITY {
+    if max_nodal == f64::INFINITY {
         return Err(Error::Unsupported(
             "thinning: the node weights are not valid",
         ));
@@ -206,19 +213,26 @@ pub(crate) fn draw_thinned(
 }
 
 /// An upper bound on the rounding error of a dyad's eta, or of the scale of
-/// the candidates' rates, summed in any order: each term's magnitude (the
-/// constant, twice the largest nodal value, the table's largest cell in
-/// absolute value and the remainder's finite bounds; a -Inf cell is a
-/// structural zero, never drawn) times one rounding per term added, twice
-/// over for the two sums compared.
+/// the candidates' rates, summed in any order, for the dyads whose eta can
+/// come near the bound. Let `M` be the magnitude of the bound's own terms: the
+/// constant, twice the largest nodal value, the table's largest cell and the
+/// remainder's finite bounds. A dyad with a term much larger than `M` in
+/// magnitude has an eta far below the bound, so a near dyad's terms sum to at
+/// most a few `M` in magnitude: a very negative cell or nodal value, which
+/// cannot raise the bound, does not widen it. Each sum rounds once per term
+/// added, and the two sums compared make it twice.
 fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_nodal: f64) -> f64 {
     let coefs = parts.coefs();
-    let table_magnitude = parts
+    let table_largest = parts
         .table()
         .iter()
-        .filter(|cell| cell.is_finite())
-        .map(|cell| cell.abs())
-        .fold(0.0, f64::max);
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    let table_magnitude = if table_largest.is_finite() {
+        table_largest.abs()
+    } else {
+        0.0
+    };
     let residual_magnitude: f64 = parts
         .terms_of(model, Part::Residual)
         .map(|(term, range)| term.eta_bound(attributes, &coefs.values()[range]).abs())
@@ -227,5 +241,6 @@ fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_
     let magnitude =
         parts.constant().abs() + 2.0 * max_nodal.abs() + table_magnitude + residual_magnitude;
     let n_additions = (model.len() + 4) as f64;
-    2.0 * n_additions * f64::EPSILON * magnitude
+    // a near dyad's terms: at most about 4 M in magnitude
+    2.0 * n_additions * f64::EPSILON * 4.0 * magnitude
 }
