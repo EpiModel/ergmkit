@@ -149,7 +149,9 @@ The model itself does not change: every step of the calibration runs on a copy o
    for independent steps (the paired interval is narrower, so the rule is conservative).
    Such a candidate then fails the flow by chance with probability about 0.1%, so tens of tested flows
    rarely move the decision. Rare flows (a small age group's formations) are reported, with the replicates
-   they would need (`needed`), but left out of the decision.
+   they would need (`needed`), but left out of the decision. In the separable step, the dissolutions are
+   reported but never tested, since every candidate shares the reference's: the decision rests on the
+   formation flows alone, and with none tested there is no threshold and no recommendation.
 6. **The decision.** The threshold is the smallest candidate that passes on every tested flow, even if one
    above it does not. The TOST bounds the chance that a candidate too small passes (at most `alpha` for a
    flow it shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as
@@ -165,7 +167,7 @@ A `CalibrationReport` holds:
   replicates it would need (`needed`);
 - `candidates`: per candidate, its `per_node`, the flows' means, the intervals of the differences relative to
   the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether it `passes`;
-- `threshold`: the smallest candidate that passes, if any;
+- `threshold`: the smallest candidate that passes, if any (none passes when no flow is tested);
 - `per_node`: the recommendation, the threshold times `safety`.
 
 The EpiModel HIV model's main network at 10k nodes, tergm's chain, the defaults: `threshold` 1, `per_node` 2.

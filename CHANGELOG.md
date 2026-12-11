@@ -26,7 +26,9 @@ The first release.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
 - **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
-  more), with paired equivalence tests. `Calibration::validate` checks the settings alone.
+  more), with paired equivalence tests. `Calibration::validate` checks the settings alone. In the separable
+  step, the dissolutions are reported but never tested (every candidate shares the reference's): with no
+  tested formation flow, there is no threshold or recommendation.
 - **Checked inputs, one `Error`:** inputs are checked when a model is compiled or changed, and nothing changes
   when one is refused. Among the variants:
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a

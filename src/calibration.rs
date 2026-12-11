@@ -22,7 +22,10 @@
 //!
 //! In the separable step, persistence is drawn after the formation chain, and
 //! the same way whatever the chain's length: every candidate shares the
-//! reference's dissolutions, which then pass by construction.
+//! reference's dissolutions, which then pass by construction. They are
+//! reported but never tested, so the decision rests on the formation flows
+//! alone: when none of them is tested (a chain with nothing to form, for
+//! instance), there is no threshold and no recommendation.
 //!
 //! A step from y0 to y1 is summarized by its flows. tergm evaluates the
 //! formation statistics on y0 | y1 and the persistence statistics on y0 & y1,
@@ -130,7 +133,8 @@ pub struct CalibrationReport {
     /// The candidates, in the ladder's order.
     pub candidates: Vec<Candidate>,
     /// The smallest candidate equivalent to the reference on every tested
-    /// flow; `None` if none is, or no flow is tested.
+    /// flow; `None` if none is, or no flow is tested (in the separable step,
+    /// no formation flow).
     pub threshold: Option<f64>,
     /// The recommended number of proposals per node: the threshold times the
     /// safety factor.
@@ -150,7 +154,8 @@ pub struct Flow {
     /// The reference's standard deviation over its steps.
     pub sd: f64,
     /// Whether the decision uses the flow: the replicates resolve it at the
-    /// margin.
+    /// margin and, in the separable step, it is a formation flow (the
+    /// candidates share the reference's dissolutions).
     pub tested: bool,
     /// The number of replicates that would resolve it; `None` if its mean is
     /// 0 (no relative margin).
@@ -174,7 +179,7 @@ pub struct Candidate {
     pub upper: Vec<f64>,
     /// Per flow: whether the interval is within the margin.
     pub equivalent: Vec<bool>,
-    /// Whether every tested flow is equivalent.
+    /// Whether some flow is tested and every tested flow is equivalent.
     pub passes: bool,
 }
 
@@ -231,13 +236,16 @@ impl Calibration {
 
     /// The report on the flows `names` of the reference's steps, of each
     /// candidate's in the ladder's order, and of each candidate's differences
-    /// with the reference within a replicate.
+    /// with the reference within a replicate. With `shared_from` (the
+    /// separable step), the flows from that one on are the candidates' shared
+    /// dissolutions: reported, never tested.
     pub(crate) fn report(
         &self,
         names: Vec<String>,
         reference: &Moments,
         candidate_moments: &[Moments],
         differences: &[Moments],
+        shared_from: Option<usize>,
     ) -> CalibrationReport {
         let z = normal_upper_quantile(self.alpha);
         let r = f64::from(self.replicates);
@@ -254,15 +262,17 @@ impl Calibration {
                     let delta = self.margin * mean.abs();
                     (18.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
                 });
+                let is_shared = shared_from.is_some_and(|first| k >= first);
                 Flow {
                     name,
                     mean,
                     sd,
-                    tested: needed.is_some_and(|n| n <= u64::from(self.replicates)),
+                    tested: !is_shared && needed.is_some_and(|n| n <= u64::from(self.replicates)),
                     needed,
                 }
             })
             .collect();
+        let any_tested = flows.iter().any(|f| f.tested);
         let candidates: Vec<Candidate> = self
             .ladder
             .iter()
@@ -284,7 +294,8 @@ impl Calibration {
                     upper.push(hi);
                     equivalent.push(lo > -self.margin && hi < self.margin);
                 }
-                let passes = flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
+                let passes =
+                    any_tested && flows.iter().zip(&equivalent).all(|(f, &e)| e || !f.tested);
                 Candidate {
                     per_node,
                     mean: c.mean.clone(),
@@ -295,11 +306,7 @@ impl Calibration {
                 }
             })
             .collect();
-        let threshold = if flows.iter().any(|f| f.tested) {
-            candidates.iter().find(|c| c.passes).map(|c| c.per_node)
-        } else {
-            None
-        };
+        let threshold = candidates.iter().find(|c| c.passes).map(|c| c.per_node);
         CalibrationReport {
             flows,
             candidates,
@@ -343,6 +350,7 @@ impl Calibration {
             &tally.reference,
             &tally.candidates,
             &tally.differences,
+            shared_from,
         ))
     }
 }
