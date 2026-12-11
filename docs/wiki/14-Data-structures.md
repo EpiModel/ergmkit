@@ -449,10 +449,10 @@ the start of each step; `TergmStop` keeps tergm's decayed sums of the discord se
   members    0  2  5 | 1  4 | 3
   ```
 
-- **`DrawCache`**, kept by the compiled model, holds the hazards and linear predictors of every pair of node
-  codes (`HazardTable`: two n_codes × n_codes tables, at most 2,048 codes, `MAX_CODES`). The code space is the
-  attributes' levels, fixed when the model is compiled, so the cache stays valid while the coefficients are
-  unchanged; a change in the constant terms' coefficients alone shifts it, any other change resets it.
+- **`DrawCache`**, kept by the compiled model, holds the hazards of every pair of node codes (`HazardTable`:
+  one n_codes × n_codes table, at most 2,048 codes, `MAX_CODES`). The code space is the attributes' levels,
+  fixed when the model is compiled, so the cache stays valid while the coefficients are unchanged; any change of
+  the coefficients resets it.
 
 ## Calibration (public)
 
@@ -521,4 +521,4 @@ What the structures take, from their types:
 | `DynamicNetwork`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
 
 The discord set costs the same per dyad toggled in a step. A table takes t² × 8 B per model (8 MiB at 1,024
-types), and the draw by types' cache up to 2 × 32 MiB.
+types), and the draw by types' cache up to 32 MiB.

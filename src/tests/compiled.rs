@@ -476,14 +476,58 @@ fn a_replaced_population_keeps_the_hazards() {
         .unwrap();
     model.step(&mut rng).unwrap();
     assert_eq!(model.draw_cache().n_restarts(), 1, "a level without nodes");
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 1, "the same coefficients");
     coefs[0] -= 0.1;
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();
-    assert_eq!(model.draw_cache().n_restarts(), 1, "edges: shifted");
+    assert_eq!(model.draw_cache().n_restarts(), 2, "edges: restarted");
     coefs[1] += 0.1;
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();
-    assert_eq!(model.draw_cache().n_restarts(), 2, "nodematch: restarted");
+    assert_eq!(model.draw_cache().n_restarts(), 3, "nodematch: restarted");
+}
+
+/// After `set_coefs`, the draw by types samples as a model compiled with the
+/// new coefficients, bit for bit with the same seed, even where shifting the
+/// cached predictor by the change would have lost it: 1e18 + (-40 - 1e18)
+/// rounds to 0, a probability of 1/2 instead of about 4e-18.
+#[test]
+fn new_coefficients_draw_as_a_fresh_compile() {
+    let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let control = Control {
+        sampler: Sampler::Exact(crate::Draw::Types),
+        ..Control::default()
+    };
+    let compile = |edges: f64| {
+        CompiledStergm::new(
+            ModelInput::new(&spec, &[edges]),
+            None,
+            32,
+            Vec::new(),
+            [],
+            control,
+        )
+        .unwrap()
+    };
+    for edges in [-40.0, 1.0] {
+        let mut updated = compile(1e18);
+        let mut rng = Xoshiro256StarStar::seed_from_u64(7);
+        updated.step(&mut rng).unwrap();
+        assert_eq!(updated.network().n_edges(), 496);
+        updated.set_coefs(&[edges], None).unwrap();
+        let mut fresh = compile(edges);
+        let mut fresh_rng = rng.clone();
+        updated.step(&mut rng).unwrap();
+        fresh.step(&mut fresh_rng).unwrap();
+        assert_eq!(updated.draw_cache().n_restarts(), 2, "edges {edges}");
+        assert_eq!(
+            updated.network().edges(),
+            fresh.network().edges(),
+            "edges {edges}"
+        );
+    }
 }
 
 /// A replaced population gives the parts of a model compiled on it, bit for

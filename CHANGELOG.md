@@ -49,7 +49,8 @@ The first release.
   at 0 plays no part however large its statistic.
 - **The draw by types' code space** is the levels of the attributes the model reads, at most 2,048
   combinations (`Error::Unsupported` beyond, when the model is compiled or its control set), so its hazard
-  cache holds whatever the population.
+  cache holds whatever the population. Any change of the coefficients resets the cache, so an updated model
+  draws as a fresh compile with the same coefficients.
 - **Room to grow:** `Error`, `TermSpec`, `Sampler`, `Draw` and `StopControl` are non-exhaustive, as are the
   calibration's report types (`CalibrationReport`, `Flow`, `Candidate`): a new variant or field is not a
   breaking change.

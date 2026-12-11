@@ -421,7 +421,7 @@ fn exact_draws() {
 }
 
 /// Cached exact draws, through every path of the cache: the edges coefficient
-/// moving (shift), another coefficient changing (reset), the attributes
+/// moving and another coefficient changing (each a reset), the attributes
 /// changing (deg.tot redrawn) and nodes deleted and added.
 #[test]
 #[cfg_attr(
