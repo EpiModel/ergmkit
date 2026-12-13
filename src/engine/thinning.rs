@@ -132,8 +132,7 @@ pub(crate) fn draw_thinned(
     let n = network.n_nodes();
     let constant = parts.constant();
     let nodal = parts.nodal();
-    // a part that overflowed to NaN (+Inf minus +Inf) has no predictor to draw
-    // from; f64::max would skip it below and read the rest as -Inf
+    // f64::max skips NaN, so a part that overflowed to NaN is refused here
     if constant.is_nan() || bound.is_nan() || nodal.iter().chain(table).any(|x| x.is_nan()) {
         return Err(Error::Unsupported(
             "thinning: the linear predictor overflows (coefficients times attributes too large)",
@@ -154,8 +153,7 @@ pub(crate) fn draw_thinned(
             "thinning: the node weights are not valid",
         ));
     }
-    // subtract the largest nodal value so its weight is 1; reject any finite
-    // endpoint whose relative weight rounds to zero
+    // the largest nodal value gets weight 1; a finite one rounding to 0 is refused
     let node_weights: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
     if nodal
         .iter()
@@ -205,7 +203,7 @@ pub(crate) fn draw_thinned(
         if eta == f64::NEG_INFINITY {
             continue;
         }
-        // the log of the dyad's rate of candidates, as the rate's scale and weights give it
+        // the log of the dyad's candidate rate
         let log_bound =
             log_candidate_scale + (nodal[i as usize] - max_nodal) + (nodal[j as usize] - max_nodal);
         // the bound is at least the hazard, up to rounding
