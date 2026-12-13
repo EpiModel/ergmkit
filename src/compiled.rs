@@ -84,8 +84,8 @@ pub enum Sampler {
     /// non-edges of the previous network. Needs a dyad-independent persistence
     /// model. The sampler for such models outside parity: it targets the
     /// step's distribution and spends no proposals on persistence, so it can
-    /// need fewer than tergm's chain; [`CompiledStergm::calibrate`] measures
-    /// how many a model needs.
+    /// need fewer than tergm's chain. When formation uses a chain,
+    /// [`CompiledStergm::calibrate`] estimates its number of proposals.
     Separable,
     /// A fresh exact draw from the formation model at every step, for a
     /// duration-1 network: no persistence model, and a dyad-independent
