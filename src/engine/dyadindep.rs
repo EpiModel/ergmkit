@@ -11,10 +11,8 @@
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
 //! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
 //! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
-//! `draw_dyadindep` draws without one). Given the same history of calls, the
-//! draws are the same, cached or not. After a shift of the coefficients, a
-//! cached predictor is the old one plus the shift, which can differ from a
-//! fresh one in its last bits: a cache made anew then may draw differently.
+//! `draw_dyadindep` draws without one). The cache is reset whenever the
+//! coefficients change, so a cached draw is the same as one without the cache.
 
 use crate::compile::pair::NodePair;
 use crate::compile::term::Term;
@@ -24,8 +22,8 @@ use crate::{Attributes, Coefs, Dyad, Error, Model};
 use rand::{Rng, RngExt};
 use rand_distr::Exp1;
 
-/// The most node codes a draw by types handles: its hazard tables have one
-/// cell per pair of codes, two tables of 32 MiB at 2048 codes.
+/// The most node codes a draw by types handles: its hazard table has one
+/// cell per pair of codes, 32 MiB at 2048 codes.
 pub(crate) const MAX_CODES: usize = 2048;
 
 /// The code space of `model`'s node codes: the number of levels of each
@@ -158,11 +156,8 @@ impl Types {
 ///
 /// Valid while the coefficients and the code space (the attributes' levels) are
 /// unchanged, so the attributes and the population can change freely between
-/// draws. When only the coefficients of constant terms change (terms whose
-/// change is the same for every pair, like edges under EpiModel's
-/// `edges_correct()`), the cached linear predictors are shifted instead of
-/// recomputed; any other change resets the cache. At most [`MAX_CODES`] codes:
-/// two tables of `n_codes^2` doubles, 32 MiB each.
+/// draws; any change of the coefficients resets it. At most [`MAX_CODES`]
+/// codes: a table of `n_codes^2` doubles, 32 MiB.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawCache {
     state: Option<CacheState>,
@@ -181,92 +176,28 @@ struct CacheState {
 /// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
 /// once rather than at every draw.
 ///
-/// - `hazards` and `eta`, per pair of codes in both orders
-///   (`n_codes x n_codes`): the hazard and the linear predictor (-Inf for
-///   structural zeros), NaN until the pair is evaluated.
-/// - `change0` and `constant`, per statistic, once `any_pair_evaluated`: the
-///   change at the first pair evaluated, and whether every pair evaluated
-///   since had the same one. A change of the coefficients of constant
-///   statistics alone shifts the table rather than resetting it.
+/// `hazards`, per pair of codes in both orders (`n_codes x n_codes`): the
+/// hazard of a dyad between nodes of those codes, NaN until the pair is
+/// evaluated.
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
     hazards: Vec<f64>,
-    eta: Vec<f64>,
-    change0: Vec<f64>,
-    constant: Vec<bool>,
-    any_pair_evaluated: bool,
 }
 
 impl HazardTable {
-    /// An empty table over `n_codes` codes (at most [`MAX_CODES`]), for
-    /// `n_coefs` coefficients.
-    fn new(n_codes: usize, n_coefs: usize) -> Self {
+    /// An empty table over `n_codes` codes (at most [`MAX_CODES`]).
+    fn new(n_codes: usize) -> Self {
         debug_assert!(n_codes <= MAX_CODES, "a code space checked by code_space");
         Self {
             n_codes,
             hazards: vec![f64::NAN; n_codes * n_codes],
-            eta: vec![f64::NAN; n_codes * n_codes],
-            change0: vec![0.0; n_coefs],
-            constant: vec![false; n_coefs],
-            any_pair_evaluated: false,
-        }
-    }
-
-    /// The shift of the linear predictors from `old` to `new` coefficients, if
-    /// only constant terms changed (and stay finite).
-    #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
-    fn shift(&self, old: &[f64], new: &[f64]) -> Option<f64> {
-        let mut shift = 0.0;
-        for (i, (&o, &c)) in old.iter().zip(new).enumerate() {
-            if c == o {
-                continue;
-            }
-            if !self.any_pair_evaluated || !self.constant[i] || !c.is_finite() || !o.is_finite() {
-                return None;
-            }
-            shift += (c - o) * self.change0[i];
-        }
-        Some(shift)
-    }
-
-    /// Adds `shift` to the cached linear predictors: equal to fresh ones up
-    /// to rounding, not bit for bit.
-    fn apply_shift(&mut self, shift: f64) {
-        let n = self.n_codes;
-        for i in 0..n {
-            for j in i..n {
-                let eta = self.eta[i * n + j];
-                if eta.is_nan() || eta == f64::NEG_INFINITY {
-                    continue;
-                }
-                let eta = eta + shift;
-                let h = log1p_exp(eta);
-                self.eta[i * n + j] = eta;
-                self.eta[j * n + i] = eta;
-                self.hazards[i * n + j] = h;
-                self.hazards[j * n + i] = h;
-            }
         }
     }
 
     /// The cell of the pair of codes `a` and `b`, in that order.
     fn cell(&self, a: u16, b: u16) -> usize {
         usize::from(a) * self.n_codes + usize::from(b)
-    }
-
-    /// Records a newly evaluated pair's changes in the constant-term flags.
-    #[allow(clippy::float_cmp)] // exact comparisons: the cache serves exactly the same inputs only
-    fn note_changes(&mut self, changes: &[f64]) {
-        if self.any_pair_evaluated {
-            for ((constant, &c0), &c) in self.constant.iter_mut().zip(&self.change0).zip(changes) {
-                *constant &= c == c0;
-            }
-        } else {
-            self.change0.copy_from_slice(changes);
-            self.constant.fill(true);
-            self.any_pair_evaluated = true;
-        }
     }
 }
 
@@ -278,28 +209,16 @@ impl DrawCache {
     }
 
     /// The table for a draw with `coefs` over the code space `radix`, after
-    /// keeping, shifting or resetting the cache.
+    /// keeping or resetting the cache.
     fn prepare(&mut self, coefs: &[f64], radix: &[usize], n_codes: usize) -> &mut HazardTable {
-        let same_bits =
-            |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
-        let keep = match &mut self.state {
-            Some(CacheState {
-                coefs: old,
-                radix: old_radix,
-                table,
-            }) if old.len() == coefs.len() && *old_radix == radix => {
-                if same_bits(old, coefs) {
-                    true
-                } else if let Some(shift) = table.shift(old, coefs) {
-                    table.apply_shift(shift);
-                    old.copy_from_slice(coefs);
-                    true
-                } else {
-                    false
-                }
-            }
-            _ => false,
+        let same_bits = |a: &[f64], b: &[f64]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
         };
+        let keep = matches!(
+            &self.state,
+            Some(CacheState { coefs: old, radix: old_radix, .. })
+                if same_bits(old, coefs) && *old_radix == radix
+        );
         if !keep {
             #[cfg(test)]
             {
@@ -308,7 +227,7 @@ impl DrawCache {
             self.state = Some(CacheState {
                 coefs: coefs.to_vec(),
                 radix: radix.to_vec(),
-                table: HazardTable::new(n_codes, coefs.len()),
+                table: HazardTable::new(n_codes),
             });
         }
         &mut self.state.as_mut().expect("the state set above").table
@@ -415,10 +334,7 @@ fn draw(
         let eta = coefs.eta(&changes);
         let h = log1p_exp(eta);
         if let Some(t) = table.as_deref_mut() {
-            t.note_changes(&changes);
             let (ab, ba) = (t.cell(code_a, code_b), t.cell(code_b, code_a));
-            t.eta[ab] = eta;
-            t.eta[ba] = eta;
             t.hazards[ab] = h;
             t.hazards[ba] = h;
         }
