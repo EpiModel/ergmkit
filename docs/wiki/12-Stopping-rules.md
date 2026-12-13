@@ -90,8 +90,9 @@ population that does not change.
 | `Separable` | the formation chain over y₀'s non-edges (persistence is drawn exactly); none if every formation term is dyad-independent (formation is drawn exactly too) |
 | `Exact(_)` | none: the network is drawn afresh |
 
-The separable step needs fewer proposals than tergm's chain: it spends none on y₀'s edges, and persistence is
-exact. On the main network above, it needs half as many (section 3).
+The separable step can need fewer proposals than tergm's chain: it spends none on y₀'s edges, and persistence
+is exact. How many fewer depends on the model and is measured: on the main network above, half as many at
+10k, and as many at 100k with 4,000 replicates (section 3).
 
 ## 3. Measuring c: the calibration
 

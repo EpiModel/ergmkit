@@ -91,7 +91,8 @@ tergm's chain stays the sampler for parity.
 **Validated** one step at a time from an EpiModel HIV model's networks at 10k and 100k, 400–1,000 steps per
 method:
 - dissolutions match their exact expectation for every method, tergm's chain included;
-- formation needs half the proposals of tergm's chain: 0.5 per node is enough.
+- on the main network at 10k, formation needed half the proposals of tergm's chain (0.5 per node against
+  1); at 100k with more replicates, the same (1 per node). A calibration measures it for a given model.
 
 ## Node churn
 
