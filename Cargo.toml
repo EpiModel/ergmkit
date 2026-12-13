@@ -9,7 +9,7 @@ license = "GPL-3.0-only"
 repository = "https://github.com/EpiModel/ergmkit"
 keywords = ["ergm", "stergm", "network", "mcmc", "epidemiology"]
 categories = ["science", "simulation"]
-exclude = [".github/"]
+exclude = [".github/", "scripts/"]
 
 [features]
 # Serialize and Deserialize for the model specs (`spec`), the controls and the

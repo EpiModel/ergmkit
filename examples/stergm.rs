@@ -1,9 +1,9 @@
 //! A STERGM with an age-group mixing term, one year of weekly steps (the README's example).
 
+use ergmkit::rand::SeedableRng;
 use ergmkit::{
     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
 };
-use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 fn main() {

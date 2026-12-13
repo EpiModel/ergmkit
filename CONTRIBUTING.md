@@ -12,7 +12,12 @@ cargo test --features serde                                  # internal, distrib
 cargo test --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 cargo package --locked                                       # what a release would upload builds on its own
+./scripts/check-quickstart.sh                                # the quick-starts, in a crate of their own
 ```
+
+The doctests and examples see ergmkit's own dependencies, so they compile an import a user could not make
+(`use rand::...` without `rand` as a dependency). `scripts/check-quickstart.sh` builds the README's and the
+crate docs' quick-starts in a fresh crate with only the dependencies the README documents.
 
 `cargo package --locked` warns when `Cargo.lock` holds a yanked version, and CI fails on that warning: refresh
 the entry with `cargo update -p <crate>` rather than releasing against a version users can no longer resolve.

@@ -54,6 +54,8 @@ jobs:
         run: |
           cargo package --locked 2>&1 | tee "$RUNNER_TEMP/package.log"
           if grep -qi yanked "$RUNNER_TEMP/package.log"; then echo "Cargo.lock holds a yanked version"; exit 1; fi
+      # the quick-starts build in a crate with only the documented dependencies
+      - run: ./scripts/check-quickstart.sh
 
   msrv:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
