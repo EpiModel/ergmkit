@@ -178,6 +178,49 @@ fn only_steps_with_proposals_are_calibrated() {
     }
 }
 
+/// The separable step's candidates share the reference's dissolutions, so
+/// they never decide: on a complete network, where the formation chain has
+/// nothing to form, the dissolutions are reported but nothing is tested, no
+/// candidate passes and there is no recommendation.
+#[test]
+fn separable_dissolutions_alone_recommend_nothing() {
+    let n = 16u32;
+    let complete: Vec<Dyad> = (0..n)
+        .flat_map(|i| (i + 1..n).map(move |j| Dyad::new(i, j)))
+        .collect();
+    let formation = ModelSpec::new(vec![], vec![TermSpec::Concurrent]);
+    let persistence = ModelSpec::new(vec![], vec![TermSpec::Edges]);
+    let control = Control {
+        sampler: Sampler::Separable,
+        ..Control::default()
+    };
+    let model = CompiledStergm::new(
+        ModelInput::new(&formation, &[0.0]),
+        Some(ModelInput::new(&persistence, &[-100.0])),
+        n,
+        vec![],
+        complete,
+        control,
+    )
+    .unwrap();
+    let calibration = Calibration {
+        replicates: 4,
+        ..Calibration::default()
+    };
+    let report = model
+        .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(6))
+        .unwrap();
+    let names: Vec<&str> = report.flows.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["formation: concurrent", "dissolution: edges"]);
+    // every edge dissolves: the dissolutions are summarized, not tested
+    assert!((report.flows[1].mean - 120.0).abs() < 1e-9, "{report:?}");
+    assert!(report.flows.iter().all(|f| !f.tested), "{:?}", report.flows);
+    assert_eq!(report.candidates.len(), calibration.ladder.len());
+    assert!(report.candidates.iter().all(|c| !c.passes), "{report:?}");
+    assert_eq!(report.threshold, None);
+    assert_eq!(report.per_node, None);
+}
+
 /// The flows of a step of `~ edges + concurrent` / `~ edges` from `y0` to
 /// `y1`, by counting: formations, the change of `concurrent` from y0 to
 /// y0 | y1, dissolutions.
