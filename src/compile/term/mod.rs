@@ -99,9 +99,10 @@ pub(crate) trait Term: Debug + Send + Sync {
         f64::INFINITY
     }
 
-    /// Whether the term's part of eta is finite at every dyad of `attributes`
-    /// with `coefs`, or -Inf only where a -Inf coefficient puts a structural
-    /// zero: a numeric term's statistic times its coefficient can overflow.
+    /// A sufficient check that the term's part of eta is finite at every dyad
+    /// of `attributes` with `coefs` (or -Inf where a -Inf coefficient puts a
+    /// structural zero): true certifies it, false may only mean a conservative
+    /// bound overflowed.
     fn is_representable(&self, _attributes: &Attributes, _coefs: &[f64]) -> bool {
         true
     }

@@ -19,12 +19,11 @@
 //!   is an edge, which happens with probability `1 - exp(-mu_ij) = p_ij`.
 //!
 //! The weights are computed as `exp(a_i - max a)`, the factor `exp(2 max a)`
-//! moved into `exp(c + B)`, and the rate in log space: a large constant that
-//! cancels large nodal values leaves every weight representable. A draw in
-//! which a node of finite `a_i` would still get a weight of 0 is refused. The
-//! scale `c + B + 2 max a` is raised by a bound on the rounding error of these
-//! sums, so that it stays above every dyad's eta as computed: coefficients so
-//! large that the error would matter make the rate too large, and are refused.
+//! moved into `exp(c + B)`, and the rate in log space, which protects against a
+//! common offset of the nodal values: a draw in which a node of finite `a_i`
+//! still gets a weight of 0 is refused. The scale is raised by a bound on its
+//! rounding error, so that it stays above every dyad's eta as computed
+//! (`dev/thinning-roundoff.md`).
 //!
 //! Cost: `O(n_nodes + candidates)`, the candidates about
 //! `exp(B) / mean(exp(T + r))` times the edges. There is no grouping of the
@@ -117,7 +116,7 @@ pub(crate) fn draw_thinned(
         .all(|(term, range)| term.is_representable(attributes, &coefs.values()[range]))
     {
         return Err(Error::Unsupported(
-            "thinning: a numeric term's statistic times its coefficient overflows",
+            "thinning: a numeric term's statistic times its coefficient may overflow",
         ));
     }
     // the bound of T + r: the table's largest cell, and the remainder's bounds
@@ -144,8 +143,6 @@ pub(crate) fn draw_thinned(
         network.clear();
         return Ok(0);
     }
-    // the weights are scaled by exp(-max a): the largest is 1, none underflows
-    // because a large constant cancels large nodal values
     let max_nodal = nodal.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     // no node can have an edge: every nodal value is -Inf
     if max_nodal == f64::NEG_INFINITY {
@@ -157,26 +154,24 @@ pub(crate) fn draw_thinned(
             "thinning: the node weights are not valid",
         ));
     }
-    let w: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
-    // a finite nodal value whose weight rounds to 0 would never be proposed
+    // subtract the largest nodal value so its weight is 1; reject any finite
+    // endpoint whose relative weight rounds to zero
+    let node_weights: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
     if nodal
         .iter()
-        .zip(&w)
+        .zip(&node_weights)
         .any(|(&a, &weight)| a.is_finite() && weight == 0.0)
     {
         return Err(Error::Unsupported(
             "thinning: the nodal values span too wide a range to draw every node",
         ));
     }
-    let total: f64 = w.iter().sum();
-    // log of the scale of the candidates' rates, exp(c + B) exp(2 max a): a
-    // large constant cancels the nodal scale first, so B is not rounded away,
-    // and the bound is raised by the rounding error any order of these sums
-    // can make, so that it stays above every dyad's eta as computed
-    let log_c = ((constant + max_nodal) + max_nodal)
+    let total: f64 = node_weights.iter().sum();
+    // cancel the nodal offset before adding the dyadic bound
+    let log_candidate_scale = ((constant + max_nodal) + max_nodal)
         + bound
         + rounding_slack(model, parts, attributes, max_nodal);
-    let log_rate = log_c + 2.0 * total.ln() - std::f64::consts::LN_2;
+    let log_rate = log_candidate_scale + 2.0 * total.ln() - std::f64::consts::LN_2;
     // before the network is cleared: the error leaves it as it was
     let n_dyads = f64::from(n) * (f64::from(n) - 1.0) / 2.0;
     if log_rate.is_nan() || log_rate > (MAX_CANDIDATES_PER_DYAD * n_dyads).ln() {
@@ -185,7 +180,7 @@ pub(crate) fn draw_thinned(
         ));
     }
     let rate = log_rate.exp();
-    let alias = WeightedAliasIndex::new(w)
+    let alias = WeightedAliasIndex::new(node_weights)
         .map_err(|_| Error::Unsupported("thinning: the node weights are not valid"))?;
     network.clear();
     // no degrees: the terms that read them have no split, so never get here
@@ -211,7 +206,8 @@ pub(crate) fn draw_thinned(
             continue;
         }
         // the log of the dyad's rate of candidates, as the rate's scale and weights give it
-        let log_bound = log_c + (nodal[i as usize] - max_nodal) + (nodal[j as usize] - max_nodal);
+        let log_bound =
+            log_candidate_scale + (nodal[i as usize] - max_nodal) + (nodal[j as usize] - max_nodal);
         // the bound is at least the hazard, up to rounding
         let accept = (log1p_exp(eta).ln() - log_bound).exp().min(1.0);
         if rng.random_bool(accept) && !network.contains(dyad) {
@@ -221,15 +217,9 @@ pub(crate) fn draw_thinned(
     Ok(candidates)
 }
 
-/// An upper bound on the rounding error of a dyad's eta, or of the scale of
-/// the candidates' rates, summed in any order, for the dyads whose eta can
-/// come near the bound. Let `M` be the magnitude of the bound's own terms: the
-/// constant, twice the largest nodal value, the table's largest cell and the
-/// remainder's finite bounds. A dyad with a term much larger than `M` in
-/// magnitude has an eta far below the bound, so a near dyad's terms sum to at
-/// most a few `M` in magnitude: a very negative cell or nodal value, which
-/// cannot raise the bound, does not widen it. Each sum rounds once per term
-/// added, and the two sums compared make it twice.
+/// What the candidates' scale is raised by so that it stays above every
+/// dyad's eta as computed, whatever the order of either sum; the derivation is
+/// in `dev/thinning-roundoff.md`.
 fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_nodal: f64) -> f64 {
     let coefs = parts.coefs();
     let table_largest = parts
@@ -247,9 +237,16 @@ fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_
         .map(|(term, range)| term.eta_bound(attributes, &coefs.values()[range]).abs())
         .filter(|magnitude| magnitude.is_finite())
         .sum();
+    // M, the magnitude of the bound's own terms
     let magnitude =
         parts.constant().abs() + 2.0 * max_nodal.abs() + table_magnitude + residual_magnitude;
-    let n_additions = (model.len() + 4) as f64;
-    // a near dyad's terms: at most about 4 M in magnitude
-    2.0 * n_additions * f64::EPSILON * 4.0 * magnitude
+    // N1 + N2, the terms of a dyad's eta and the operations of its bound
+    let n_operations = (2 * model.len() + 12) as f64;
+    let unit_roundoff = f64::EPSILON / 2.0;
+    1.03 * unit_roundoff * n_operations * (magnitude + MAX_NODAL_GAP)
 }
+
+/// The most two nodes' nodal values can fall below the largest, `G` in
+/// `dev/thinning-roundoff.md`: a weight `exp(a_i - max a)` underflows to 0
+/// below -745.2, and such a node is refused.
+const MAX_NODAL_GAP: f64 = 1491.0;

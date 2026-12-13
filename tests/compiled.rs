@@ -690,7 +690,7 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
 
 /// A large intercept that cancels large nodal values, either way, is drawn at
 /// the dyads' probability, 1/2 here, by thinning and by a separable step's
-/// formation: the node weights once underflowed to 0 and the draw was empty.
+/// formation.
 #[test]
 fn a_cancelling_intercept_is_drawn_at_its_probability() {
     let spec = ModelSpec::new(
@@ -733,8 +733,7 @@ fn a_cancelling_intercept_is_drawn_at_its_probability() {
 /// A matching term beside a cancelling intercept keeps its share of the bound:
 /// `edges + nodecov(x) + nodematch(group)` with every dyad at eta 4 is drawn at
 /// logistic(4) when the coefficients' rounding is small, and refused, with the
-/// network as it was, when it could exceed the bound (coefficients near 1e18,
-/// where adding the bound to the constant first once rounded it away).
+/// network as it was, when it could exceed the bound (coefficients near 1e18).
 #[test]
 fn a_bound_beside_a_cancelling_intercept_is_kept() {
     let spec = ModelSpec::new(
@@ -802,10 +801,8 @@ fn thinning_step(
     (result, model.network().edges().to_vec())
 }
 
-/// Nodal values that overflow to NaN (1e308 times 4 minus 1e308 times 4) are
-/// refused with the network as it was, where they once read as every nodal
-/// value -Inf and emptied the network; nodal values that are all -Inf do
-/// empty it.
+/// Nodal values that overflow (1e308 times 4 minus 1e308 times 4) are refused
+/// with the network as it was; nodal values that are all -Inf empty it.
 #[test]
 fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
     let spec = ModelSpec::new(
@@ -827,8 +824,7 @@ fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
 
 /// A numeric term with coefficient 0 plays no part, however large its
 /// statistic: `absdiff(x, pow = 2)` at 0 with x in {0, 1e200} draws the same
-/// edges, seed for seed, as with x in {0, 1}, where its square once overflowed
-/// and 0 times Inf accepted every candidate. With a nonzero coefficient, the
+/// edges, seed for seed, as with x in {0, 1}. With a nonzero coefficient, the
 /// overflow is refused with the network as it was, whatever the sign.
 #[test]
 fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
@@ -878,7 +874,7 @@ fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
 
 /// A very negative table cell, which cannot raise the bound, does not widen
 /// it: `nodemix(group)` at `[0, 0, -1e18]` with every node in group A is drawn
-/// at probability 1/2, where the cell's size once made the rate too large.
+/// at probability 1/2.
 #[test]
 fn a_very_negative_table_cell_does_not_widen_the_bound() {
     let spec = ModelSpec::new(
