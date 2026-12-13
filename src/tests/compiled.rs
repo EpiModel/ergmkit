@@ -490,9 +490,7 @@ fn a_replaced_population_keeps_the_hazards() {
 }
 
 /// After `set_coefs`, the draw by types samples as a model compiled with the
-/// new coefficients, bit for bit with the same seed, even where shifting the
-/// cached predictor by the change would have lost it: 1e18 + (-40 - 1e18)
-/// rounds to 0, a probability of 1/2 instead of about 4e-18.
+/// new coefficients, bit for bit with the same seed, from edges at 1e18.
 #[test]
 fn new_coefficients_draw_as_a_fresh_compile() {
     let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);

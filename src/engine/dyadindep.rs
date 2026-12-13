@@ -156,10 +156,8 @@ impl Types {
 ///
 /// Valid while the coefficients and the code space (the attributes' levels) are
 /// unchanged, so the attributes and the population can change freely between
-/// draws; any change of the coefficients resets it. Shifting the cached
-/// predictors instead could round a large old predictor plus a large shift to
-/// a different value than a fresh evaluation. At most [`MAX_CODES`] codes: a
-/// table of `n_codes^2` doubles, 32 MiB.
+/// draws; any change of the coefficients resets it. At most [`MAX_CODES`]
+/// codes: a table of `n_codes^2` doubles, 32 MiB.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawCache {
     state: Option<CacheState>,
