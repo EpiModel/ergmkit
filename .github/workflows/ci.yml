@@ -48,8 +48,12 @@ jobs:
       - run: cargo doc --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
-      # what a release would upload builds on its own
-      - run: cargo package
+      # what a release would upload builds on its own, from no yanked dependency
+      - name: cargo package
+        shell: bash
+        run: |
+          cargo package --locked 2>&1 | tee "$RUNNER_TEMP/package.log"
+          if grep -qi yanked "$RUNNER_TEMP/package.log"; then echo "Cargo.lock holds a yanked version"; exit 1; fi
 
   msrv:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}

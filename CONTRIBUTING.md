@@ -11,8 +11,11 @@ cargo clippy --all-targets -- -D warnings                    # without serde
 cargo test --features serde                                  # internal, distribution, digest and public-API tests
 cargo test --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
-cargo package                                                # what a release would upload builds on its own
+cargo package --locked                                       # what a release would upload builds on its own
 ```
+
+`cargo package --locked` warns when `Cargo.lock` holds a yanked version, and CI fails on that warning: refresh
+the entry with `cargo update -p <crate>` rather than releasing against a version users can no longer resolve.
 
 Add `-j1` on small machines. The tests are compiled with optimizations (`[profile.test]` in `Cargo.toml`) and
 run in about 15 seconds once built. The minimum supported Rust version is 1.85 (`cargo check --all-targets --features serde`
