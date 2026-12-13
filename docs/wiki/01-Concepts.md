@@ -58,7 +58,7 @@ A model is **compiled** once for a simulation: its specs, their coefficients, th
 network become a model that keeps its precomputed parts, attributes and network between steps. Between steps
 it takes new coefficients and the population again (its nodes' attributes and the network), and its
 **controls** say how it steps: tergm's chain, the separable step or an exact draw, and how many proposals.
-This is Stan's layout: a language (the spec), a compiled model, and bindings that only call it. A one-call
+This is Stan's layout: a language (the spec), a compiled model, and callers that only call it. A one-call
 simulation is a model compiled, stepped and dropped.
 → [The time step](05-Time-step.md); inside: [The linear predictor in parts](04-Linear-predictor-parts.md),
 [Code walkthrough](11-Code-walkthrough.md)
@@ -66,9 +66,9 @@ simulation is a model compiled, stepped and dropped.
 ## Models as data
 
 A **model spec** describes a model without data: its attributes and their levels, its terms, its structural
-zeros. It is the only way to define a model. Bindings build specs from their own syntax (the R package from
-ergm formulas); ergmkit validates them, names their statistics as ergm does, and compiles them.
-→ [Specs and bindings](07-Specs-and-bindings.md)
+zeros. It is the only way to define a model, from Rust or as JSON. ergmkit validates it, orders its
+statistics (one coefficient each, in that order), names them as ergm does, and compiles it.
+→ [Model specs](07-Model-specs.md)
 
 ## Reproducible chains
 

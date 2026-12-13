@@ -3,8 +3,7 @@
 **Concept.** What happens in the code when a model is compiled, stepped and changed between steps, call by
 call. The public API is the spec and the compiled model (`src/spec.rs`, `src/compiled.rs`); everything they
 call is crate-private: `src/compile/` holds what a model is made of, `src/engine/` the algorithms that run on
-it. Paths are relative to the crate. Each binding's own calls are in its documentation (for R, the
-[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
+it. Paths are relative to the crate.
 [Data structures](14-Data-structures.md) draws what these calls build.
 
 The example: an EpiModel-like main network, `~ edges + nodematch("age.grp", diff = TRUE) +
@@ -13,23 +12,23 @@ stepped once a week.
 
 ## 1. Compiling a model
 
-### What a binding hands the crate
+### What a caller hands the crate
 
-A binding turns its own syntax into the crate's inputs, then calls `CompiledStergm::new`:
+A caller builds the crate's inputs, then calls `CompiledStergm::new`:
 - **two `ModelSpec`s,** formation and persistence: the terms, every level kept, and each attribute's levels
   (for an ergm formula, its sorted unique values, as ergm takes them). With the `serde` feature a spec reads
   from JSON: `TermSpec` goes through `RawTerm`, which refuses unknown fields;
-- **their coefficients,** one per statistic of each spec, as `ModelInput`s;
+- **their coefficients,** one per statistic of each spec, in the spec's order, as `ModelInput`s;
 - **`Columns`:** `(name, column)` pairs, one per attribute the specs declare. A categorical attribute's raw
   values are coded into its levels (`AttributeColumn::Codes`), a numeric one is passed as is
-  (`AttributeColumn::Values`). Coding raw values is the binding's job, since value types are language
-  specific ([Specs and bindings](07-Specs-and-bindings.md#bindings));
+  (`AttributeColumn::Values`). Coding raw values is the caller's job, since value types are language
+  specific ([Model specs](07-Model-specs.md#other-languages));
 - **the edges,** as `Dyad`s;
 - **a `Control`:** the sampler (`Sampler::Chain`, `Separable`, `Exact(Draw::Thinning)`, `Exact(Draw::Types)`)
   and the stopping rule (`StopControl`). With the `serde` feature it reads from JSON, a field left out taking
   its default: `{"sampler": "separable", "stop": {"per_node": 2.0}}`.
 
-The binding keeps the compiled model between calls, with what it needs to code later populations the same way
+The caller keeps the compiled model between steps, with what it needs to code later populations the same way
 (the attributes' names and levels).
 
 ### `CompiledStergm::new` in *src/compiled.rs*
@@ -177,7 +176,7 @@ A simulation changes the population and the coefficients between steps.
 | `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
-A binding codes the new population's columns with the levels it kept at compile time, then calls
+The caller codes the new population's columns with the levels it kept at compile time, then calls
 `replace_population` with them and the new network.
 
 ## 4. Calibrating the number of proposals
@@ -238,8 +237,8 @@ A term is a term of the language: it goes in the spec and in the crate together.
    - a spec with the term against the same model built by hand (*src/tests/spec.rs*), and its names in
      *tests/spec.rs*;
    - for a dyad-independent term, every dyad's probability under thinning (*src/tests/thinning.rs*);
-   - its change statistics against ergm's, in ergmkit-R's tests (`ModelSpec::change_stats` against
-     differences of ergm's `summary()`).
+   - its change statistics on small networks (`ModelSpec::change_stats`), against values computed by hand
+     or taken from differences of ergm's `summary()`.
 
 ## 6. What guards the chains
 

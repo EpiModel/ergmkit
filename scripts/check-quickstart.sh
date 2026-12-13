@@ -24,9 +24,9 @@ extract() {
     }' "$2"
 }
 
-# the first rust block of the README's "## Example" section
+# the first rust block of the README's "## Quick start" section
 readme_block=$(extract '
-  /^## Example$/ { found = 1; next }
+  /^## Quick start$/ { found = 1; next }
   found && !inside && /^## / { exit }
   found && !inside && /^```rust$/ { inside = 1; next }
   inside && /^```$/ { closed = 1; exit }

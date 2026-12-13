@@ -15,86 +15,7 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
   steps of a long reference, each read at a ladder of smaller numbers on the way, compared on their
   formations and dissolutions by paired equivalence tests ([Stopping rules](docs/wiki/12-Stopping-rules.md)).
 
-**One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
-formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
-time step. Between steps, the compiled model takes new coefficients and the population (its nodes' attributes
-and the network), and recomputes the precomputed parts that depend on them. How it steps is its `Control`:
-
-| setting | values |
-|---|---|
-| `sampler` (`Sampler`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
-| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
-| `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
-
-[Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
-
-| case | `sampler` | `stop` |
-|---|---|---|
-| parity with tergm | `Chain` | `Tergm` (the default) |
-| a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
-| a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
-| duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
-| duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
-
-c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
-
-The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
-through the code.
-
-ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
-terms, the coefficients of an ergm or tergm fit mapped by name, the same distribution. Its STERGM step matches
-tergm's statistically (formation statistics, degree distributions, partnership durations, formation and
-dissolution counts, over many replicates), in a fraction of the time.
-
-Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `nodemix`, `concurrent` and
-`degrange`, `isolates`, `nodecov`, `absdiff`, in undirected networks. Coefficients come from fits made with
-ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
-
-**Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
-their levels in code order. It is the language-agnostic description bindings build, JSON with the `serde`
-feature (see [The model spec](#the-model-spec-json) below). It gives ergm's names of its statistics, so a fit's
-coefficients map onto it by name (`coefs_by_name`), and its change statistics on a network (`change_stats`).
-The `Control` and the calibration's settings are data too with that feature, and its report writes, so a
-binding can save how a run was made.
-
-**The R package** is [ergmkit-R](https://github.com/EpiModel/ergmkit-R) (package `ergmkit`): ergm
-formulas and fits become specs, and compiled models take and return edgelists. It stops at statnet:
-applications built on it live elsewhere.
-
-**Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
-at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
-models, the network steps then run 8 to 9 times faster than with tergm.
-
-**Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
-the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
-fixed order. Across platforms, ergmkit versions and dependency updates, chains are statistically equivalent, not
-bit-identical: they sample the same distributions. Logarithms, exponentials and powers are std's, which call the
-platform's math library, and a new `rand` or `rand_distr` may change the values of its draws. The statistical
-tests (exact distributions on small networks, the exact draws' edge probabilities) check the distributions on
-Linux, macOS and Windows.
-
-`src/tests/golden.rs` and `tests/compiled.rs` record digests of tergm's step and of the draw by types, on Linux
-x86-64. They are regression tests: a refactor meant to leave the chains alone is checked by equality, and a
-change meant to alter them records new digests once the statistical tests pass
-([CONTRIBUTING.md](CONTRIBUTING.md)). Other platforms skip them.
-
-`erfc`, which std has no stable version of, comes from the `libm` crate. `libm` serves for nothing else: its
-README advises depending on it only for what std lacks.
-
-Three dependencies, `rand` and `rand_distr` (the draws), which bring `rand_core` and `num-traits`, and `libm`
-(for `erfc`); `serde` optional. The generator is the caller's: any `rand::Rng`. No `unsafe`.
-
-```sh
-cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
-cargo clippy -j1 --all-targets --features serde  # pedantic lints, clean
-cargo doc --open                                 # the public API
-cargo doc --open --document-private-items        # with the internals
-```
-
-Use `-j1` on small machines. [CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs, and what a change
-to the recorded chains needs.
-
-## Example
+## Quick start
 
 `examples/stergm.rs`, one year of weekly steps. Any generator that implements ergmkit's re-exported
 `rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
@@ -153,14 +74,91 @@ for _ in 0..52 {
 println!("{} edges", model.network().n_edges());
 ```
 
-The crate holds no particular project's models: an application writes its own specs, or has a binding build
-them from a formula.
+The crate holds no particular project's models: an application writes its own specs, in Rust or as JSON.
+
+## Overview
+
+**One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
+formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
+time step. Between steps, the compiled model takes new coefficients and the population (its nodes' attributes
+and the network), and recomputes the precomputed parts that depend on them. How it steps is its `Control`:
+
+| setting | values |
+|---|---|
+| `sampler` (`Sampler`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
+| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
+| `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
+
+[Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
+
+| case | `sampler` | `stop` |
+|---|---|---|
+| parity with tergm | `Chain` | `Tergm` (the default) |
+| a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
+| a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
+| duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
+| duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
+
+c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
+
+The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
+through the code.
+
+ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
+terms, the coefficients of an ergm or tergm fit (one per statistic, in the spec's order), the same
+distribution. Its STERGM step matches tergm's statistically (formation statistics, degree distributions,
+partnership durations, formation and dissolution counts, over many replicates), in a fraction of the time.
+
+Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `nodemix`, `concurrent` and
+`degrange`, `isolates`, `nodecov`, `absdiff`, in undirected networks. Coefficients come from fits made with
+ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
+
+**Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
+their levels in code order; JSON with the `serde` feature (see [The model spec](#the-model-spec-json) below).
+Its statistics come in the order of its terms, and a model takes one coefficient per statistic, in that order
+(`ModelInput`). It also gives ergm's names of its statistics (`names`, and `coefs_by_name` to look
+coefficients up by them) and its change statistics on a network (`change_stats`). The `Control` and the
+calibration's settings are data too with that feature, and its report writes, so a run can be saved with how
+it was made.
+
+**Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
+at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
+models, the network steps then run 8 to 9 times faster than with tergm.
+
+**Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
+the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
+fixed order. Across platforms, ergmkit versions and dependency updates, chains are statistically equivalent, not
+bit-identical: they sample the same distributions. Logarithms, exponentials and powers are std's, which call the
+platform's math library, and a new `rand` or `rand_distr` may change the values of its draws. The statistical
+tests (exact distributions on small networks, the exact draws' edge probabilities) check the distributions on
+Linux, macOS and Windows.
+
+`src/tests/golden.rs` and `tests/compiled.rs` record digests of tergm's step and of the draw by types, on Linux
+x86-64. They are regression tests: a refactor meant to leave the chains alone is checked by equality, and a
+change meant to alter them records new digests once the statistical tests pass
+([CONTRIBUTING.md](CONTRIBUTING.md)). Other platforms skip them.
+
+`erfc`, which std has no stable version of, comes from the `libm` crate. `libm` serves for nothing else: its
+README advises depending on it only for what std lacks.
+
+Three dependencies, `rand` and `rand_distr` (the draws), which bring `rand_core` and `num-traits`, and `libm`
+(for `erfc`); `serde` optional. The generator is the caller's: any `rand::Rng`. No `unsafe`.
+
+```sh
+cargo test -j1 --features serde                  # internal, distribution, digest and public-API tests
+cargo clippy -j1 --all-targets --features serde  # pedantic lints, clean
+cargo doc --open                                 # the public API
+cargo doc --open --document-private-items        # with the internals
+```
+
+Use `-j1` on small machines. [CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs, and what a change
+to the recorded chains needs.
 
 ## The model spec (JSON)
 
-The format bindings exchange models in, and the only way to define a model; this crate is its reference
-(`src/spec.rs`). Bindings provide specs from their own model syntax, as the R package does from ergm formulas,
-and the crate validates them, names their statistics and compiles them.
+The format in which models are exchanged as data, and the only way to define a model; this crate is its
+reference (`src/spec.rs`). A spec built in Rust and one read from JSON are the same `ModelSpec`: the crate
+validates it, orders and names its statistics, and compiles it.
 
 `examples/spec-example.json` is the reference example: the spec of the ergm formula
 
@@ -217,8 +215,10 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 | `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 | `absdiff.age`, `absdiff0.5.age` |
 | `degrange` | `from` (at least 1; `to` is infinite) | 1 | `deg3+` |
 
-Every level is kept, so the example has 21 statistics. A fit's coefficients map onto them by name
-(`ModelSpec::coefs_by_name`, `offset()` stripped), and the levels it dropped get 0. `examples/spec.rs` reads the
+Every level is kept, so the example has 21 statistics, in the order of its terms and, within a term, of the
+table above. A model takes one coefficient per statistic, in that order. ergm's names help read and map a fit's
+coefficients: `ModelSpec::coefs_by_name` looks them up by name (`offset()` stripped), and the levels the fit
+dropped get 0. `examples/spec.rs` reads the
 file, maps coefficients by name and simulates a year of steps (`cargo run --example spec --features serde`);
 `tests/spec.rs` checks the file's names, its change statistics and its JSON round trip.
 
@@ -294,7 +294,7 @@ scripts/
   keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
   duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for
   dyad-dependent duration-1 models) or dropped.
-- **R:** the package ergmkit, in its own repository (ergmkit-R).
+- **Other languages:** ergmkit is also usable from R, through [ergmkit-R](https://github.com/EpiModel/ergmkit-R).
 - **Changes** between versions: `CHANGELOG.md`.
 
 ## Citing

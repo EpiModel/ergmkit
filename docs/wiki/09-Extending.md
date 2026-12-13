@@ -21,11 +21,13 @@ yet supported](#statnet-terms-not-yet-supported) says which terms could come nex
    checks (`validate`); its statistics' names, as ergm writes them (`names`), and their number (`n_stats_of`,
    which counts without writing the names); and its construction (`build`). `TermSpec` is non-exhaustive, so
    a new variant breaks no caller.
-4. **The binding:** its formula parser (ergmkit-R's, for R) maps ergm's arguments to the spec's fields.
-5. **Tests:** its change statistics against ergm's (`summary()` differences, in the R package), the names
-   against ergm's, and its exact draw's probabilities. `src/tests/parts.rs` (the parts against
-   `EtaDecomposition::residual`, every term evaluated at every toggle) is the test that catches a wrong
-   `split`, `add_node_etas` or `attributes`: add the term to its models.
+4. **Tests,** in the crate: a spec with the term against the same model built by hand (`src/tests/spec.rs`),
+   its number and order of statistics and their names (`tests/spec.rs`), its change statistics on small
+   networks (`ModelSpec::change_stats`, with expected values computed by hand or taken from ergm's
+   `summary()` differences, the compatibility target), and its exact draw's probabilities
+   (`src/tests/thinning.rs`). `src/tests/parts.rs` (the parts against `EtaDecomposition::residual`, every
+   term evaluated at every toggle) is the test that catches a wrong `split`, `add_node_etas` or `attributes`:
+   add the term to its models.
 
 **A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
 stays `None`, so it goes to the remainder.
@@ -147,12 +149,12 @@ formation model is scored on the network itself, so the step is an ERGM chain.
 - when networks feed each other's attributes, the order of resets is the caller's;
 - a population-size rule for the coefficients applies to both coefficient sets.
 
-## Bindings
+## Other languages
 
-Any language with a foreign-function interface can bind the crate: PyO3 for Python, or a small `ergmkit-capi`
-crate exporting a C ABI for Julia and others. A binding builds `ModelSpec`s (JSON) from its own syntax, codes
-its attribute values with the spec's levels, and calls a compiled model
-([Specs and bindings](07-Specs-and-bindings.md)).
+Any language with a foreign-function interface can call the crate: PyO3 for Python, or a small crate
+exporting a C ABI for Julia and others. It builds `ModelSpec`s (JSON) from its own syntax, codes its attribute
+values with the spec's levels, and calls a compiled model ([Model specs](07-Model-specs.md)). None of this
+changes the crate.
 
 ## Statnet terms not yet supported
 
@@ -177,24 +179,15 @@ parts are explained in [Terminology](01-Concepts.md#terminology-a-terms-shape-an
 | the degrees of i and j | remainder | the chain; also the separable step, when in the formation model | one term |
 | more of the network: partners, shared partners, edge ages, totals | remainder | the chain, as for degrees | new state in the step |
 
-"One term" means the five steps of [A statnet term](#a-statnet-term).
+"One term" means the four steps of [A statnet term](#a-statnet-term).
 
-### 1. Binding only
+### 1. No crate change
 
-These need changes to ergmkit-R only, not the crate.
-
-| Term | What it takes |
-|---|---|
-| `nodemain(attr)` | An alias of `nodecov`. |
-| `nodematch(keep = )` | ergm's old name for `levels` (by position). |
-| Attribute expressions: `nodecov(~ age^2)`, `nodefactor(~ race > 2)`, `nodematch(function(nw) ...)`, `nodefactor(c("race", "sex"))` | ergm's nodal attribute specs. The binding evaluates the expression into a column of its own. A compiled model keeps the expression and recomputes the column at each sync. This covers every term at once. |
-| Grouped levels: `nodefactor(levels = list(...))`, `nodemix(levels2 = <matrix>)` | A group's statistic is the sum of its cells' statistics. So the model is the ungrouped term, with each cell given its group's coefficient. The binding must then map one coefficient to several statistics. |
-| `Sum(formulas, label)` | The same mechanism. If the sum's statistics are A g, its coefficients θ act as Aᵀθ on g. |
-| `Label`, `I()`, `For()` | Parser only: rename, substitute, expand. |
-| `Offset(formula, coef, which)` | The inner terms, with the given coefficients merged into the coefficient vector. |
-| `~ Form(~ f) + Persist(~ g)`, `Diss(~ g)` | A tergm formula, split into the formation and persistence specs. `Diss` is `Persist` with its coefficients negated. A term outside the operators is evaluated on y itself ([section 4](#4-more-state-per-node)). |
-
-Two more become binding work later:
+Some statnet syntax is a rewriting of terms the crate has, done by whatever builds the spec and the
+coefficient vector: aliases (`nodemain` for `nodecov`), attribute expressions computed into a column of their
+own, grouped levels and `Sum` (the ungrouped term, each statistic given its group's coefficient), `Offset`,
+labels, and tergm's `Form`/`Persist`/`Diss` operators (the formation and persistence specs). The crate needs
+nothing new for them. Two more join them later:
 - `hamming`, once `edgecov` exists ([section 2](#2-dyad-independent-terms));
 - the curved terms, once `degree` exists ([section 3](#3-degree-terms)).
 
@@ -214,13 +207,13 @@ One term each. The statistic in the second column is summed over the edges.
 | `mm(A ~ B)` | mixing cells: A at one end, B at the other | table (joint types) | a term reading two attributes | See (b). |
 | `fuzzynodematch(attr, split, binary)` (EpiModel) | the number of venues the two ends share | remainder | a set-valued attribute, a new kind of column | venue-based mixing |
 | `edgecov(x)`, `dyadcov(x)` | x_ij | remainder | a dyadic covariate, a new kind of column ([above](#a-new-kind-of-attribute)) | `dyadcov` is `edgecov` on undirected networks. The column must be sparse, with a default value, and come with each population. |
-| `hamming(x, cov)` | cov_ij (1 − 2 x_ij) | | none: two `edgecov` terms with linked coefficients, in the binding | |
+| `hamming(x, cov)` | cov_ij (1 − 2 x_ij) | | none: two `edgecov` terms with linked coefficients | |
 | `F(~ f, ~ filter)`, `NodematchFilter(~ f, attr)`, `S(~ f, attrs)`, with a dyad-independent `f` | f, on the dyads the filter keeps | f's part if f and the filter are categorical, else the remainder | a term holding other terms, boxed in `AnyTerm` | |
 | `diff(attr, pow, dir, sign.action)` | x_i − x_j, by the ends' order | remainder | | See (c). |
 
 Notes:
 - **(a)** The constant part is computed on a two-node population ([`compute_constant`](../../src/compile/parts.rs)).
-- **(b)** `mm(~ A)` is `nodemix` and `mm(A ~ .)` is `nodefactor`: these two are binding only. With A ≠ B, ergm does
+- **(b)** `mm(~ A)` is `nodemix` and `mm(A ~ .)` is `nodefactor`: these two need no crate change. With A ≠ B, ergm does
   not symmetrize on undirected networks, so a cell depends on which end has the lower index.
 - **(c)** On undirected networks, `diff` depends on which end has the lower index, and ergm warns about it.
   `sign.action = "abs"` is `absdiff`.
@@ -243,7 +236,7 @@ negates it.
 | `concurrentties` | 1 if d ≥ 1 | |
 | `gwdegree(decay, fixed = TRUE)` | (1 − e^−decay)^d | |
 | `altkstar(lambda, fixed = TRUE)` | λ (1 − (1 − 1/λ)^d) | |
-| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with canonical parameters map(θ) (ergm's η(θ), not the crate's η). Binding only, once `degree` exists. |
+| `gwdegree`, `altkstar` with `fixed = FALSE`; `Curve()` | | Curved terms. ergm's statistics are degree counts, `degree(1:cutoff)`, with canonical parameters map(θ) (ergm's η(θ), not the crate's η). No crate change once `degree` exists. |
 
 ### 4. More state per node
 
@@ -321,13 +314,11 @@ parameters map(θ), as for `gwdegree`.
 
 1. **`degree(d)` and `degrange(from, to)` with a finite `to`, and `by` on the degree terms.** EpiModel models use
    them most. Across EpiModel's package, gallery and templates, `degree(d)` appears in 53 files, `concurrent` in
-   26, `isolates` in 23 and `gwesp` in none. They also make the curved terms binding work.
-2. **The binding-only items:** attribute expressions, grouped levels and `Sum` (a coefficient map), `Offset`, and
-   `Form`/`Persist` formulas.
-3. **The other degree terms:** `kstar`, `gwdegree`, `concurrentties`, `degree1.5`, `altkstar`.
-4. **The dyad-independent terms:** EpiModel's `absdiffby` and `absdiffnodemix`, then `attrcov`, `smalldiff`,
+   26, `isolates` in 23 and `gwesp` in none. They also make the curved terms need no further crate change.
+2. **The other degree terms:** `kstar`, `gwdegree`, `concurrentties`, `degree1.5`, `altkstar`.
+3. **The dyad-independent terms:** EpiModel's `absdiffby` and `absdiffnodemix`, then `attrcov`, `smalldiff`,
    `absdiffcat`.
-5. **Filtered degrees:** `homophily = TRUE`, and `F`/`S` over degree terms.
-6. **`edgecov`** (dyadic covariates), then `hamming`.
-7. **Neighbourhoods,** if a user needs `gwesp` or triangles. Such terms rule out the exact draws and slow every
+4. **Filtered degrees:** `homophily = TRUE`, and `F`/`S` over degree terms.
+5. **`edgecov`** (dyadic covariates), then `hamming`.
+6. **Neighbourhoods,** if a user needs `gwesp` or triangles. Such terms rule out the exact draws and slow every
    proposal.

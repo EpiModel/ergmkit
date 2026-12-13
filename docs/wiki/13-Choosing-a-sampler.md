@@ -41,9 +41,6 @@ let exact = Control { sampler: Sampler::Exact(Draw::Thinning), ..Control::defaul
 let duration_one = Control { stop: StopControl::PerNode(c), discordance_fraction: 0.0, ..Control::default() };
 ```
 
-Each binding sets these through its own calls (for R, the
-[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
-
 **Which models are dyad-independent.** A term is dyad-independent when its change statistics at a dyad depend
 only on the two nodes' attributes:
 - dyad-independent: `edges`, `nodematch`, `nodefactor`, `nodemix`, `nodecov`, `absdiff`, and structural zeros;

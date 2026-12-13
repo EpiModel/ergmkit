@@ -2,9 +2,9 @@
 
 ergmkit simulates exponential-family random graph models (ERGMs) and their separable temporal version
 (STERGMs). It does what statnet's `simulate()` does for the terms it supports, without R: one seed gives one
-chain on one platform, and the same distributions on every platform. It is a library with one way in: a model is a spec (data, JSON), which a binding
-such as the R package builds from an ergm formula; the crate compiles it with its coefficients, the nodes'
-attributes and a network, and steps it.
+chain on one platform, and the same distributions on every platform. It is a Rust library with one way in: a
+model is a spec (data, JSON with the `serde` feature); the crate compiles it with its coefficients, one per
+statistic in the spec's order, the nodes' attributes and a network, and steps it.
 
 ## How to read this wiki
 
@@ -23,7 +23,7 @@ says which sampler fits which model. You only need the pages of the parts you wo
 | [The time step](05-Time-step.md) | one step of a STERGM | `CompiledStergm`, `Control`, `Sampler`, `StopControl`, the separable step |
 | [Stopping rules](12-Stopping-rules.md) | how many proposals a step needs: a tutorial | tergm's rule, `PerNode`, `Fixed`; calibrating with `CompiledStergm::calibrate` |
 | [Exact draws](06-Exact-draws.md) | dyad-independent models without MCMC | `Sampler::Exact`: thinning, draw by node types |
-| [Specs and bindings](07-Specs-and-bindings.md) | models as data, other languages | `ModelSpec`, `change_stats`, the R package |
+| [Model specs](07-Model-specs.md) | models as data, statistic order and coefficients, other languages | `ModelSpec`, `n_stats`, `change_stats`, JSON |
 | [Reproducibility and tests](08-Reproducibility-and-tests.md) | the same chain from the same seed on one platform, the same distributions across platforms | what fixes a chain, golden digests as regression tests, exact distributions |
 | [Performance](10-Performance.md) | where the time goes | measurements at 100k and 1M nodes |
 

@@ -2,9 +2,7 @@
 
 **Concept.** A STERGM time step is drawn by a Markov chain that starts at the previous network. The stopping
 rule says when that chain ends. This page is a tutorial: what goes wrong when a chain stops too early, the
-three rules, and how to measure the number of proposals a model needs. The examples use the crate's API;
-each binding's own calls are in its documentation (for R, the
-[ergmkit-R README](https://github.com/EpiModel/ergmkit-R#readme)).
+three rules, and how to measure the number of proposals a model needs. The examples use the crate's API.
 
 ## 1. What a step needs
 
@@ -60,8 +58,8 @@ let longer = Control {
 };
 ```
 
-A binding that reads tergm's control lists maps `MCMC.burnin.min`, `MCMC.burnin.max`, `MCMC.burnin.pval` and
-`MCMC.burnin.add` to these four fields.
+These four fields are tergm's control parameters `MCMC.burnin.min`, `MCMC.burnin.max`, `MCMC.burnin.pval`
+and `MCMC.burnin.add`.
 
 ### A number per node: `StopControl::PerNode(c)`
 

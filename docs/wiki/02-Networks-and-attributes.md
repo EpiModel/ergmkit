@@ -54,5 +54,5 @@ evaluate their terms for given attributes.
   steps were a small part of an epidemic simulation, so none was adopted ([Performance](10-Performance.md)).
   `f32` for floats was rejected separately (ergmkit #3): no speed gain, and the chains would leave the `f64`
   ones after a few hundred steps.
-- **Levels are positions, not values.** A binding maps its values to codes with the levels in the spec
-  ([Specs and bindings](07-Specs-and-bindings.md)), so every language codes nodes the same way.
+- **Levels are positions, not values.** A caller maps its values to codes with the levels in the spec
+  ([Model specs](07-Model-specs.md)), so every language codes nodes the same way.
