@@ -21,11 +21,10 @@
 //! the threshold times a safety factor.
 //!
 //! In the separable step, persistence is drawn after the formation chain, and
-//! the same way whatever the chain's length: every candidate shares the
-//! reference's dissolutions, which then pass by construction. They are
-//! reported but never tested, so the decision rests on the formation flows
-//! alone: when none of them is tested (a chain with nothing to form, for
-//! instance), there is no threshold and no recommendation.
+//! the same way whatever the chain's length: each candidate reuses the
+//! reference's dissolutions. The report includes them, but only tested
+//! formation flows determine the threshold; with none (a chain with nothing to
+//! form, for instance), no candidate passes and there is no recommendation.
 //!
 //! A step from y0 to y1 is summarized by its flows. tergm evaluates the
 //! formation statistics on y0 | y1 and the persistence statistics on y0 & y1,
@@ -132,9 +131,7 @@ pub struct CalibrationReport {
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
     pub candidates: Vec<Candidate>,
-    /// The smallest candidate equivalent to the reference on every tested
-    /// flow; `None` if none is, or no flow is tested (in the separable step,
-    /// no formation flow).
+    /// The smallest candidate that passes, if any.
     pub threshold: Option<f64>,
     /// The recommended number of proposals per node: the threshold times the
     /// safety factor.
@@ -153,9 +150,7 @@ pub struct Flow {
     pub mean: f64,
     /// The reference's standard deviation over its steps.
     pub sd: f64,
-    /// Whether the decision uses the flow: the replicates resolve it at the
-    /// margin and, in the separable step, it is a formation flow (the
-    /// candidates share the reference's dissolutions).
+    /// Whether this flow contributes to the calibration decision.
     pub tested: bool,
     /// The number of replicates that would resolve it; `None` if its mean is
     /// 0 (no relative margin).
@@ -179,7 +174,7 @@ pub struct Candidate {
     pub upper: Vec<f64>,
     /// Per flow: whether the interval is within the margin.
     pub equivalent: Vec<bool>,
-    /// Whether some flow is tested and every tested flow is equivalent.
+    /// Whether every tested flow is equivalent, at least one being tested.
     pub passes: bool,
 }
 
