@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Builds the quick-start of README.md and of the crate docs (src/lib.rs) in a
-# crate of their own, with only the dependencies the README documents: the
-# doctests see ergmkit's own dependencies, so they cannot catch an import of
-# one a user does not have.
+# Build both quick starts as an external consumer.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,9 +13,7 @@ ergmkit = { path = "$root" }
 rand_xoshiro = "0.8"
 EOF
 
-# Prints a block found by the awk program $1 in file $2, and fails unless the
-# block was found, closed and holds a line that is not blank: a renamed
-# heading, a changed fence or an emptied block must fail the check.
+# Print the requested fenced block; fail if it is missing, unclosed, or blank.
 extract() {
   awk "$1"'
     END {
