@@ -42,12 +42,13 @@ pub(crate) fn normal_upper_quantile(p: f64) -> f64 {
 
 /// `start` plus the linear predictor of change statistics `changes` with
 /// coefficients `theta`: -Inf if a -Inf coefficient's statistic changes.
-/// Only the nonzero changes are added, in statistic order: adding the others
-/// (+0 or -0) would not change a bit of the sum.
+/// Only the products of a nonzero change and a nonzero coefficient are added,
+/// in statistic order: the others (+0 or -0) would not change a bit of the
+/// sum, and a zero coefficient times an overflowed change would be NaN.
 pub(crate) fn eta_from(start: f64, changes: &[f64], theta: &[f64]) -> f64 {
     let mut eta = start;
     for (&c, &t) in changes.iter().zip(theta) {
-        if c != 0.0 {
+        if c != 0.0 && t != 0.0 {
             if t == f64::NEG_INFINITY {
                 return f64::NEG_INFINITY;
             }

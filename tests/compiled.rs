@@ -688,6 +688,257 @@ fn an_overflowing_draw_fails_and_keeps_the_network() {
     }
 }
 
+/// A large intercept that cancels large nodal values, either way, is drawn at
+/// the dyads' probability, 1/2 here, by thinning and by a separable step's
+/// formation.
+#[test]
+fn a_cancelling_intercept_is_drawn_at_its_probability() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    for separable in [false, true] {
+        for coefs in [[1600.0, -800.0], [-1600.0, 800.0]] {
+            let control = Control {
+                sampler: if separable {
+                    Sampler::Separable
+                } else {
+                    Sampler::Exact(Draw::Thinning)
+                },
+                ..Control::default()
+            };
+            let mut model = CompiledStergm::new(
+                ModelInput::new(&spec, &coefs),
+                separable.then_some(ModelInput::new(&edges, &[0.0][..])),
+                32,
+                vec![("x".to_owned(), AttributeColumn::Values(vec![1.0; 32]))],
+                [],
+                control,
+            )
+            .unwrap();
+            model
+                .step(&mut Xoshiro256StarStar::seed_from_u64(3))
+                .unwrap();
+            // Binomial(496, 1/2): 248 edges, sd about 11
+            let n_edges = model.network().n_edges();
+            assert!(
+                (193..=303).contains(&n_edges),
+                "{n_edges} edges, separable {separable}, coefs {coefs:?}"
+            );
+        }
+    }
+}
+
+/// A matching term beside a cancelling intercept keeps its share of the bound:
+/// `edges + nodecov(x) + nodematch(group)` with every dyad at eta 4 is drawn at
+/// logistic(4) when the coefficients' rounding is small, and refused, with the
+/// network as it was, when it could exceed the bound (coefficients near 1e18).
+#[test]
+fn a_bound_beside_a_cancelling_intercept_is_kept() {
+    let spec = ModelSpec::new(
+        vec![
+            AttributeSpec::numeric("x"),
+            AttributeSpec::categorical("group", &["A", "B"]),
+        ],
+        vec![
+            TermSpec::Edges,
+            TermSpec::nodecov("x"),
+            TermSpec::nodematch("group"),
+        ],
+    );
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let start = [Dyad::new(0, 1)];
+    let compile = |coefs: &[f64]| {
+        CompiledStergm::new(
+            ModelInput::new(&spec, coefs),
+            None,
+            100,
+            vec![
+                ("x".to_owned(), AttributeColumn::Values(vec![1.0; 100])),
+                ("group".to_owned(), AttributeColumn::Codes(vec![0; 100])),
+            ],
+            start,
+            control,
+        )
+        .unwrap()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(7);
+    let mut moderate = compile(&[-2000.0, 1000.0, 4.0]);
+    moderate.step(&mut rng).unwrap();
+    // Binomial(4950, logistic(4)): about 4861 edges, sd about 9.3
+    let n_edges = moderate.network().n_edges();
+    assert!((4814..=4908).contains(&n_edges), "{n_edges} edges");
+    let mut extreme = compile(&[-2e18, 1e18, 4.0]);
+    assert!(matches!(extreme.step(&mut rng), Err(Error::Unsupported(_))));
+    assert_eq!(extreme.network().edges(), &start[..]);
+}
+
+/// A step of thinning on 32 nodes with `columns`, from the network `(0, 1)`:
+/// its result, and the network after it.
+fn thinning_step(
+    spec: &ModelSpec,
+    coefs: &[f64],
+    columns: Columns,
+) -> (Result<u32, Error>, Vec<Dyad>) {
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let mut model = CompiledStergm::new(
+        ModelInput::new(spec, coefs),
+        None,
+        32,
+        columns,
+        [Dyad::new(0, 1)],
+        control,
+    )
+    .unwrap();
+    let result = model.step(&mut Xoshiro256StarStar::seed_from_u64(5));
+    (result, model.network().edges().to_vec())
+}
+
+/// Nodal values that overflow (1e308 times 4 minus 1e308 times 4) are refused
+/// with the network as it was; nodal values that are all -Inf empty it.
+#[test]
+fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x"), AttributeSpec::numeric("y")],
+        vec![TermSpec::nodecov("x"), TermSpec::nodecov("y")],
+    );
+    let columns = || -> Columns {
+        vec![
+            ("x".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
+            ("y".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
+        ]
+    };
+    let (refused, network) = thinning_step(&spec, &[4.0, -4.0], columns());
+    assert!(matches!(refused, Err(Error::Unsupported(_))));
+    assert_eq!(network, [Dyad::new(0, 1)]);
+    let (drawn, network) = thinning_step(&spec, &[f64::NEG_INFINITY, 0.0], columns());
+    assert!(drawn.is_ok() && network.is_empty());
+}
+
+/// A numeric term with coefficient 0 plays no part, however large its
+/// statistic: `absdiff(x, pow = 2)` at 0 with x in {0, 1e200} draws the same
+/// edges, seed for seed, as with x in {0, 1}. With a nonzero coefficient, the
+/// overflow is refused with the network as it was, whatever the sign.
+#[test]
+fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::absdiff("x", 2.0)],
+    );
+    let x = |high: f64| -> Columns {
+        let values = (0..32)
+            .map(|v| if v % 2 == 0 { 0.0 } else { high })
+            .collect();
+        vec![("x".to_owned(), AttributeColumn::Values(values))]
+    };
+    let (drawn, harmless) = thinning_step(&spec, &[0.0], x(1.0));
+    drawn.unwrap();
+    let (drawn, large) = thinning_step(&spec, &[0.0], x(1e200));
+    drawn.unwrap();
+    assert_eq!(large, harmless);
+    for coef in [-1.0, 1.0] {
+        let (refused, network) = thinning_step(&spec, &[coef], x(1e200));
+        assert!(
+            matches!(refused, Err(Error::Unsupported(_))),
+            "coefficient {coef}"
+        );
+        assert_eq!(network, [Dyad::new(0, 1)], "coefficient {coef}");
+    }
+    // a constant column of large values has no difference to overflow
+    let constant = vec![("x".to_owned(), AttributeColumn::Values(vec![1e200; 32]))];
+    assert!(thinning_step(&spec, &[-1.0], constant).0.is_ok());
+
+    // nodecov at 1e308 draws as at 0 on a column of 0, and draws on 1e-308
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::nodecov("x")],
+    );
+    let column = |value: f64| -> Columns {
+        vec![("x".to_owned(), AttributeColumn::Values(vec![value; 32]))]
+    };
+    let (drawn, at_zero) = thinning_step(&spec, &[0.0], column(0.0));
+    drawn.unwrap();
+    let (drawn, large) = thinning_step(&spec, &[1e308], column(0.0));
+    drawn.unwrap();
+    assert_eq!(large, at_zero);
+    assert!(thinning_step(&spec, &[1e308], column(1e-308)).0.is_ok());
+}
+
+/// A node whose relative weight `exp(a_i - max a)` would be subnormal is
+/// refused with the network as it was: `nodecov(x)` at -708.5 on x in {0, 1}.
+/// At -708 the weight is normal and the draw is made.
+#[test]
+fn a_subnormal_node_weight_is_refused() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::nodecov("x")],
+    );
+    let x = || -> Columns {
+        let values = (0..32).map(|v| f64::from(v % 2)).collect();
+        vec![("x".to_owned(), AttributeColumn::Values(values))]
+    };
+    let (refused, network) = thinning_step(&spec, &[-708.5], x());
+    assert!(matches!(refused, Err(Error::Unsupported(_))));
+    assert_eq!(network, [Dyad::new(0, 1)]);
+    assert!(thinning_step(&spec, &[-708.0], x()).0.is_ok());
+}
+
+/// A very negative table cell, which cannot raise the bound, does not widen
+/// it: `nodemix(group)` at `[0, 0, -1e18]` with every node in group A is drawn
+/// at probability 1/2.
+#[test]
+fn a_very_negative_table_cell_does_not_widen_the_bound() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::categorical("group", &["A", "B"])],
+        vec![TermSpec::nodemix("group")],
+    );
+    let group = vec![("group".to_owned(), AttributeColumn::Codes(vec![0; 32]))];
+    let (drawn, edges) = thinning_step(&spec, &[0.0, 0.0, -1e18], group);
+    drawn.unwrap();
+    // Binomial(496, 1/2): 248 edges, sd about 11
+    assert!((193..=303).contains(&edges.len()), "{} edges", edges.len());
+}
+
+/// Nodal values too far apart for every node's weight to be represented are
+/// refused by thinning, with the network as it was, rather than leaving the
+/// nodes of weight 0 without edges.
+#[test]
+fn an_unrepresentable_thinning_draw_fails_and_keeps_the_network() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let control = Control {
+        sampler: Sampler::Exact(Draw::Thinning),
+        ..Control::default()
+    };
+    let x = AttributeColumn::Values((0..32).map(|v| f64::from(v % 2)).collect());
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&spec, &[-1.0, 0.0]),
+        None,
+        32,
+        vec![("x".to_owned(), x)],
+        [],
+        control,
+    )
+    .unwrap();
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    model.step(&mut rng).unwrap();
+    let before = model.network().edges().to_vec();
+    assert_ne!(before, [] as [Dyad; 0]);
+    // the nodes of x = 1 have a weight of exp(-800) relative to the others
+    model.set_coefs(&[-1.0, -800.0], None).unwrap();
+    assert!(matches!(model.step(&mut rng), Err(Error::Unsupported(_))));
+    assert_eq!(model.network().edges(), &before[..]);
+}
+
 /// A clone is an independent copy: stepped with the same seed, it gives the
 /// original's network, and the original does not move with it.
 #[test]
