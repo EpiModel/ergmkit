@@ -871,6 +871,25 @@ fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
     assert!(thinning_step(&spec, &[1e308], column(1e-308)).0.is_ok());
 }
 
+/// A node whose relative weight `exp(a_i - max a)` would be subnormal is
+/// refused with the network as it was: `nodecov(x)` at -708.5 on x in {0, 1}.
+/// At -708 the weight is normal and the draw is made.
+#[test]
+fn a_subnormal_node_weight_is_refused() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::nodecov("x")],
+    );
+    let x = || -> Columns {
+        let values = (0..32).map(|v| f64::from(v % 2)).collect();
+        vec![("x".to_owned(), AttributeColumn::Values(values))]
+    };
+    let (refused, network) = thinning_step(&spec, &[-708.5], x());
+    assert!(matches!(refused, Err(Error::Unsupported(_))));
+    assert_eq!(network, [Dyad::new(0, 1)]);
+    assert!(thinning_step(&spec, &[-708.0], x()).0.is_ok());
+}
+
 /// A very negative table cell, which cannot raise the bound, does not widen
 /// it: `nodemix(group)` at `[0, 0, -1e18]` with every node in group A is drawn
 /// at probability 1/2.

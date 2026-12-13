@@ -42,7 +42,7 @@ The first release.
   overflows, or passes a million per dyad, is an error, checked before any change: the network stays as it was.
   The node weights are scaled by the largest nodal value and the rate is computed in log space, so a large
   intercept that cancels large nodal values is drawn at its probability; nodal values so far apart that a
-  node's weight still rounds to 0 are refused the same way. The bound is raised by the sums' rounding error,
+  node's weight is still subnormal or 0 are refused the same way. The bound is raised by the sums' rounding error,
   so coefficients large enough for it to matter (near 1e18) are refused rather than drawn short; a predictor
   part that overflows to NaN is refused too, rather than read as -Inf, as is a numeric term whose statistic
   times its coefficient overflows. A zero coefficient is skipped in every sampler's linear predictor, so a term

@@ -2,14 +2,15 @@
 
 `draw_thinned` (`src/engine/thinning.rs`) keeps a candidate of dyad ij with probability
 `min(1, exp(log(mu_ij) - L_ij))`, where `L_ij` is the log of the dyad's candidate rate. The draw is exact only
-if `L_ij` is at least the dyad's `eta` as `EtaParts::eta` computes it: clamping at 1 cannot restore candidates
-that were never proposed. This note shows that `rounding_slack` makes that hold.
+if `L_ij >= log(mu_ij)`: clamping at 1 cannot restore candidates that were never proposed. Since
+`mu <= exp(eta)`, it is enough that `L_ij` is at least the dyad's `eta` as `EtaParts::eta` computes it, a
+stronger condition, which this note shows `rounding_slack` ensures.
 
 ## The two computed sums
 
 Notation: `u = f64::EPSILON / 2` is the unit roundoff, and `gamma(n) = n u / (1 - n u)` bounds the rounding
 error of a sum of `n + 1` terms in any order, relative to the sum of their magnitudes (Higham, *Accuracy and
-Stability of Numerical Algorithms*, 2nd ed., section 4.2). `gamma(n) <= 1.01 n u` while `n u <= 0.01`.
+Stability of Numerical Algorithms*, 2nd ed., section 4.2). `gamma(n) <= 1.011 n u` while `n u <= 0.01`.
 
 The stored parts, the same values on both sides: `c` the constant, `a_i` the nodal values with
 `m = max a`, `T_ij` the table's cells with `T* = max T`, and for each remainder term k its bound `b_k`
@@ -39,14 +40,16 @@ itself (`gamma(N1) < 1`), so `eta^ <= L^` holds when `slack >= (gamma(N1) + gamm
 
 A dyad far below the bound (a very negative cell, or a residual part far below its bound) only adds to `D`,
 which covers its own rounding: it does not widen the slack. `G` is bounded because the draw refuses a node
-whose weight `exp(a_i - m)` underflows to 0, which happens below `a_i - m = -745.2`: `G <= 1491`.
+whose weight `exp(a_i - m)` is below the smallest normal double, which happens below `a_i - m = -708.4`:
+`G <= 1417`.
 
-`rounding_slack` returns `1.03 u (N1 + N2) (M + 1491)`. While `(N1 + N2) u <= 0.01`, that is for any model
-of fewer than about 10^13 statistics, `gamma(N1) + gamma(N2) <= 1.01 u (N1 + N2)` and `1 / (1 - gamma(N2))
-<= 1.0102`, so it is at least the bound above.
+`rounding_slack` returns `1.03 u (N1 + N2) (M + 1417)`. While `(N1 + N2) u <= 0.01`, that is for any model
+of fewer than about 10^13 statistics, `gamma(N1) + gamma(N2) <= 1.011 u (N1 + N2)` and `1 / (1 - gamma(N2))
+<= 1.0102`, whose product with 1.011 is below 1.03, so it is at least the bound above.
 
 ## What it does not cover
 
-The weights `exp(a_i - m)`, their sum and the alias table carry relative errors of a few `u`: the candidates'
+The weights `exp(a_i - m)`, all normal doubles since a subnormal one is refused, their sum and the alias
+table carry relative errors of a few `u`: the candidates'
 rates differ from `exp(L^)` by a factor `1 + O(u)`, as in any floating-point sampler. These relative errors
 are not bound violations and are left uncorrected.

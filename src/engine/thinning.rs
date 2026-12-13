@@ -21,7 +21,7 @@
 //! The weights are computed as `exp(a_i - max a)`, the factor `exp(2 max a)`
 //! moved into `exp(c + B)`, and the rate in log space, which protects against a
 //! common offset of the nodal values: a draw in which a node of finite `a_i`
-//! still gets a weight of 0 is refused. The scale is raised by a bound on its
+//! still gets a weight below the smallest normal double is refused. The scale is raised by a bound on its
 //! rounding error, so that it stays above every dyad's eta as computed
 //! (`dev/thinning-roundoff.md`).
 //!
@@ -96,7 +96,7 @@ pub(crate) fn draw_dyadindep_thinned(
 /// part of the predictor overflowed to NaN; if the coefficients
 /// are so large that the rate of candidates overflows or passes
 /// [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal values so far apart that
-/// a node's scaled weight underflows to 0 (both include coefficients so large
+/// a node's scaled weight is subnormal or 0 (both include coefficients so large
 /// that the sums' rounding error, added to the bound, makes the rate too
 /// large). `network` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
@@ -153,12 +153,12 @@ pub(crate) fn draw_thinned(
             "thinning: the node weights are not valid",
         ));
     }
-    // the largest nodal value gets weight 1; a finite one rounding to 0 is refused
+    // the largest nodal value gets weight 1; a finite one below normal is refused
     let node_weights: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
     if nodal
         .iter()
         .zip(&node_weights)
-        .any(|(&a, &weight)| a.is_finite() && weight == 0.0)
+        .any(|(&a, &weight)| a.is_finite() && weight < f64::MIN_POSITIVE)
     {
         return Err(Error::Unsupported(
             "thinning: the nodal values span too wide a range to draw every node",
@@ -245,6 +245,6 @@ fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_
 }
 
 /// The most two nodes' nodal values can fall below the largest, `G` in
-/// `dev/thinning-roundoff.md`: a weight `exp(a_i - max a)` underflows to 0
-/// below -745.2, and such a node is refused.
-const MAX_NODAL_GAP: f64 = 1491.0;
+/// `dev/thinning-roundoff.md`: a weight `exp(a_i - max a)` is subnormal below
+/// -708.4, and such a node is refused.
+const MAX_NODAL_GAP: f64 = 1417.0;
