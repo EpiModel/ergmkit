@@ -1,7 +1,7 @@
 //! The calibration's flows against the changes of the statistics, and its
 //! decision on made-up replicates.
 
-use crate::calibration::{Calibration, Moments, add_flows};
+use crate::calibration::{Calibration, FlowDirection, Moments, add_flows};
 use crate::compile::term::{DegRange, Edges, Isolates, NodeMatch};
 use crate::network::Network;
 use crate::{Attributes, Dyad, Model};
@@ -94,7 +94,6 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         ..Calibration::default()
     };
     let n = calibration.replicates;
-    let names = ["main", "rare", "never"].map(String::from).to_vec();
     // a flow of mean 100 resolved at a 5% margin; one too noisy to resolve
     // (its mean 1, its sd 10); one always 0
     let reference_flows = [(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)];
@@ -107,7 +106,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     };
     let decide = |candidates: &[(Moments, Moments)]| {
         let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
-        calibration.report(names.clone(), &reference, &c, &d, None)
+        calibration.report(3, false, &reference, &c, &d)
     };
     // 0.25 and 0.5 fail; the noisy flow is far off at 1 but untested
     let candidates = [
@@ -171,7 +170,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         ..calibration.clone()
     };
     let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
-    let paired = one.report(names.clone(), &reference, &c, &d, None);
+    let paired = one.report(3, false, &reference, &c, &d);
     assert!(paired.candidates[0].passes);
     assert!(
         (paired.candidates[0].upper[0] - paired.candidates[0].lower[0]) < 0.003,
@@ -185,7 +184,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     let reference = replicates(4, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
     let candidates: Vec<Moments> = (0..4).map(|_| reference.clone()).collect();
     let zero: Vec<Moments> = (0..4).map(|_| replicates(4, &[(0.0, 0.0); 3])).collect();
-    let report = few.report(names, &reference, &candidates, &zero, None);
+    let report = few.report(3, false, &reference, &candidates, &zero);
     assert!(report.flows.iter().all(|f| !f.tested));
     assert_eq!(report.threshold, None);
 }
@@ -200,22 +199,28 @@ fn shared_flows_never_decide() {
         ..Calibration::default()
     };
     let n = calibration.replicates;
-    let names = ["main", "rare", "never"].map(String::from).to_vec();
     let reference_flows = [(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)];
     let reference = replicates(n, &reference_flows);
     let c = [(100.0, 12.0), (1.0, 10.0), (0.0, 0.0)];
     let candidates = vec![replicates(n, &c); 2];
     let differences = vec![differences(n, &c, &reference_flows); 2];
-    let report = calibration.report(
-        names.clone(),
-        &reference,
-        &candidates,
-        &differences,
-        Some(1),
+    let report = calibration.report(1, true, &reference, &candidates, &differences);
+    let flow_statistics: Vec<(FlowDirection, usize)> = report
+        .flows
+        .iter()
+        .map(|f| (f.direction, f.statistic_index))
+        .collect();
+    assert_eq!(
+        flow_statistics,
+        [
+            (FlowDirection::Formation, 0),
+            (FlowDirection::Dissolution, 0),
+            (FlowDirection::Dissolution, 1)
+        ]
     );
     assert!(report.flows[0].tested && report.candidates[0].passes);
     assert_eq!(report.threshold, Some(0.25));
-    let report = calibration.report(names, &reference, &candidates, &differences, Some(0));
+    let report = calibration.report(0, true, &reference, &candidates, &differences);
     assert!(report.flows.iter().all(|f| !f.tested));
     assert!(report.candidates[0].equivalent[0]);
     assert!(report.candidates.iter().all(|c| !c.passes));

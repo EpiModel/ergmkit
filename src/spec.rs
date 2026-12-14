@@ -21,14 +21,37 @@
 //! [`ModelSpec::change_stats`] evaluates a spec's statistics on a network.
 //!
 //! A spec keeps every level of every term (ergm's `levels = TRUE`), so it does
-//! not depend on which levels a fit dropped. [`ModelSpec::names`] gives ergm's
-//! names of its statistics, and [`ModelSpec::coef_index`] matches a fit's
-//! coefficient names to them; the statistics the fit dropped get 0.
+//! not depend on which levels a fit dropped.
+//!
+//! A spec's statistics come in the order of its terms, each term's in the
+//! order its [`TermSpec`] variant states, and [`ModelSpec::n_stats`] counts
+//! them. That order is the contract: a model takes one coefficient per
+//! statistic, in that order ([`ModelInput`](crate::ModelInput)), and
+//! [`ModelSpec::change_stats`] and a calibration's flows follow it. The crate
+//! does not name statistics or read a fit's coefficient names: the caller puts
+//! its fit's coefficients in that order, 0 for a level the fit dropped. With
+//! `race` of levels `B`, `H`, `W`, `edges + nodemix(race)` has 7 statistics:
+//! `edges`, then the pairs B-B, B-H, H-H, B-W, H-W and W-W.
+//!
+//! ```
+//! use ergmkit::{AttributeColumn, AttributeSpec, Dyad, ModelSpec, TermSpec};
+//!
+//! let spec = ModelSpec::new(
+//!     vec![AttributeSpec::categorical("race", &["B", "H", "W"])],
+//!     vec![TermSpec::Edges, TermSpec::nodemix("race")],
+//! );
+//! assert_eq!(spec.n_stats()?, 7);
+//! // nodes of race B, H and W: the dyad of the first and the last is B-W
+//! let race = vec![("race".to_owned(), AttributeColumn::Codes(vec![0, 1, 2]))];
+//! let change = spec.change_stats(3, race, &[], &[Dyad::new(0, 2)])?;
+//! assert_eq!(change, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+//! # Ok::<(), ergmkit::Error>(())
+//! ```
 //!
 //! `blocks` are structural zeros between levels of an attribute (ergm's
 //! `blocks()` constraint). The model gets them as a `nodemix` term with fixed
 //! coefficients, -Inf on the blocked pairs and 0 elsewhere; they are not among
-//! the spec's statistics.
+//! the spec's statistics and take no coefficient from the caller.
 
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
@@ -121,8 +144,9 @@ impl AttributeSpec {
     }
 }
 
-/// A term, every level kept. Its statistics are those of the ergm term in the
-/// comment, in ergm's order.
+/// A term, every level kept. Its statistics are those of the ergm term in its
+/// comment, in ergm's order; a variant with several statistics states that
+/// order.
 ///
 /// The terms with arguments have a constructor each
 /// ([`nodematch`](Self::nodematch), [`absdiff`](Self::absdiff), ...). More
@@ -143,17 +167,20 @@ pub enum TermSpec {
     NodeMatch {
         /// The categorical attribute.
         attr: String,
-        /// One statistic per level.
+        /// One statistic per level, in code order.
         diff: bool,
         /// The levels whose matches count (labels), with `diff = FALSE`.
         levels: Option<Vec<String>>,
     },
-    /// `nodefactor(attr, levels = TRUE)`.
+    /// `nodefactor(attr, levels = TRUE)`: one statistic per level, in code
+    /// order.
     NodeFactor {
         /// The categorical attribute.
         attr: String,
     },
-    /// `nodemix(attr, levels2 = TRUE)`.
+    /// `nodemix(attr, levels2 = TRUE)`: one statistic per pair of levels
+    /// a ≤ b (in code order), ordered by b then a. With levels `B`, `H`, `W`:
+    /// B-B, B-H, H-H, B-W, H-W, W-W.
     NodeMix {
         /// The categorical attribute.
         attr: String,
@@ -562,69 +589,7 @@ impl ModelSpec {
             .collect()
     }
 
-    /// ergm's names of the statistics, in order: `edges`, `nodematch.race`,
-    /// `nodematch.race.B`, `nodefactor.race.B`, `mix.race.B.W`, `nodecov.age`,
-    /// `absdiff.age` (`absdiff2.age` for `pow = 2`), `concurrent`, `deg3+`,
-    /// `isolates`.
-    ///
-    /// # Errors
-    ///
-    /// If the spec is invalid ([`validate`](Self::validate)).
-    #[allow(clippy::float_cmp)] // ergm names `absdiff` by `pow != 1`, exactly
-    pub fn names(&self) -> Result<Vec<String>, Error> {
-        self.validate()?;
-        let mut names = Vec::new();
-        for t in &self.terms {
-            match t {
-                TermSpec::Edges => names.push("edges".to_owned()),
-                TermSpec::NodeMatch {
-                    attr, diff: true, ..
-                } => {
-                    names.extend(
-                        self.categorical(attr)?
-                            .iter()
-                            .map(|l| format!("nodematch.{attr}.{l}")),
-                    );
-                }
-                TermSpec::NodeMatch {
-                    attr, diff: false, ..
-                } => names.push(format!("nodematch.{attr}")),
-                TermSpec::NodeFactor { attr } => {
-                    names.extend(
-                        self.categorical(attr)?
-                            .iter()
-                            .map(|l| format!("nodefactor.{attr}.{l}")),
-                    );
-                }
-                TermSpec::NodeMix { attr } => {
-                    let levels = self.categorical(attr)?;
-                    for (b, lb) in levels.iter().enumerate() {
-                        names.extend(
-                            levels[..=b]
-                                .iter()
-                                .map(|la| format!("mix.{attr}.{la}.{lb}")),
-                        );
-                    }
-                }
-                TermSpec::NodeCov { attr } => names.push(format!("nodecov.{attr}")),
-                TermSpec::AbsDiff { attr, pow } => {
-                    let p = if *pow == 1.0 {
-                        String::new()
-                    } else {
-                        r_number(*pow)
-                    };
-                    names.push(format!("absdiff{p}.{attr}"));
-                }
-                TermSpec::Concurrent => names.push("concurrent".to_owned()),
-                TermSpec::DegRange { from } => names.push(format!("deg{from}+")),
-                TermSpec::Isolates => names.push("isolates".to_owned()),
-            }
-        }
-        Ok(names)
-    }
-
-    /// The number of statistics of `term`, the number of names
-    /// [`names`](Self::names) gives it.
+    /// The number of statistics of `term`.
     fn n_stats_of(&self, term: &TermSpec) -> Result<usize, Error> {
         Ok(match term {
             TermSpec::NodeMatch {
@@ -645,7 +610,8 @@ impl ModelSpec {
         })
     }
 
-    /// The number of statistics.
+    /// The number of statistics, and of the coefficients a model of this spec
+    /// takes (the blocks take none).
     ///
     /// # Errors
     ///
@@ -653,47 +619,6 @@ impl ModelSpec {
     pub fn n_stats(&self) -> Result<usize, Error> {
         self.validate()?;
         self.terms.iter().map(|t| self.n_stats_of(t)).sum()
-    }
-
-    /// The position among the spec's statistics of each coefficient name of a
-    /// fit (ergm's names; `offset(...)` is stripped). A fit names a subset of
-    /// the statistics: those it dropped get no position, and their
-    /// coefficient is 0.
-    ///
-    /// # Errors
-    ///
-    /// If the spec is invalid; or [`Error::CoefNames`] if a name matches no
-    /// statistic, several, or is given twice.
-    pub fn coef_index(&self, coef_names: &[impl AsRef<str>]) -> Result<Vec<usize>, Error> {
-        index_among(&self.names()?, coef_names)
-    }
-
-    /// The coefficient vector of the spec's statistics from a fit's named
-    /// coefficients: see [`coef_index`](Self::coef_index).
-    ///
-    /// # Errors
-    ///
-    /// As [`coef_index`](Self::coef_index), or [`Error::CoefNames`] if names
-    /// and values differ in number.
-    pub fn coefs_by_name(
-        &self,
-        coef_names: &[impl AsRef<str>],
-        values: &[f64],
-    ) -> Result<Vec<f64>, Error> {
-        if coef_names.len() != values.len() {
-            return Err(Error::CoefNames(format!(
-                "{} names for {} values",
-                coef_names.len(),
-                values.len()
-            )));
-        }
-        let names = self.names()?;
-        let index = index_among(&names, coef_names)?;
-        let mut out = vec![0.0; names.len()];
-        for (&i, &v) in index.iter().zip(values) {
-            out[i] = v;
-        }
-        Ok(out)
     }
 
     /// The change statistics of `dyads` on the network of `edges` (distinct
@@ -975,89 +900,5 @@ impl GivenColumns {
                 expected: "values",
             }),
         }
-    }
-}
-
-/// The positions among the statistics `names` of the coefficient names
-/// `coef_names` ([`ModelSpec::coef_index`]).
-fn index_among(names: &[String], coef_names: &[impl AsRef<str>]) -> Result<Vec<usize>, Error> {
-    let mut position: HashMap<&str, Option<usize>> = HashMap::new();
-    for (i, name) in names.iter().enumerate() {
-        position
-            .entry(name.as_str())
-            .and_modify(|p| *p = None)
-            .or_insert(Some(i));
-    }
-    let mut index: Vec<usize> = Vec::with_capacity(coef_names.len());
-    for given in coef_names {
-        let given = given.as_ref();
-        let name = given
-            .strip_prefix("offset(")
-            .and_then(|s| s.strip_suffix(')'))
-            .unwrap_or(given);
-        let i = match position.get(name) {
-            Some(Some(i)) => *i,
-            Some(None) => {
-                return Err(Error::CoefNames(format!(
-                    "`{given}` matches several statistics"
-                )));
-            }
-            None => {
-                return Err(Error::CoefNames(format!(
-                    "`{given}` matches no statistic of the model ({})",
-                    names.join(", ")
-                )));
-            }
-        };
-        if index.contains(&i) {
-            return Err(Error::CoefNames(format!("`{given}` given twice")));
-        }
-        index.push(i);
-    }
-    Ok(index)
-}
-
-/// A number as R's `as.character()` writes it (15 significant digits, `%g`
-/// style), for ergm's names (`absdiff2.age`, `absdiff0.5.age`).
-#[allow(clippy::float_cmp)] // an integer value is written without decimals, as R does
-pub(crate) fn r_number(x: f64) -> String {
-    if x == x.trunc() && x.abs() < 1e15 {
-        return format!("{x:.0}");
-    }
-    let sci = format!("{x:.14e}");
-    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
-    let exp: i32 = exp.parse().unwrap_or(0);
-    let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
-    if (-4..15).contains(&exp) {
-        let digits = usize::try_from(14 - exp).unwrap_or(0);
-        let fixed = format!("{x:.digits$}");
-        fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        format!(
-            "{mantissa}e{}{:02}",
-            if exp < 0 { "-" } else { "+" },
-            exp.abs()
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::r_number;
-
-    #[test]
-    fn numbers_as_r_writes_them() {
-        for (x, r) in [
-            (2.0, "2"),
-            (0.5, "0.5"),
-            (1.5, "1.5"),
-            (0.25, "0.25"),
-            (1.0 / 3.0, "0.333333333333333"),
-        ] {
-            assert_eq!(r_number(x), r);
-        }
-        assert_eq!(r_number(1e-20), "1e-20");
-        assert_eq!(r_number(0.001), "0.001");
-        assert_eq!(r_number(1e-5), "1e-05");
     }
 }

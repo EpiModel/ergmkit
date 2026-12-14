@@ -139,13 +139,23 @@ pub struct CalibrationReport {
 }
 
 /// A flow of the step, and its distribution under the reference.
+///
+/// A flow is the formations, or the dissolutions, that one statistic counts:
+/// `statistic_index` is that statistic's zero-based position among the
+/// statistics of the formation spec, or of the persistence spec (the formation
+/// spec's without a persistence model), the order of their coefficients. The
+/// crate does not name statistics: a caller labels a flow with its own name of
+/// that statistic. With the `serde` feature a flow writes as
+/// `{"direction": "dissolution", "statistic_index": 0, "mean": 41.2, "sd": 6.1,
+/// "tested": true, "needed": 428}`.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
 #[non_exhaustive]
 pub struct Flow {
-    /// `formation: <statistic>` or `dissolution: <statistic>`, with ergm's
-    /// name of the statistic.
-    pub name: String,
+    /// Whether the flow counts formations or dissolutions.
+    pub direction: FlowDirection,
+    /// The position of the flow's statistic in its spec, from 0.
+    pub statistic_index: usize,
     /// The reference's mean over its steps.
     pub mean: f64,
     /// The reference's standard deviation over its steps.
@@ -155,6 +165,18 @@ pub struct Flow {
     /// The number of replicates that would resolve it; `None` if its mean is
     /// 0 (no relative margin).
     pub needed: Option<u64>,
+}
+
+/// What a flow counts: a step's formations or its dissolutions. As data (the
+/// `serde` feature): `"formation"`, `"dissolution"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(Serialize), serde(rename_all = "lowercase"))]
+pub enum FlowDirection {
+    /// A formation statistic's change from y0 to y0 | y1.
+    Formation,
+    /// A persistence statistic's change from y0 & y1 to y0 (a formation
+    /// statistic's, without a persistence model).
+    Dissolution,
 }
 
 /// A candidate, and how its flows compare with the reference's.
@@ -229,25 +251,28 @@ impl Calibration {
         Ok(())
     }
 
-    /// The report on the flows `names` of the reference's steps, of each
-    /// candidate's in the ladder's order, and of each candidate's differences
-    /// with the reference within a replicate. With `shared_from` (the
-    /// separable step), the flows from that one on are the candidates' shared
-    /// dissolutions: reported, never tested.
+    /// The report on the flows of the reference's steps, of each candidate's
+    /// in the ladder's order, and of each candidate's differences with the
+    /// reference within a replicate: the first `n_formation_flows` flows are
+    /// formations, the others dissolutions. In the `separable` step, the
+    /// dissolutions are the candidates' shared ones: reported, never tested.
     pub(crate) fn report(
         &self,
-        names: Vec<String>,
+        n_formation_flows: usize,
+        separable: bool,
         reference: &Moments,
         candidate_moments: &[Moments],
         differences: &[Moments],
-        shared_from: Option<usize>,
     ) -> CalibrationReport {
         let z = normal_upper_quantile(self.alpha);
         let r = f64::from(self.replicates);
-        let flows: Vec<Flow> = names
-            .into_iter()
-            .enumerate()
-            .map(|(k, name)| {
+        let flows: Vec<Flow> = (0..reference.mean.len())
+            .map(|k| {
+                let (direction, statistic_index) = if k < n_formation_flows {
+                    (FlowDirection::Formation, k)
+                } else {
+                    (FlowDirection::Dissolution, k - n_formation_flows)
+                };
                 let (mean, sd) = (reference.mean[k], reference.var(k).sqrt());
                 // an equivalent candidate's interval, z sd sqrt(2 / r) on
                 // either side of its difference, must take at most a third of
@@ -257,9 +282,10 @@ impl Calibration {
                     let delta = self.margin * mean.abs();
                     (18.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
                 });
-                let is_shared = shared_from.is_some_and(|first| k >= first);
+                let is_shared = separable && direction == FlowDirection::Dissolution;
                 Flow {
-                    name,
+                    direction,
+                    statistic_index,
                     mean,
                     sd,
                     tested: !is_shared && needed.is_some_and(|n| n <= u64::from(self.replicates)),
@@ -322,7 +348,7 @@ impl Calibration {
     pub(crate) fn run(
         &self,
         steps: &Steps<'_>,
-        flows: Flows<'_>,
+        flows: &Flows<'_>,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         // the proposals of a step at c per node, as `StopControl::PerNode(c)`
@@ -337,31 +363,30 @@ impl Calibration {
         let mut last = vec![0.0; flows.len()];
         let shared_from = steps.separable.then_some(flows.formation.1);
         for _ in 0..self.replicates {
-            steps.replicate(&flows, &checkpoints, &mut stop, rng, &mut rows, &mut last);
+            steps.replicate(flows, &checkpoints, &mut stop, rng, &mut rows, &mut last);
             tally.add(&last, &mut rows, shared_from);
         }
         Ok(self.report(
-            flows.names,
+            flows.formation.1,
+            steps.separable,
             &tally.reference,
             &tally.candidates,
             &tally.differences,
-            shared_from,
         ))
     }
 }
 
-/// The flows of a step: their names, and the models whose first statistics
-/// count them (the statistics after them are blocks).
+/// The flows of a step: the models whose first statistics count them (the
+/// statistics after them are blocks), with the number of those statistics.
 pub(crate) struct Flows<'a> {
-    names: Vec<String>,
     formation: (&'a Model, usize),
     dissolution: (&'a Model, usize),
 }
 
 impl<'a> Flows<'a> {
-    /// The flows of `model`'s steps, named after the statistics of its specs:
-    /// the formation model's, then the persistence model's, or again the
-    /// formation model's without one (its edges turn over too).
+    /// The flows of `model`'s steps, one per statistic of its specs: the
+    /// formation spec's, then the persistence spec's, or again the formation
+    /// spec's without one (its edges turn over too).
     ///
     /// # Errors
     ///
@@ -371,22 +396,10 @@ impl<'a> Flows<'a> {
         formation: &ModelSpec,
         persistence: Option<&ModelSpec>,
     ) -> Result<Self, Error> {
-        let formation_names = formation.names()?;
-        let dissolution_names = persistence.unwrap_or(formation).names()?;
-        let (n_formation_flows, n_dissolution_flows) =
-            (formation_names.len(), dissolution_names.len());
-        let names = formation_names
-            .into_iter()
-            .map(|s| format!("formation: {s}"))
-            .chain(
-                dissolution_names
-                    .into_iter()
-                    .map(|s| format!("dissolution: {s}")),
-            )
-            .collect();
+        let n_formation_flows = formation.n_stats()?;
+        let n_dissolution_flows = persistence.unwrap_or(formation).n_stats()?;
         let dissolution = model.persistence.as_ref().unwrap_or(&model.formation);
         Ok(Self {
-            names,
             formation: (&model.formation, n_formation_flows),
             dissolution: (dissolution, n_dissolution_flows),
         })

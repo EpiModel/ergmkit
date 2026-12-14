@@ -21,7 +21,8 @@ A model is written as a spec ([Model specs](07-Model-specs.md)), a list of `Term
 | `Isolates` | `isolates` | 1 |
 
 **Every level is kept**, as ergm's `levels = TRUE`, so a model does not depend on which levels a fit dropped. A
-dropped level's coefficient is 0 (`ModelSpec::coefs_by_name` maps a fit's coefficients by name).
+dropped level's coefficient is 0: the caller puts its fit's coefficients in the spec's order
+([Model specs](07-Model-specs.md#statistics-and-coefficients)).
 
 **Coefficients** are one per statistic of the spec (`ModelSpec::n_stats`), finite or −∞; NaN and +∞ are
 refused (`Error::InvalidCoef`). **−∞ marks a structural zero**: if a toggle changes such a statistic, its η is
@@ -53,7 +54,7 @@ and the attributes.
 - `DegRange` (`concurrent` is `degrange(from = 2)`), `Isolates`;
 - `NodeCov` and `AbsDiff` (`pow`), on numeric attributes.
 
-The statistics' names are the spec's (`ModelSpec::names`), not the terms'.
+A term has no names for its statistics, and neither has the spec: a statistic is its position.
 
 ## Dispatch: an enum of the terms
 

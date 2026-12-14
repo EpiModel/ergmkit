@@ -14,7 +14,10 @@ The first release.
     `concurrent`, `degrange(from)` and `isolates`, in undirected networks. The terms with arguments have
     constructors (`TermSpec::nodematch("race")`, `TermSpec::absdiff("age", 1.0)`).
   - Structural zeros, as -Inf coefficients or blocks.
-  - ergm's names for the statistics, coefficients by name, and change statistics.
+  - One coefficient per statistic, in the order of the terms and of each term's levels (`n_stats` counts
+    them; the blocks take none), and change statistics in that order. The crate does not name statistics or
+    read a fit's coefficient names: the caller, whose language decides how a name is written, puts its fit's
+    coefficients in that order.
 - **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients
   (each a `ModelInput`: a spec and its coefficients, named fields rather than a tuple), the nodes' attributes and
   a network, then steps. Between steps it takes new coefficients and the population (`replace_population`: the
@@ -26,15 +29,16 @@ The first release.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
 - **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
-  more), with paired equivalence tests. `Calibration::validate` checks the settings alone. In the separable
+  more), with paired equivalence tests. A flow is identified by its `direction` (`FlowDirection`: formation or
+  dissolution) and `statistic_index`, its statistic's zero-based position in the formation or the persistence
+  spec (the formation spec's without one). `Calibration::validate` checks the settings alone. In the separable
   step, the dissolutions are reported but never tested (every candidate shares the reference's): with no
   tested formation flow, there is no threshold or recommendation.
 - **Checked inputs, one `Error`:** inputs are checked when a model is compiled or changed, and nothing changes
   when one is refused. Among the variants:
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
     numeric attribute, or the reverse), `AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`;
-  - coefficients: `CoefLength`, `InvalidCoef` (with a zero-based index), `CoefNames` (names that do not
-    map onto the statistics);
+  - coefficients: `CoefLength`, `InvalidCoef` (with a zero-based index);
   - the population and its edges: `TooFewNodes` (fewer than 2 nodes), `InvalidNode`, `SelfLoop`,
     `DuplicateEdge`;
   - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,
@@ -58,8 +62,8 @@ The first release.
   breaking change.
 - **Controls as data:** with the `serde` feature, `Control`, `Sampler`, `Draw`, `StopControl`, `TergmControl`
   and `Calibration` read and write (a field left out takes its default, an unknown one is an error), and a
-  calibration's report writes: `flows`, `candidates` (one per number of the ladder), `threshold` and
-  `per_node`.
+  calibration's report writes: `flows` (`"direction": "formation"` or `"dissolution"`, `"statistic_index"`,
+  then the flow's distribution), `candidates` (one per number of the ladder), `threshold` and `per_node`.
 - **Reproducible chains:** on one platform, the same seed, inputs, ergmkit version and dependency versions
   give the same chain. Across platforms, versions and dependency updates, chains are statistically equivalent:
   they sample the same distributions, which the statistical tests check on Linux, macOS and Windows. They are

@@ -55,12 +55,8 @@ fn decomposition_from_a_spec() {
 fn a_numeric_nodal_term_at_minus_inf_is_residual() {
     let spec = example();
     let mut values = vec![0.5; spec.n_stats().unwrap()];
-    values[spec
-        .names()
-        .unwrap()
-        .iter()
-        .position(|s| s == "nodecov.age")
-        .unwrap()] = f64::NEG_INFINITY;
+    // nodecov(age), after 1 + 5 + 3 + 1 + 6 statistics
+    values[16] = f64::NEG_INFINITY;
     assert_eq!(
         spec.eta_decomposition(&values).unwrap().parts[5],
         Part::Residual

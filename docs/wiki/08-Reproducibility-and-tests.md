@@ -55,8 +55,8 @@ The internals are tested inside the crate (`src/tests/`, which reach crate-priva
 | `src/tests/spec.rs` | a model from a spec against the same model built term by term |
 | `src/tests/calibration.rs` | a calibration's flows against the statistics' changes counted by hand; its decision on made-up replicates |
 | `tests/compiled.rs` | through the public API: specs give the golden digests of `src/tests/golden.rs`; the controls and inputs a compiled model refuses; exact draws across population changes; a replaced population against a fresh compile, with every sampler, and the populations it refuses; a clone against its original; the controls as JSON |
-| `tests/spec.rs` | specs: names, coefficients by name, change statistics, blocks, validation, JSON, the example file |
-| `tests/calibration.rs` | a calibration on a small network at equilibrium: too few proposals fail, the reference's dissolutions match their exact expectation; the steps and settings it refuses |
+| `tests/spec.rs` | specs: the order of the statistics and of the coefficients, change statistics, blocks, validation, JSON, the example file |
+| `tests/calibration.rs` | a calibration on a small network at equilibrium: too few proposals fail, the reference's dissolutions match their exact expectation; each flow's direction and statistic, with and without a persistence model; the steps and settings it refuses |
 
 `src/tests/mod.rs` holds the tests' helpers: a step on parts built for the call (the reference a compiled model
 is compared with), and the stopping rules by name.

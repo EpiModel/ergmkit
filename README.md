@@ -116,8 +116,8 @@ ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
 their levels in code order; JSON with the `serde` feature (see [The model spec](#the-model-spec-json) below).
 Its statistics come in the order of its terms, and a model takes one coefficient per statistic, in that order
-(`ModelInput`). It also gives ergm's names of its statistics (`names`, and `coefs_by_name` to look
-coefficients up by them) and its change statistics on a network (`change_stats`). The `Control` and the
+(`ModelInput`); the crate does not name statistics, so a caller puts its fit's coefficients in that order. A
+spec also gives its change statistics on a network (`change_stats`). The `Control` and the
 calibration's settings are data too with that feature, and its report writes, so a run can be saved with how
 it was made.
 
@@ -159,7 +159,7 @@ to the recorded chains needs.
 
 The format in which models are exchanged as data, and the only way to define a model; this crate is its
 reference (`src/spec.rs`). A spec built in Rust and one read from JSON are the same `ModelSpec`: the crate
-validates it, orders and names its statistics, and compiles it.
+validates it, orders and counts its statistics, and compiles it.
 
 `examples/spec-example.json` is the reference example: the spec of the ergm formula
 
@@ -206,22 +206,21 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 | `terms` | the terms, in the order of the statistics; each takes only its own fields (anything else is an error) |
 | `blocks` | optional: pairs of levels of an attribute whose dyads cannot be edges (structural zeros, not statistics) |
 
-| term | fields | statistics | names |
-|---|---|---|---|
-| `edges`, `concurrent`, `isolates` | none | 1 | `edges`, `concurrent`, `isolates` |
-| `nodematch` | `attr`; `diff: true`, or `levels` (labels) | 1 (matches on every level, or on the given `levels`); one per level with `diff` | `nodematch.race`; `nodematch.race.B`, ... |
-| `nodefactor` | `attr` | one per level | `nodefactor.race.B`, ... |
-| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a | `mix.role.class.I.R`, ... |
-| `nodecov` | `attr`, numeric | 1 | `nodecov.age` |
-| `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 | `absdiff.age`, `absdiff0.5.age` |
-| `degrange` | `from` (at least 1; `to` is infinite) | 1 | `deg3+` |
+| term | fields | statistics |
+|---|---|---|
+| `edges`, `concurrent`, `isolates` | none | 1 |
+| `nodematch` | `attr`; `diff: true`, or `levels` (labels) | 1 (matches on every level, or on the given `levels`); one per level with `diff`, in the levels' order |
+| `nodefactor` | `attr` | one per level, in the levels' order |
+| `nodemix` | `attr` | one per pair of levels a ≤ b, ordered by b then a: `I-I`, `I-R`, `R-R`, `I-V`, `R-V`, `V-V` for `role.class` |
+| `nodecov` | `attr`, numeric | 1 |
+| `absdiff` | `attr`, numeric; `pow` (1 by default) | 1 |
+| `degrange` | `from` (at least 1; `to` is infinite) | 1 |
 
 Every level is kept, so the example has 21 statistics, in the order of its terms and, within a term, of the
-table above. A model takes one coefficient per statistic, in that order. ergm's names help read and map a fit's
-coefficients: `ModelSpec::coefs_by_name` looks them up by name (`offset()` stripped), and the levels the fit
-dropped get 0. `examples/spec.rs` reads the
-file, maps coefficients by name and simulates a year of steps (`cargo run --example spec --features serde`);
-`tests/spec.rs` checks the file's names, its change statistics and its JSON round trip.
+table above. A model takes one coefficient per statistic, in that order, and none for the blocks; the levels a
+fit dropped get 0. `examples/spec.rs` reads the file, gives a coefficient to each statistic by its position and
+simulates a year of steps (`cargo run --example spec --features serde`); `tests/spec.rs` checks the file's
+number of statistics per term, its change statistics and its JSON round trip.
 
 ## Layout
 
@@ -229,7 +228,7 @@ file, maps coefficients by name and simulates a year of steps (`cargo run --exam
 src/
   lib.rs          crate docs, the public API (re-exports)
   spec.rs         the language: ModelSpec, AttributeSpec, TermSpec, BlockSpec, AttributeColumn and Columns;
-                  ergm's names, coefficients by name, change statistics, JSON with `serde`; the attribute
+                  the number and order of statistics, change statistics, JSON with `serde`; the attribute
                   table from named columns (GivenColumns: the one intake of columns)
   compiled.rs     CompiledStergm, the one entry point, its ModelInput, Control, Sampler and Draw
   calibration.rs  Calibration and its report: the flows of a step, the equivalence tests, the decision
@@ -258,7 +257,7 @@ tests/            tests of the public API
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
-  spec.rs            a model from that file: names, coefficients by name, a year of steps
+  spec.rs            a model from that file: its statistics, coefficients by position, a year of steps
 scripts/
   check-quickstart.sh  the quick-starts, built in a crate with only the documented dependencies
 ```
