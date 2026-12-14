@@ -28,7 +28,6 @@ Times are per step, the network rebuilt from an edgelist and returned sorted, on
 
 Rebuilding the network around each step costs about 2 ms per network at 100k and 27 ms at 1M.
 
-Run times of whole simulations are documented with the R package
-([ergmkit-R](https://github.com/EpiModel/ergmkit-R), `docs/`). Leads not taken yet, with the study of narrower
-attribute storage, are in [#72](https://github.com/EpiModel/ergmkit/issues/72); repeatable benchmarks are
-planned in [#68](https://github.com/EpiModel/ergmkit/issues/68).
+Run times of whole simulations are documented with the R package (ergmkit-R, `docs/`). Leads not taken yet,
+with the study of narrower attribute storage, are in [#72](https://github.com/EpiModel/ergmkit/issues/72);
+repeatable benchmarks are planned in [#68](https://github.com/EpiModel/ergmkit/issues/68).
