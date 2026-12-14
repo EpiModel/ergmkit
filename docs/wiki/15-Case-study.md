@@ -45,7 +45,7 @@ What makes it a test of the crate:
   ([#68](https://github.com/EpiModel/ergmkit/issues/68)). The crate's own evidence of correctness is its
   exact-distribution tests ([Reproducibility and tests](08-Reproducibility-and-tests.md)).
 - **Whole simulations,** their run times and how the samplers change the epidemic, are documented with the R
-  package ([ergmkit-R](https://github.com/EpiModel/ergmkit-R), `docs/`).
+  package (ergmkit-R, `docs/`).
 
 ## Where its numbers appear
 

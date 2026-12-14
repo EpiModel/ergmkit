@@ -53,15 +53,16 @@ The digests are recorded on Linux x86-64: std's `exp`, `ln` and `powf` call the 
 other platforms may differ in the last bits, and the digest tests are ignored there. Re-record them on Linux
 x86-64. The statistical tests run on Linux, macOS and Windows.
 
-[Reproducibility and tests](docs/wiki/08-Reproducibility-and-tests.md) says what fixes a chain and what each
-test file covers.
+[Reproducibility and tests](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/08-Reproducibility-and-tests.md)
+says what fixes a chain and what each test file covers.
 
 ## Adding a term
 
-[Extending](docs/wiki/09-Extending.md) lists the steps, all in this crate: the term and its change statistics,
-the enum, the spec (variant, JSON, checks, its number and order of statistics) and the tests. It also says what a new kind of attribute, a
-proposal or a sampler would need. [Code walkthrough](docs/wiki/11-Code-walkthrough.md) follows a model from
-its spec to a step.
+[Extending](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/09-Extending.md) lists the steps, all in this
+crate: the term and its change statistics, the enum, the spec (variant, JSON, checks, its number and order of
+statistics) and the tests. It also says what a new kind of attribute, a proposal or a sampler would need.
+[Code walkthrough](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/11-Code-walkthrough.md) follows a model
+from its spec to a step.
 
 ## License
 

@@ -1,5 +1,13 @@
 # ergmkit
 
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](https://github.com/EpiModel/ergmkit/blob/main/LICENSE)
+[![CI](https://github.com/EpiModel/ergmkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EpiModel/ergmkit/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/ergmkit.svg)](https://crates.io/crates/ergmkit)
+[![docs.rs](https://img.shields.io/docsrs/ergmkit)](https://docs.rs/ergmkit)
+
+The crates.io and docs.rs badges and links are pending: they work from the first release, 0.1.0, which is not
+published yet.
+
 Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
   discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals, or a number of proposals
@@ -7,28 +15,36 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **a separable step**, which targets the same distribution: persistence drawn exactly given the previous
   network, and formation drawn exactly when its model is dyad-independent, otherwise by a chain whose proposals
   touch only the previous network's non-edges. It spends no proposals on persistence, so it can need fewer;
-  how many it needs is measured per model ([Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md));
+  how many it needs is measured per model
+  ([Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/13-Choosing-a-sampler.md));
 - **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
   without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
   attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws;
 - **a calibration of the number of proposals per node** a model's steps need, once per model: independent
   steps of a long reference, each read at a ladder of smaller numbers on the way, compared on their
-  formations and dissolutions by paired equivalence tests ([Stopping rules](docs/wiki/12-Stopping-rules.md)).
+  formations and dissolutions by paired equivalence tests
+  ([Stopping rules](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/12-Stopping-rules.md)).
 
 ## Quick start
 
 `examples/stergm.rs`, one year of weekly steps. Any generator that implements ergmkit's re-exported
 `rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
-`rand_core` with ergmkit's `rand` 0.10. ergmkit is not on crates.io yet, so depend on the repository, or on a
-checkout with `ergmkit = { path = "../ergmkit" }`:
+`rand_core` with ergmkit's `rand` 0.10.
+
+ergmkit is not on crates.io yet. Until 0.1.0 is published, clone the repository and depend on the checkout,
+here next to your crate:
 
 ```toml
 [dependencies]
-ergmkit = { git = "https://github.com/EpiModel/ergmkit" }
+ergmkit = { path = "../ergmkit" }
 rand_xoshiro = "0.8"
 ```
 
-Once 0.1.0 is released, `ergmkit = "0.1"` replaces the first line.
+Once 0.1.0 is on crates.io, add both from there instead:
+
+```sh
+cargo add ergmkit rand_xoshiro@0.8
+```
 
 `SeedableRng` comes through ergmkit's re-export of `rand`, so `rand` need not be a dependency of its own:
 
@@ -89,7 +105,8 @@ and the network), and recomputes the precomputed parts that depend on them. How 
 | `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
 | `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
 
-[Choosing a sampler](docs/wiki/13-Choosing-a-sampler.md) says which to use in which case, and why:
+[Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/13-Choosing-a-sampler.md)
+says which to use in which case, and why:
 
 | case | `sampler` | `stop` |
 |---|---|---|
@@ -101,8 +118,8 @@ and the network), and recomputes the precomputed parts that depend on them. How 
 
 c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
 
-The [wiki](docs/wiki/Home.md) explains what the crate does and how, concepts first, and walks developers
-through the code.
+The [wiki](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/Home.md) explains what the crate does and how,
+concepts first, and walks developers through the code.
 
 ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
 terms, the coefficients of an ergm or tergm fit (one per statistic, in the spec's order), the same
@@ -123,8 +140,8 @@ it was made.
 
 **Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
 at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In an EpiModel HIV
-model ([Case study](docs/wiki/15-Case-study.md)), the network steps then run 8 to 9 times faster than with
-tergm.
+model ([Case study](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/15-Case-study.md)), the network steps
+then run 8 to 9 times faster than with tergm.
 
 **Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
 the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
@@ -137,7 +154,7 @@ Linux, macOS and Windows.
 `src/tests/golden.rs` and `tests/compiled.rs` record digests of tergm's step and of the draw by types, on Linux
 x86-64. They are regression tests: a refactor meant to leave the chains alone is checked by equality, and a
 change meant to alter them records new digests once the statistical tests pass
-([CONTRIBUTING.md](CONTRIBUTING.md)). Other platforms skip them.
+([CONTRIBUTING.md](https://github.com/EpiModel/ergmkit/blob/main/CONTRIBUTING.md)). Other platforms skip them.
 
 `erfc`, which std has no stable version of, comes from the `libm` crate. `libm` serves for nothing else: its
 README advises depending on it only for what std lacks.
@@ -152,8 +169,8 @@ cargo doc --open                                 # the public API
 cargo doc --open --document-private-items        # with the internals
 ```
 
-Use `-j1` on small machines. [CONTRIBUTING.md](CONTRIBUTING.md) lists every check CI runs, and what a change
-to the recorded chains needs.
+Use `-j1` on small machines. [CONTRIBUTING.md](https://github.com/EpiModel/ergmkit/blob/main/CONTRIBUTING.md) lists
+every check CI runs, and what a change to the recorded chains needs.
 
 ## The model spec (JSON)
 
@@ -262,24 +279,28 @@ scripts/
   check-quickstart.sh  the quick-starts, built in a crate with only the documented dependencies
 ```
 
-`docs/wiki/` explains each part, and walks through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md));
-[Reproducibility and tests](docs/wiki/08-Reproducibility-and-tests.md#tests) says what each test file covers;
-`DESIGN.md` lists the main choices.
+`docs/wiki/` explains each part, and walks through the code
+([Code walkthrough](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/11-Code-walkthrough.md));
+[Reproducibility and tests](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/08-Reproducibility-and-tests.md#tests)
+says what each test file covers; [DESIGN.md](https://github.com/EpiModel/ergmkit/blob/main/DESIGN.md) lists the
+main choices.
 
 ## Status
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
 - **Simulation only:** no estimation, and no dedicated sampler for static ERGMs (a burn-in, then draws an
   interval apart). One draw from a static ERGM is a step without persistence
-  ([Extending](docs/wiki/09-Extending.md#a-cross-sectional-draw)), exact for a dyad-independent model.
+  ([Extending](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/09-Extending.md#a-cross-sectional-draw)),
+  exact for a dyad-independent model.
 - **The separable step and proposals per node** are validated one step at a time on the networks of an
-  EpiModel HIV model ([Case study](docs/wiki/15-Case-study.md), 10k and 100k nodes) and in its simulations at
-  100k and 1M nodes; their draws are not tergm's, so parity with tergm is statistical.
+  EpiModel HIV model ([Case study](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/15-Case-study.md), 10k
+  and 100k nodes) and in its simulations at 100k and 1M nodes; their draws are not tergm's, so parity with
+  tergm is statistical.
 - **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
   keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
   duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for
   dyad-dependent duration-1 models) or dropped.
-- **Other languages:** ergmkit is also usable from R, through [ergmkit-R](https://github.com/EpiModel/ergmkit-R).
+- **Other languages:** ergmkit is also usable from R, through ergmkit-R.
 - **Changes** between versions: `CHANGELOG.md`.
 
 ## Citing
