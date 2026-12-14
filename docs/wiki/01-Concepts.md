@@ -1,10 +1,9 @@
 # Concepts
 
 What ergmkit's pieces are, without code. Each section ends with the page that explains it technically. The
-last two say what the Greek letters of the wiki's own formulas stand for
-([Notation](#notation-the-greek-letters)), and what the words for the parts of the linear predictor mean
-([Terminology](#terminology-a-terms-shape-and-its-part)). The code's notation (θ, g, η, α and the rest) is
-defined in the notation table of [DESIGN.md](../../DESIGN.md).
+last says what the words for the parts of the linear predictor mean
+([Terminology](#terminology-a-terms-shape-and-its-part)). The letters of the code and of the wiki's formulas
+(θ, g, Δg, η, α, μ, τ, δ, χ²) are defined once, in the notation table of [DESIGN.md](../../DESIGN.md).
 
 ## A network and its nodes
 
@@ -79,21 +78,10 @@ equivalent, not bit-identical: they sample the same distributions, which statist
 
 ## What is not there
 
-Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and an MCMC
-sampler for static ERGMs with dyad-dependent terms. [Extending](09-Extending.md) says what each would touch.
-
-## Notation: the Greek letters
-
-θ, g, Δg, η and α are the code's notation, defined in the notation table of [DESIGN.md](../../DESIGN.md). The
-letters below belong to the wiki's own formulas, each to one derivation, and the code spells them out or keeps
-them local. Each stands for:
-
-| letter | in the code | what it is |
-|---|---|---|
-| μ, mu | `mu`, `mu_ij`, in the thinning draw's docs | a dyad's hazard, ln(1 + e^η). The edge probability is 1 − e^−μ = logistic(η), so a Poisson count of mean μ is nonzero with exactly that probability |
-| τ, tau | `types` | a node's type: its codes of the attributes the table terms read, combined into one number |
-| δ, delta | `delta`, in the calibration | the margin in a flow's own units: `margin` times the reference's mean |
-| χ², chi2 | `chi2`, in the exact-distribution tests | Pearson's chi-square statistic, which compares many steps' outcomes with their exact distribution |
+Estimation (fitting θ), directed and bipartite networks, shared-partner terms (triangles, gwesp), and a
+dedicated sampler for static ERGMs (a burn-in, then draws an interval apart): one draw from a static ERGM is a
+step without persistence ([Extending](09-Extending.md#a-cross-sectional-draw)). [Extending](09-Extending.md)
+says what each would touch.
 
 ## Terminology: a term's shape and its part
 

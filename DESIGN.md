@@ -24,11 +24,15 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `theta` | θ, a model's coefficients, one per statistic | `theta` in `math::eta_from`; elsewhere `coefs`, a `Coefs` once checked |
 | `g`, Δg | g(y), a model's statistics of network y; Δg, a toggle's change statistics: g with the dyad as an edge minus g without it | `changes`, `Term::add_change` (`compile/term/`) |
 | `eta` | η, the linear predictor of a toggle, θ · Δg, as in a generalized linear model: the dyad's log-odds of being an edge, given the rest of the network. Not ergm's η(θ), a curved model's canonical parameters, which the crate does not have ([Extending](docs/wiki/09-Extending.md) writes them map(θ)) | `Coefs::eta`, `EtaParts::eta`, `add_node_etas`, `eta_bound`; `Eta` in types: `EtaDecomposition`, `EtaParts`, `StergmEtaParts` |
+| `mu` | μ, a dyad's hazard, ln(1 + e^η): its edge probability is 1 − e^−μ = logistic(η), so a Poisson count of mean μ is nonzero with exactly that probability | the thinning draw's docs (`engine/thinning.rs`), [Exact draws](docs/wiki/06-Exact-draws.md) |
+| `tau` | τ, a node's type: its codes of the attributes the table's terms read, combined into one number; the code spells it `types` | `EtaParts` (`compile/parts.rs`), the wiki's formulas |
 | `alpha` | α, the calibration's significance level, for each one-sided test | `Calibration::alpha` |
+| `delta` | δ, the calibration's margin in a flow's own units: `margin` times the reference's mean | `Calibration::report` (`calibration.rs`) |
 | `pval` | tergm's `MCMC.burnin.pval`: tergm's stopping rule passes its test once Pr(Z > z) > pval, Z standard normal and z the weighted mean of the discord set's growth over its standard error | `TergmControl::pval`, `TergmStop` (`engine/stop.rs`) |
 | `flow` | what a step's formations, or its dissolutions, change a statistic by: a formation statistic's change from y0 to y0 \| y1, or a persistence statistic's (a formation statistic's, without a persistence model) from y0 & y1 to y0. EpiModel's word: its `si.flow` is a step's number of infections, as the `edges` flows are a step's numbers of formations and dissolutions; other statistics weigh them otherwise (`nodecov` sums an attribute over their ends, `isolates` gives 0 or less) | `Flow`, `CalibrationReport::flows` (`calibration.rs`) |
 | `sd` | a standard deviation, R's `sd()` | `Flow::sd` (`calibration.rs`) |
 | `m2` | M2, Welford's running sum of squared deviations from the mean: the sample variance is M2 / (n − 1) | `Moments` (`calibration.rs`) |
+| `chi2` | χ², Pearson's chi-square statistic: it compares many steps' outcomes with their exact distribution | `src/tests/distribution.rs` |
 | `dyad`, `Dyad` | an unordered pair of distinct nodes, a possible edge: n(n − 1)/2 of them on n nodes | `dyad.rs`, throughout |
 | `n_nodes`, `n_edges`, `n_dyads` | the numbers of nodes, edges and dyads; in any name, `n_` reads "the number of" (`n_types`, `n_proposals`), and the rest of the name follows the rule | `Network`, the proposals and draws |
 | `mh`, `n_mh` | Metropolis-Hastings (MH), the algorithm of the within-step chain; `n_mh`, a step's number of MH proposals, which `CompiledStergm::step` returns | `engine/mod.rs`, the crate docs' example, the tests |
@@ -46,7 +50,7 @@ through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The mai
 |---|---|---|
 | one public way in: `ModelSpec` → `CompiledStergm` → `step` | Stan's layout: the spec is the language, the compiled model the one entry point; `compile/` (attributes, terms, models, parts) and `engine/` (chain, proposals, stopping rules, draws) are crate-private, so they change freely | [Concepts](docs/wiki/01-Concepts.md), [Code walkthrough](docs/wiki/11-Code-walkthrough.md) |
 | an edge array with an index, swap-remove | a uniform edge is one random index; the order follows from the history | [Networks and attributes](docs/wiki/02-Networks-and-attributes.md) |
-| `u32` codes, `f64` values | narrower storage gained a few % of a step, measured at 100k | [Performance](docs/wiki/10-Performance.md) |
+| `u32` codes, `f64` values | narrower storage gained a few % of a step, measured at 100k, while steps were a small part of an epidemic simulation; `f32` values would leave the `f64` chains after a few hundred steps ([#3](https://github.com/EpiModel/ergmkit/issues/3)) | [#72](https://github.com/EpiModel/ergmkit/issues/72) |
 | terms as an enum, no custom terms | static dispatch in the hot loop; a new term is a new spec term, as a new function is a new language feature in Stan | [Terms and models](docs/wiki/03-Terms-and-models.md) |
 | -Inf coefficients as structural zeros | a zero-probability dyad is never formed, and no NaN | [Terms and models](docs/wiki/03-Terms-and-models.md) |
 | the linear predictor in precomputed parts (`EtaDecomposition`, `EtaParts`, internal) | 17–40% faster steps; one decomposition for steps, thinning and the separable step | [The linear predictor in parts](docs/wiki/04-Linear-predictor-parts.md) |
@@ -60,5 +64,6 @@ through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md)). The mai
 | a generator passed explicitly (any `rand::Rng`, the caller's), fixed operation orders | the same chain from the same seed on one build, so a refactor is checked by equality | [Reproducibility and tests](docs/wiki/08-Reproducibility-and-tests.md) |
 | std's `exp`, `ln` and `powf`; the `libm` crate for `erfc` only | std has no stable `erfc`; the platform's math library may change the last bits, so across platforms only the distributions are promised | [Reproducibility and tests](docs/wiki/08-Reproducibility-and-tests.md) |
 
-Not implemented: estimation, directed and bipartite networks, shared-partner terms, an MCMC sampler for static
-ERGMs with dyad-dependent terms ([Extending](docs/wiki/09-Extending.md)).
+Not implemented: estimation, directed and bipartite networks, shared-partner terms, a dedicated sampler for
+static ERGMs (a burn-in, then draws an interval apart; one draw is a step without persistence)
+([Extending](docs/wiki/09-Extending.md)).

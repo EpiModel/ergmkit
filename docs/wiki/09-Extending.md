@@ -4,23 +4,27 @@ What each extension touches, from the smallest to the largest.
 
 ## A statnet term
 
-A term is a term of the language: it lives in the crate, with its spec. The [Code
-walkthrough](11-Code-walkthrough.md#5-adding-a-term) follows the same steps through the code. [Statnet terms not
-yet supported](#statnet-terms-not-yet-supported) says which terms could come next, and what each takes.
+A term is a term of the language: it lives in the crate, with its spec. The
+[Code walkthrough](11-Code-walkthrough.md) follows a model from its spec to a step, through the code these
+steps touch. [Statnet terms not yet supported](#statnet-terms-not-yet-supported) says which terms could come
+next, and what each takes.
 
 **A dyad-independent term** (another `nodemix` variant, `attrcov`, `smalldiff`):
-1. **The term** in `src/compile/term/`: a struct with `impl Term`: `len()`, `add_change()`,
-   `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
-   `is_categorical()`, and `split()` with `add_node_etas` or `eta_bound`. That is enough for the parts, both
-   exact draws and the separable step. `attribute_ids()` must list every categorical column the term reads: the
-   parts and the draw by types follow it, so a missing one gives a wrong table and wrong node types.
-2. **The enum:** its name in the `built_in!` list, so that it is dispatched statically (the macro writes the
-   `AnyTerm` variant, the dispatch and the `From` impl).
-3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, with a constructor if it has arguments
-   (`TermSpec::nodematch`); its JSON form (`RawTerm`'s fields, `TryFrom<RawTerm>` and `From<TermSpec>`); its
-   checks (`validate`); its statistics' names, as ergm writes them (`names`), and their number (`n_stats_of`,
-   which counts without writing the names); and its construction (`build`). `TermSpec` is non-exhaustive, so
-   a new variant breaks no caller.
+1. **The term,** in `src/compile/term/` (`dyadic.rs`, `degree.rs` or `numeric.rs`): a struct with
+   `impl Term`: `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its
+   slice; `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
+   `is_categorical()`, and `split()` with `add_node_etas` (nodal) or `eta_bound` (dyadic). That is enough for
+   the parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column
+   the term reads: the parts and the draw by types follow it, so a missing one gives a wrong table and wrong
+   node types.
+2. **The enum,** in `src/compile/term/mod.rs`: its name in the `built_in!` list, so that it is dispatched
+   statically (the macro writes the `AnyTerm` variant, the dispatch and the `From` impl).
+3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, documented with the ergm term it is, with a
+   constructor if it has arguments (`TermSpec::nodematch`); its JSON form (`RawTerm`'s fields,
+   `TryFrom<RawTerm>` and `From<TermSpec>`); its checks (`ModelSpec::validate`: the attribute's kind, the
+   arguments' ranges); its statistics' names, as ergm writes them (`ModelSpec::names`), and their number
+   (`n_stats_of`, which counts without writing the names); and its construction (`ModelSpec::build`).
+   `TermSpec` is non-exhaustive, so a new variant breaks no caller.
 4. **Tests,** in the crate: a spec with the term against the same model built by hand (`src/tests/spec.rs`),
    its number and order of statistics and their names (`tests/spec.rs`), its change statistics on small
    networks (`ModelSpec::change_stats`, with expected values computed by hand or taken from ergm's
@@ -58,103 +62,41 @@ the network, the proposals and the terms, though not the parts, the stopping rul
 
 ## An estimation engine
 
-ergmkit simulates; it fits nothing. What estimation would need, in order of use for EpiModel, which fits a
-cross-sectional ERGM (the formation model, with a dissolution offset):
-1. **Network statistics g(y).** The terms only give change statistics. g(y) is the sum of the changes as y's
-   edges are added one by one, or a `summary` method per term.
-2. **A sampler for static ERGMs with dyad-dependent terms.** It is the step's machinery without the temporal
-   parts: TNT, no discord set, a burn-in and an interval. Exact draws already cover dyad-independent models.
-3. **An optimizer:**
-   - **MPLE:** a logistic regression on the change statistics of the dyads. It is exact for dyad-independent
-     models, and with the parts it reduces to counts per pair of node types, which is very fast;
-   - **MCMLE:** Geyer–Thompson importance sampling from the sampler's networks, Newton steps with the
-     sample's covariance;
-   - or stochastic approximation.
+ergmkit simulates; it fits nothing. What estimation would build on is there: change statistics for every term,
+the parts, the exact draws, the MCMC machinery, an explicit generator and specs. What it would need, and in
+which order, is in [#70](https://github.com/EpiModel/ergmkit/issues/70).
 
-   EpiModel fits to target statistics, which also needs a way to build a starting network that matches them
-   (ergm's SAN).
-4. **For temporal models:** with a separable model, conditional MLE splits into two ERGMs given y₀; EGMME
-   (fitting to equilibrium statistics) needs the time step itself.
+## A cross-sectional draw
 
-What is there to build on: change statistics for every term, the parts, the exact draws, the MCMC machinery, an
-explicit RNG and specs. An `estimate` module would sit beside `engine`, on the same `Model` and `Coefs`, with a
-public entry point that takes specs, as `CompiledStergm` does.
-
-## A starting network (a reset)
-
-A reset replaces a network's edges with a fresh draw from its cross-sectional model, independent of the current
-edges. A simulation needs one at its start. Other uses could need one at any time.
-
-**What EpiModel does at t0** (`sim_nets_t1()`):
-- **The draw.** Each network is drawn by ergm from its formation model at the cross-sectional coefficients
-  (`coef.form.crude`), starting from the fit's network: `simulate(formula, coef = coef.form.crude, basis = <fit's
-  network>, dynamic = FALSE)`. An HIV model on EpiModel, for example, uses a burn-in of 2e5 proposals.
-- **The order.** The networks are drawn in turn, with a `dat.updates` hook between them. A network whose terms
-  read the others' degrees (`nodefactor("deg.casl")` in a main network, say) sees the degrees of the networks
-  already drawn.
-- **Then step 1**, the first dynamic step.
-
-**What is chosen for now: no reset in the crate.** EpiModel keeps its own t0, and ergmkit steps the networks
-from step 1. Each network's model is compiled on its t0 network.
-- **Skipping the draw is not an option.** The fits' own networks look like a natural start, but they fail when
-  networks read each other's degrees.
-  - Each network is fitted on its own, with degree attributes assigned to match the targets. At t0 the hook
-    replaces those attributes with the other fits' realized degrees, which are unrelated to them.
-  - In the HIV model at 10k nodes, the fits' networks are then far off target. Main ties on nodes with two
-    casual partners are +49% (z +10); casual ties on nodes with a main partner are +34% (z +11).
-
-**The alternative: a reset with the API as it is.** A separate model per network is compiled once with the
-cross-sectional coefficients and no persistence model, then stepped once. Without a persistence model, the
-formation model is scored on the network itself, so the step is an ERGM chain.
+A network drawn from an ERGM, independent of any earlier network (a simulation's start, say), needs no new
+code. Compile the model without a persistence model and step it once: without persistence, the formation model
+is scored on the network itself, so the step is an ERGM chain.
 - **A dyad-independent model** is drawn exactly (`Sampler::Exact`, [Exact draws](06-Exact-draws.md)).
-- **A dyad-dependent model** runs a chain from the empty network, so no old edge survives. It uses
-  `discordance_fraction` 0 and `StopControl::PerNode`.
-- **The check, against ergm.** At 10k, the draws were compared with ergm's long chain from each model (1000
-  networks, 10 proposals per node apart). There were 50 draws per setting, with Hotelling's T² on the formation
-  statistics.
+- **A dyad-dependent model** runs tergm's chain from the empty network, so no old edge survives, with
+  `discordance_fraction` 0 and `StopControl::PerNode(c)`. The number per node a start from empty needs does not
+  depend on the size: at 10 per node, the [case study](15-Case-study.md)'s main network falls short of its mean
+  degree by the same share at 10k and at 100k (−1.6% and −1.3%).
 
-  | Model | Proposals per node | p |
-  |---|---:|---:|
-  | main (`concurrent`, `degrange`) | 20 | 0.04 |
-  | main | 50 | 0.56 |
-  | casual | 20 | 0.11 |
-  | one-off (dyad-independent, exact) | — | 0.68 |
+**Checked against ergm** on the [case study](15-Case-study.md)'s networks at 10k: 50 draws per setting against
+ergm's long chain from each model (1,000 networks, 10 proposals per node apart), Hotelling's T² on the
+formation statistics.
 
-  The number of proposals per node a start from empty needs does not depend on the size. At 10 per node, main's
-  mean degree falls short by the same share at 10k and at 100k (−1.6% and −1.3%).
-- **In the HIV model**, drawing the three networks this way in EpiModel's order matched EpiModel's t0 for main
-  and casual over 30 simulations (|z| < 1.8 on 39 statistics). The one-off is where they differed.
-  - At t0's attributes, the one-off's equilibrium is 430–434 edges: the exact draw and an ergm chain of 2e6
-    proposals agree.
-  - EpiModel's 2e5 proposals from the fit's network reach only 400 edges.
-- **The runtime cost:**
+| network | proposals per node | p |
+|---|---:|---:|
+| main (`concurrent`, `degrange`) | 20 | 0.04 |
+| main | 50 | 0.56 |
+| casual | 20 | 0.11 |
+| one-off (dyad-independent, exact) | — | 0.68 |
 
-  | Nodes | Compile | Chain, 50 proposals per node, per network | Exact draw | ergm's t0 draw (2e5 proposals), per network |
-  |---:|---:|---:|---:|---:|
-  | 10k | 2 ms | 150–165 ms | 1 ms | 256–527 ms |
-  | 100k | 12–15 ms | 2.2–2.5 s (measured at 10 per node, scaled) | 12 ms | |
-  | 1M | | about 25–30 s (extrapolated) | | |
+**The cost:** about 3.3 ms per proposal per node at 10k, so 150–165 ms per network at 50 per node; an exact
+draw takes 1 ms at 10k and 12 ms at 100k.
 
-  A step costs about 3.3 ms per proposal per node at 10k. ergmkit makes ergm's 2e5 proposals in about 70 ms.
-  - **In a 70-year run of the HIV model at 100k** (30–42 minutes), a reset of its three networks costs about 5 s,
-    under 0.3% of the run.
-  - **Against EpiModel's fixed 2e5 proposals,** the work per node falls as the population grows. That draw keeps
-    2%, 42% and 88% of the start's main edges at 10k, 100k and 1M. A reset at a number of proposals per node
-    scales with the population instead.
-
-**If it comes back:**
-- give the cross-sectional coefficients when the model is compiled, and add a `reset` that replaces the network
-  (exact or a chain from empty, by the model's terms);
-- every tie's age becomes 0, which only matters for models whose dynamics depend on tie age (none in ergmkit);
-- when networks feed each other's attributes, the order of resets is the caller's;
-- a population-size rule for the coefficients applies to both coefficient sets.
-
-## Other languages
-
-Any language with a foreign-function interface can call the crate: PyO3 for Python, or a small crate
-exporting a C ABI for Julia and others. It builds `ModelSpec`s (JSON) from its own syntax, codes its attribute
-values with the spec's levels, and calls a compiled model ([Model specs](07-Model-specs.md)). None of this
-changes the crate.
+A `reset` inside a compiled model would:
+- take the cross-sectional coefficients when the model is compiled, and replace the network: exact or a chain
+  from empty, by the model's terms;
+- make every tie's age 0, which only matters for models whose dynamics depend on tie age (none in ergmkit);
+- leave the order of resets to the caller, when networks feed each other's attributes;
+- apply a population-size rule for the coefficients to both coefficient sets.
 
 ## Statnet terms not yet supported
 
@@ -164,8 +106,9 @@ terms are in [Terms and models](03-Terms-and-models.md#for-users-the-terms-of-a-
 (`levels = -1`, `levels2 = -1`) already work: the spec keeps every level, and the statistics a fit dropped get
 coefficient 0.
 
-**Scope.** ergmkit's networks are binary, undirected and one-mode. That leaves about 75 of the 155. The
-directed, bipartite and valued terms are listed [at the end](#out-of-scope).
+**Scope.** ergmkit's networks are binary, undirected and one-mode. That leaves about 75 of the 155; the
+others are directed (`mutual`, `idegree`, ...), bipartite (`b1factor`, ...) or valued (`atleast`, ...). The
+order proposed for adding them is in [#71](https://github.com/EpiModel/ergmkit/issues/71).
 
 ### What a term costs
 
@@ -295,30 +238,3 @@ parameters map(θ), as for `gwdegree`.
 - Each edge's start time would be kept with y, and come with each population's edgelist. The mean ages also
   need totals.
 - `edges.ageinterval` is the one with clear modelling use: dissolution that depends on a partnership's duration.
-
-### Out of scope
-
-- **Directed:**
-  - `mutual`, `asymmetric`, `sender`, `receiver`;
-  - `nodeicov`, `nodeocov`, `nodeifactor`, `nodeofactor`, and their `range`, `distinct` and `covar` variants;
-  - `idegree`, `odegree`, `idegrange`, `odegrange`, `idegree1.5`, `odegree1.5`;
-  - `gwidegree`, `gwodegree`, `istar`, `ostar`, `m2star`;
-  - `ttriple`, `ctriple`, `transitive`, `intransitive`, `simmelian`, `simmelianties`, `nearsimmelian`;
-  - `Symmetrize`.
-- **Bipartite:** `b1*` and `b2*` (`b1factor`, `b1degree`, `b1concurrent` and so on), `gwb1degree`, `gwb2degree`,
-  `gwb1dsp`, `gwb2dsp`, `coincidence`, `Project`.
-- **Valued:** `B`, `atleast`, `atmost`, `cdf`, `equalto`, `greaterthan`, `smallerthan`, `ininterval`, `sum`,
-  `nodecovar`, `transitiveweights`, `cyclicalweights`.
-
-### Suggested order
-
-1. **`degree(d)` and `degrange(from, to)` with a finite `to`, and `by` on the degree terms.** EpiModel models use
-   them most. Across EpiModel's package, gallery and templates, `degree(d)` appears in 53 files, `concurrent` in
-   26, `isolates` in 23 and `gwesp` in none. They also make the curved terms need no further crate change.
-2. **The other degree terms:** `kstar`, `gwdegree`, `concurrentties`, `degree1.5`, `altkstar`.
-3. **The dyad-independent terms:** EpiModel's `absdiffby` and `absdiffnodemix`, then `attrcov`, `smalldiff`,
-   `absdiffcat`.
-4. **Filtered degrees:** `homophily = TRUE`, and `F`/`S` over degree terms.
-5. **`edgecov`** (dyadic covariates), then `hamming`.
-6. **Neighbourhoods,** if a user needs `gwesp` or triangles. Such terms rule out the exact draws and slow every
-   proposal.
