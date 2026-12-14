@@ -122,8 +122,9 @@ calibration's settings are data too with that feature, and its report writes, so
 it was made.
 
 **Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
-at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In EpiModel HIV
-models, the network steps then run 8 to 9 times faster than with tergm.
+at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In an EpiModel HIV
+model ([Case study](docs/wiki/15-Case-study.md)), the network steps then run 8 to 9 times faster than with
+tergm.
 
 **Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
 the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
@@ -251,26 +252,9 @@ src/
     stop.rs         StopControl and TergmControl (public); Stop, TergmStop
     thinning.rs     the exact draw by Poisson thinning, on the parts
     dyadindep.rs    the exact draw by node types, and its DrawCache
-  tests/          tests of the internals:
-    golden.rs       reference chains, as digests
-    distribution.rs exact distributions on a 4-node network: tergm's step, the separable step,
-                    WeightedTnt, a structural zero; proposals per node
-    weighted.rs     WeightedTnt (experiment): TNT with non-edges drawn by propensity
-    thinning.rs     exact per-dyad probabilities of the thinned draw; same law as the draw by types; a
-                    numeric structural zero
-    parts.rs        decompositions from specs; the chain on parts = the per-term chain
-    compiled.rs     a compiled STERGM's chains = the per-term chains, through population and coefficient
-                    changes, also separably; a replaced population's parts = a fresh compile's;
-                    the draw by types' hazards kept
-    spec.rs         a model from a spec = the model built term by term
-    calibration.rs  the flows against the statistics' changes; the decision on made-up replicates
-tests/            tests of the public API:
-  compiled.rs     specs give the recorded reference chains; controls and inputs that are refused; exact
-                  draws across population changes; a replaced population against a fresh compile, and
-                  the populations it refuses; clones; the controls as JSON
-  spec.rs         specs: names, coefficients by name, change statistics, blocks, validation, JSON, the
-                  example file
-  calibration.rs  a calibration on a small network; the steps and settings it refuses
+  tests/          tests of the internals, which reach crate-private items; weighted.rs holds WeightedTnt
+                  (experiment): TNT with non-edges drawn by propensity
+tests/            tests of the public API
 examples/
   stergm.rs          the example above
   spec-example.json  the reference example of the model spec (JSON)
@@ -280,16 +264,18 @@ scripts/
 ```
 
 `docs/wiki/` explains each part, and walks through the code ([Code walkthrough](docs/wiki/11-Code-walkthrough.md));
+[Reproducibility and tests](docs/wiki/08-Reproducibility-and-tests.md#tests) says what each test file covers;
 `DESIGN.md` lists the main choices.
 
 ## Status
 
 - **Undirected networks only.** No directed or bipartite networks, and no triangle terms (`gwesp`) yet.
-- **Simulation only:** no estimation, and no MCMC sampler for static ERGMs with dyad-dependent terms
-  ([Extending](docs/wiki/09-Extending.md) says what they would need).
-- **The separable step and proposals per node** are validated one step at a time on an EpiModel HIV model's
-  networks (10k and 100k nodes) and in EpiModel HIV simulations at 100k and 1M nodes; their draws are not
-  tergm's, so parity with tergm is statistical.
+- **Simulation only:** no estimation, and no dedicated sampler for static ERGMs (a burn-in, then draws an
+  interval apart). One draw from a static ERGM is a step without persistence
+  ([Extending](docs/wiki/09-Extending.md#a-cross-sectional-draw)), exact for a dyad-independent model.
+- **The separable step and proposals per node** are validated one step at a time on the networks of an
+  EpiModel HIV model ([Case study](docs/wiki/15-Case-study.md), 10k and 100k nodes) and in its simulations at
+  100k and 1M nodes; their draws are not tergm's, so parity with tergm is statistical.
 - **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
   keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
   duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for

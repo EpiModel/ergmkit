@@ -213,45 +213,7 @@ A calibration steps copies of the model many times from its current state and co
     replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
     the paired difference relative to the reference's mean; the threshold: the first candidate that passes.
 
-## 5. Adding a term
+## 5. Adding a term, and the tests
 
-A term is a term of the language: it goes in the spec and in the crate together.
-
-1. **The spec**, in *src/spec.rs*:
-   - a `TermSpec` variant, documented with the ergm term it is;
-   - its JSON form: the fields `RawTerm` accepts for it, in `TryFrom<RawTerm> for TermSpec` (the allowed
-     fields, then the construction) and `From<TermSpec> for RawTerm`;
-   - its checks in `ModelSpec::validate` (the attribute's kind, the arguments' ranges);
-   - its statistics' names, as ergm writes them, in `ModelSpec::names` (they also give `n_stats` and the
-     coefficients by name);
-   - its construction in `ModelSpec::build`.
-2. **The term**, in *src/compile/term/* (`dyadic.rs`, `degree.rs` or `numeric.rs`): a struct with
-   `impl Term`:
-   - `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its slice;
-   - `is_dyad_independent()`, `attribute_ids()`, `is_categorical()`;
-   - for a dyad-independent term, `split()`, and `add_node_etas` (nodal) or `eta_bound` (dyadic):
-     the parts, both exact draws and the separable step then take it with no other change.
-3. **The enum**, in *src/compile/term/mod.rs*: its name in the `built_in!` list, which writes the `AnyTerm`
-   variant, the static dispatch and the `From` impl.
-4. **The tests:**
-   - a spec with the term against the same model built by hand (*src/tests/spec.rs*), and its names in
-     *tests/spec.rs*;
-   - for a dyad-independent term, every dyad's probability under thinning (*src/tests/thinning.rs*);
-   - its change statistics on small networks (`ModelSpec::change_stats`), against values computed by hand
-     or taken from differences of ergm's `summary()`.
-
-## 6. What guards the chains
-
-| test | guards |
-|---|---|
-| *src/tests/golden.rs* | recorded digests, regression tests on Linux x86-64: tergm's chain on three networks with coefficients moving and nodes churning; the draw by types through every cache path |
-| *tests/compiled.rs* | the same digests from specs, through `CompiledStergm`: the spec path builds the same models and the compiled model runs the same chains |
-| *src/tests/compiled.rs* | a compiled model against the per-term chain (`EtaDecomposition::residual`, parts rebuilt every step), through every update, with tergm's chain and with the separable step |
-| *src/tests/distribution.rs* | exact step distributions on a 4-node network: tergm's chain, the separable step, `WeightedTnt` |
-| *src/tests/parts.rs*, *src/tests/thinning.rs* | the parts against the per-term predictor; the exact draws' per-dyad probabilities |
-| *src/tests/calibration.rs*, *tests/calibration.rs* | the calibration's flows and decision; a calibration end to end |
-
-*src/tests/mod.rs* holds the helpers: `StepFresh`, a step on parts built for the call (the reference), and
-the stopping rules by name (`fixed`, `per_node`, `tergm`). Any change to a chain changes a digest. A change
-meant to alter a chain is allowed once the statistical tests pass; its author then records the new digests on
-Linux x86-64 ([Reproducibility and tests](08-Reproducibility-and-tests.md)).
+The steps to add a term are in [Extending](09-Extending.md#a-statnet-term); the tests that guard each path, in
+[Reproducibility and tests](08-Reproducibility-and-tests.md#tests).

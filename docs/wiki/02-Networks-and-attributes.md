@@ -49,10 +49,6 @@ evaluate their terms for given attributes.
 
 ## Choices
 
-- **Codes are `u32`, values `f64`.** Narrower storage was measured at 100k nodes (2026-10-22), as `u8`/`u16`
-  codes, per-attribute widths, node-major rows and `f32` values. The best variant saved 4–11% of a step, but
-  steps were a small part of an epidemic simulation, so none was adopted ([Performance](10-Performance.md)).
-  `f32` for floats was rejected separately (ergmkit #3): no speed gain, and the chains would leave the `f64`
-  ones after a few hundred steps.
+- **Codes are `u32`, values `f64`:** the reason is in [DESIGN.md](../../DESIGN.md).
 - **Levels are positions, not values.** A caller maps its values to codes with the levels in the spec
   ([Model specs](07-Model-specs.md)), so every language codes nodes the same way.

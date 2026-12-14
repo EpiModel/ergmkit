@@ -57,8 +57,8 @@ principle differ in the last bit. When the step moved to parts, the recorded cha
 not change; `src/tests/compiled.rs` and `src/tests/parts.rs` compare the two, through coefficient, attribute and
 population changes.
 
-**Measured** on an EpiModel HIV model's networks at 100k nodes (one exclusive node, 20 rounds), per step with
-everything included, the per-term predictor against parts built at every call:
+**Measured** on the [case study](15-Case-study.md)'s networks at 100k nodes (one exclusive node, 20 rounds),
+per step with everything included, the per-term predictor against parts built at every call:
 
 | network | per-term | parts |
 |---|---:|---:|

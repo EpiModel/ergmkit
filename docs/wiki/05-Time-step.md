@@ -63,12 +63,12 @@ Which sampler and rule fit which model, and why: [Choosing a sampler](13-Choosin
 `TergmControl::default()` is tergm's `control.simulate.formula.tergm()`: `min_proposals` 1,000, `max_proposals`
 100,000, `pval` 0.5, `add` 1.
 
-**Why `PerNode`.** tergm's rule takes fewer proposals per node as the population grows. On an EpiModel HIV
-model's main network, it takes 0.28 per node at 100k and 0.08 at 1M. Steps then fall short of their
-distribution: at 100k, main forms 8% fewer partnerships per step than a long chain. One proposal per node is
-enough at 10k and 100k (validated in ergmkit #2). With it, the per-node dynamics are the same at 100k, 500k
-and 1M. `PerNode` and `Fixed` stop at a number fixed at the start of the step, so where they stop never depends
-on the chain's path.
+**Why `PerNode`.** tergm's rule takes fewer proposals per node as the population grows. On the
+[case study](15-Case-study.md)'s main network, it takes 0.28 per node at 100k and 0.08 at 1M. Steps then fall
+short of their distribution: at 100k, main forms 8% fewer partnerships per step than a long chain. One
+proposal per node is enough at 10k and 100k (validated in ergmkit #2). With it, the per-node dynamics are the
+same at 100k, 500k and 1M. `PerNode` and `Fixed` stop at a number fixed at the start of the step, so where
+they stop never depends on the chain's path.
 
 **Which c.** `calibrate(&Calibration, &mut rng)` measures it for a compiled model, with its sampler: many
 independent steps from its network at a ladder of numbers per node, against a long reference, compared on
@@ -88,8 +88,8 @@ Its target is the step's distribution. `src/tests/distribution.rs` checks it exa
 MCMC formation and with exact formation. Its draws are not tergm's: parity with tergm becomes statistical, and
 tergm's chain stays the sampler for parity.
 
-**Validated** one step at a time from an EpiModel HIV model's networks at 10k and 100k, 400–1,000 steps per
-method:
+**Validated** one step at a time from the [case study](15-Case-study.md)'s networks at 10k and 100k,
+400–1,000 steps per method:
 - dissolutions match their exact expectation for every method, tergm's chain included;
 - on the main network at 10k, formation needed half the proposals of tergm's chain (0.5 per node against
   1); at 100k with more replicates, the same (1 per node). A calibration measures it for a given model.
@@ -105,10 +105,10 @@ from the edgelist.
 ## One-off networks
 
 Without persistence, tergm's chain starts from the previous network and runs the formation model alone. Its
-rule stops long before the network turns over: at 100k nodes, about half of last step's one-off edges survive,
-where the model says almost none should. More proposals help only slowly: 64 per node still keeps 0.7%, against
-0.004% for the exact draw. `Sampler::Exact` draws the network afresh at every step
-([Exact draws](06-Exact-draws.md)), the direct way to the model's distribution.
+rule stops long before the network turns over: on the [case study](15-Case-study.md)'s one-off network at 100k
+nodes, about half of last step's edges survive, where the model says almost none should. More proposals help
+only slowly: 64 per node still keeps 0.7%, against 0.004% for the exact draw. `Sampler::Exact` draws the
+network afresh at every step ([Exact draws](06-Exact-draws.md)), the direct way to the model's distribution.
 
 ## Inside: `DynamicNetwork` and tergm's chain
 

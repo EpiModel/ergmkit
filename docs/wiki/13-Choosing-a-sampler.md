@@ -11,8 +11,8 @@ The right sampler depends on three questions:
 - must the simulation follow tergm's algorithm?
 
 This page says which sampler to use in each case, and why. The evidence comes from the crate's exact tests and
-from measurements on an EpiModel HIV model's three networks (main, casual and one-off partnerships), at 10k to
-1M nodes.
+from measurements on the [case study](15-Case-study.md)'s three networks (main, casual and one-off
+partnerships), at 10k to 1M nodes.
 
 ## In short
 
@@ -91,8 +91,9 @@ apart:
 `src/tests/distribution.rs` checks this exactly on a 4-node network, for both kinds of formation. The
 separable step spends no proposals on persistence or on y₀'s edges, so it can need fewer proposals than
 tergm's chain. Sharing the target distribution sets no bound on how many fewer: that is measured, per model.
-The typical calibrated thresholds on the EpiModel HIV model's networks, in proposals per node (the value most
-of 8 seeds gave, at the calibration's default settings; [Stopping rules](12-Stopping-rules.md) has every run):
+The typical calibrated thresholds on the [case study](15-Case-study.md)'s networks, in proposals per node (the
+value most of 8 seeds gave, at the calibration's default settings; [Stopping rules](12-Stopping-rules.md) has
+every run):
 
 | network | tergm's chain | separable |
 |---|---:|---:|
@@ -106,7 +107,7 @@ in the eighth, so the ratio was a half in 7 runs and a quarter in one.
 
 Calibrate your own model with the sampler it will use (section 4) rather than assume these ratios.
 
-At 1M nodes, inside an EpiModel simulation, a main network step took:
+At 1M nodes, inside a simulation of the [case study](15-Case-study.md), a main network step took:
 - 151 ms with the separable step at 0.5 per node;
 - 281 ms with tergm's chain at 1 per node.
 
@@ -155,8 +156,8 @@ dyad-dependent formation model.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 
-The calibration recommends its threshold times 2. On the EpiModel HIV model's networks, the recommendations
-were:
+The calibration recommends its threshold times 2. On the [case study](15-Case-study.md)'s networks, the
+recommendations were:
 - **main:** 2 per node with both samplers;
 - **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
 
