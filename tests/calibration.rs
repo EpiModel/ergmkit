@@ -248,7 +248,7 @@ fn flows_follow_the_statistics_of_each_spec() {
         attr: "sex".into(),
         pairs: vec![["F".into(), "F".into()], ["M".into(), "M".into()]],
     }];
-    let n = 40;
+    let n_nodes = 40;
     let control = Control {
         stop: StopControl::PerNode(4.0),
         ..Control::default()
@@ -256,10 +256,10 @@ fn flows_follow_the_statistics_of_each_spec() {
     let mut model = CompiledStergm::new(
         ModelInput::new(&formation, &[-3.0, 0.0, 0.0]),
         None,
-        n,
+        n_nodes,
         vec![(
             "sex".to_owned(),
-            AttributeColumn::Codes((0..n).map(|v| v % 2).collect()),
+            AttributeColumn::Codes((0..n_nodes).map(|v| v % 2).collect()),
         )],
         [],
         control,

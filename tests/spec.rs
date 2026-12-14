@@ -74,19 +74,23 @@ fn statistics_follow_the_terms() {
             n,
             columns,
             &[Dyad::new(0, 1)],
-            &[Dyad::new(0, 3), Dyad::new(1, 5)],
+            &[Dyad::new(0, 3), Dyad::new(1, 5), Dyad::new(1, 4)],
         )
         .unwrap();
-    let (b_b, h_w) = stats.split_at(21);
+    let (b_b, rest) = stats.split_at(21);
+    let (h_w, h_h) = rest.split_at(21);
     // edges, nodematch, nodematch(diff): B H W, nodematch(levels B W), nodefactor: B H W
     assert_eq!(b_b[..9], [1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0]);
     assert_eq!(h_w[..9], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(h_h[..9], [1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 2.0, 0.0]);
     // nodemix: B-B B-H H-H B-W H-W W-W
     assert_eq!(b_b[9..15], [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
     assert_eq!(h_w[9..15], [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+    assert_eq!(h_h[9..15], [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
     // nodecov, absdiff, absdiff(pow = 2), concurrent, degrange(3), isolates
     assert_eq!(b_b[15..], [43.0, 3.0, 9.0, 1.0, 0.0, -1.0]);
     assert_eq!(h_w[15..], [46.0, 4.0, 16.0, 1.0, 0.0, -1.0]);
+    assert_eq!(h_h[15..], [45.0, 3.0, 9.0, 1.0, 0.0, -1.0]);
 }
 
 /// A coefficient applies to the statistic at its position: -Inf on each pair
@@ -97,8 +101,8 @@ fn coefficients_follow_the_statistics() {
         vec![AttributeSpec::categorical("race", &["B", "H", "W"])],
         vec![TermSpec::Edges, TermSpec::nodemix("race")],
     );
-    let n = 60;
-    let codes: Vec<u32> = (0..n).map(|v| v % 3).collect();
+    let n_nodes = 60;
+    let codes: Vec<u32> = (0..n_nodes).map(|v| v % 3).collect();
     let pairs = [(0, 0), (0, 1), (1, 1), (0, 2), (1, 2), (2, 2)];
     let control = Control {
         sampler: Sampler::Exact(Draw::Thinning),
@@ -112,7 +116,7 @@ fn coefficients_follow_the_statistics() {
         let mut model = CompiledStergm::new(
             ModelInput::new(&spec, &coefs),
             None,
-            n,
+            n_nodes,
             columns,
             [],
             control,
