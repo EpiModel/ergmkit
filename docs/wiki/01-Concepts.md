@@ -65,8 +65,9 @@ simulation is a model compiled, stepped and dropped.
 ## Models as data
 
 A **model spec** describes a model without data: its attributes and their levels, its terms, its structural
-zeros. It is the only way to define a model, from Rust or as JSON. ergmkit validates it, orders its
-statistics (one coefficient each, in that order), names them as ergm does, and compiles it.
+zeros. It is the only way to define a model, from Rust or as JSON. ergmkit validates the spec, determines
+the order of its statistics and compiles the model. The caller supplies one coefficient per statistic in
+that order and chooses any labels it needs.
 → [Model specs](07-Model-specs.md)
 
 ## Reproducible chains
