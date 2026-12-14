@@ -50,7 +50,7 @@ test file covers.
 ## Adding a term
 
 [Extending](docs/wiki/09-Extending.md) lists the steps, all in this crate: the term and its change statistics,
-the enum, the spec (variant, JSON, checks, its number and order of statistics, names) and the tests. It also says what a new kind of attribute, a
+the enum, the spec (variant, JSON, checks, its number and order of statistics) and the tests. It also says what a new kind of attribute, a
 proposal or a sampler would need. [Code walkthrough](docs/wiki/11-Code-walkthrough.md) follows a model from
 its spec to a step.
 

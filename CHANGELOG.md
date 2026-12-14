@@ -14,7 +14,10 @@ The first release.
     `concurrent`, `degrange(from)` and `isolates`, in undirected networks. The terms with arguments have
     constructors (`TermSpec::nodematch("race")`, `TermSpec::absdiff("age", 1.0)`).
   - Structural zeros, as -Inf coefficients or blocks.
-  - ergm's names for the statistics, coefficients by name, and change statistics.
+  - One coefficient per statistic, in the order of the terms and of each term's levels (`n_stats` counts
+    them; the blocks take none), and change statistics in that order. The crate does not name statistics or
+    read a fit's coefficient names: the caller, whose language decides how a name is written, puts its fit's
+    coefficients in that order.
 - **Compiled models:** `CompiledStergm` compiles the formation and persistence specs with their coefficients
   (each a `ModelInput`: a spec and its coefficients, named fields rather than a tuple), the nodes' attributes and
   a network, then steps. Between steps it takes new coefficients and the population (`replace_population`: the
@@ -35,8 +38,7 @@ The first release.
   when one is refused. Among the variants:
   - columns: `MissingAttribute`, `UnknownAttribute`, `DuplicateAttribute`, `AttributeKind` (codes for a
     numeric attribute, or the reverse), `AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`;
-  - coefficients: `CoefLength`, `InvalidCoef` (with a zero-based index), `CoefNames` (names that do not
-    map onto the statistics);
+  - coefficients: `CoefLength`, `InvalidCoef` (with a zero-based index);
   - the population and its edges: `TooFewNodes` (fewer than 2 nodes), `InvalidNode`, `SelfLoop`,
     `DuplicateEdge`;
   - specs and controls: `InvalidSpec` (`absdiff` with a negative `pow`, for instance), `InvalidControl`,

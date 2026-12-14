@@ -1,5 +1,6 @@
 //! A model from its JSON spec (`examples/spec-example.json`, the reference example of the format): its
-//! statistics, coefficients by name, then one year of weekly STERGM steps on a random population.
+//! statistics, one coefficient for each in their order, then one year of weekly STERGM steps on a random
+//! population.
 //!
 //! `cargo run --example spec --features serde`
 
@@ -15,22 +16,16 @@ fn main() {
     ))
     .expect("the example spec");
     let formation: ModelSpec = serde_json::from_str(&text).expect("a model spec");
-    let names = formation.names().expect("a valid spec");
-    println!("{} statistics: {}", names.len(), names.join(" "));
+    let n_stats = formation.n_stats().expect("a valid spec");
+    println!("{n_stats} statistics");
 
-    // a fit's coefficients, by ergm's names; the statistics it does not name get 0
-    let fit = [
-        ("edges", -9.0),
-        ("nodematch.race", 0.5),
-        ("absdiff0.5.age", -0.4),
-        ("concurrent", -1.0),
-    ];
-    let mut fit: Vec<(&str, f64)> = fit.to_vec();
-    fit.push(("deg3+", f64::NEG_INFINITY)); // a degree cap of 2
-    let (fit_names, fit_values): (Vec<&str>, Vec<f64>) = fit.into_iter().unzip();
-    let formation_coefs = formation
-        .coefs_by_name(&fit_names, &fit_values)
-        .expect("coefficients");
+    // a fit's coefficients, one per statistic in the spec's order; 0 for those the fit does not have
+    let mut formation_coefs = vec![0.0; n_stats];
+    formation_coefs[0] = -9.0; // edges
+    formation_coefs[9] = 0.5; // nodematch(race, levels), after edges and 5 + 3 levels
+    formation_coefs[17] = -0.4; // absdiff(age, pow = 0.5), after nodemix's 6 pairs and nodecov
+    formation_coefs[18] = -1.0; // concurrent
+    formation_coefs[19] = f64::NEG_INFINITY; // degrange(from = 3): a degree cap of 2
 
     // persistence ~ edges, on the same attributes
     let persistence = ModelSpec::new(formation.attributes.clone(), vec![TermSpec::Edges]);

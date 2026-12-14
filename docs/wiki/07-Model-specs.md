@@ -19,14 +19,26 @@ The format is documented in the [README](../../README.md#the-model-spec-json), w
 
 A spec's statistics come in the order of its terms, each term's statistics in the order the README's table
 gives (a `nodefactor` one per level, a `nodemix` one per pair of levels, and so on). That order is the crate's
-contract: a `ModelInput` takes one coefficient per statistic, in that order (the blocks' are appended inside),
-and `n_stats()` says how many. A coefficient of −∞ makes its statistic a structural zero.
+contract: a `ModelInput` takes one coefficient per statistic, in that order, and `n_stats()` says how many. The
+blocks take none: their coefficients are appended inside. A coefficient of −∞ makes its statistic a structural
+zero.
+
+For example, with `race` of levels `B`, `H`, `W` in that order, `edges + nodefactor(race) + nodemix(race)` has
+10 statistics, and its coefficient vector reads:
+
+| position | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| term | `edges` | `nodefactor` | | | `nodemix` | | | | | |
+| level | | B | H | W | B-B | B-H | H-H | B-W | H-W | W-W |
+
+The crate does not name statistics or read coefficient names. A statistic's name depends on the caller's
+language (ergm's `absdiff1e-04.age`, for one, is how R writes the number), so the caller names the statistics
+and puts its fit's coefficients in this order, 0 for a level the fit dropped. A calibration's flows are
+identified the same way, by their direction and the position of their statistic
+([Stopping rules](12-Stopping-rules.md#reading-the-report)).
 
 Beside that contract, the spec gives:
 - `validate()`;
-- ergm's statistic names (`names()`), for reading and reporting;
-- a lookup of coefficients by those names (`coef_index`, `coefs_by_name`): a level a fit dropped gets 0, and a
-  name that matches no statistic, several, or comes twice is `Error::CoefNames`;
 - the spec's change statistics for some dyads of a network (`change_stats(n_nodes, columns, edges, dyads)`),
   to check a term against another implementation, ergm's `summary()` for instance;
 - the compiled model: [`CompiledStergm::new`](05-Time-step.md) takes the specs, their coefficients and the
@@ -53,9 +65,9 @@ on one needs a wildcard arm.
 
 Any language with a foreign-function interface can call the crate: it builds specs (JSON) from its own syntax,
 codes its attribute values with the spec's levels, passes one coefficient per statistic in the spec's order,
-and calls `CompiledStergm` and its methods, the whole surface. The coding of raw values belongs to that caller,
-since value types are language specific. The statistics, names, parts and draws do not, and should never be
-re-implemented there.
+and calls `CompiledStergm` and its methods, the whole surface. The coding of raw values and the statistics'
+names belong to that caller, since value types and the spelling of names are language specific. The
+statistics, parts and draws do not, and should never be re-implemented there.
 
 ## Why the crate computes everything
 

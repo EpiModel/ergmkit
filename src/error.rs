@@ -67,9 +67,6 @@ pub enum Error {
         /// Its value.
         value: f64,
     },
-    /// Coefficient names that do not map onto a spec's statistics
-    /// (`spec::ModelSpec::coef_index`): what is wrong.
-    CoefNames(String),
     /// Persistence coefficients for a model without persistence, or the reverse.
     PersistenceMismatch,
     /// An exact draw needs a dyad-independent model.
@@ -133,7 +130,6 @@ impl fmt::Display for Error {
                 f,
                 "coefficient at index {index} (0 is first) is {value}: coefficients are finite or -Inf (structural zeros)"
             ),
-            Self::CoefNames(message) => write!(f, "coefficient names: {message}"),
             Self::PersistenceMismatch => {
                 write!(
                     f,

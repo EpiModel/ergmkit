@@ -22,11 +22,12 @@ next, and what each takes.
 3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, documented with the ergm term it is, with a
    constructor if it has arguments (`TermSpec::nodematch`); its JSON form (`RawTerm`'s fields,
    `TryFrom<RawTerm>` and `From<TermSpec>`); its checks (`ModelSpec::validate`: the attribute's kind, the
-   arguments' ranges); its statistics' names, as ergm writes them (`ModelSpec::names`), and their number
-   (`n_stats_of`, which counts without writing the names); and its construction (`ModelSpec::build`).
-   `TermSpec` is non-exhaustive, so a new variant breaks no caller.
+   arguments' ranges); its number of statistics (`n_stats_of`) and their order, ergm's, stated in the
+   variant's documentation: it is the order of their coefficients; and its construction (`ModelSpec::build`).
+   `TermSpec` is non-exhaustive, so a new variant breaks no caller. A binding that names statistics names
+   the new ones too.
 4. **Tests,** in the crate: a spec with the term against the same model built by hand (`src/tests/spec.rs`),
-   its number and order of statistics and their names (`tests/spec.rs`), its change statistics on small
+   its number and order of statistics (`tests/spec.rs`), its change statistics on small
    networks (`ModelSpec::change_stats`, with expected values computed by hand or taken from ergm's
    `summary()` differences, the compatibility target), and its exact draw's probabilities
    (`src/tests/thinning.rs`). `src/tests/parts.rs` (the parts against `EtaDecomposition::residual`, every
