@@ -7,9 +7,21 @@ edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-only"
 repository = "https://github.com/EpiModel/ergmkit"
+documentation = "https://docs.rs/ergmkit"
 keywords = ["ergm", "stergm", "network", "mcmc", "epidemiology"]
 categories = ["science", "simulation"]
-exclude = [".github/", "scripts/"]
+# the archive's files; the rest stays in the repository (CONTRIBUTING.md)
+include = [
+    "/src/",
+    "/tests/",
+    "/examples/",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/CITATION.cff",
+    "/Cargo.toml",
+    "/Cargo.lock",
+]
 
 [features]
 # Serialize and Deserialize for the model specs (`spec`), the controls and the

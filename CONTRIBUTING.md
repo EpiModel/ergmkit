@@ -28,6 +28,15 @@ with that toolchain).
 
 Lints are not silenced to pass: an `#[allow]` needs a reason, written beside it.
 
+## The package
+
+`include` in `Cargo.toml` lists what the crate's archive on crates.io holds: `src/`, `tests/` and `examples/`
+(with `examples/spec-example.json`, which the tests and the `spec` example read), the README, `LICENSE`,
+`CHANGELOG.md`, `CITATION.cff` and the Cargo files. Everything else is the repository's: the wiki (`docs/`),
+the design notes (`DESIGN.md`, `dev/`), this file, `AGENTS.md`, CI and its scripts (`.github/`, `scripts/`),
+the lint and format settings, `SECURITY.md` and `.mailmap`. A new file is left out until `include` lists it;
+`cargo package --locked --list` shows the archive.
+
 ## Recorded chains
 
 `src/tests/golden.rs` records digests of reference chains, and `tests/compiled.rs` carries a copy of the
