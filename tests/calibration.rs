@@ -4,14 +4,24 @@
 //! it was; steps without proposals and invalid settings are refused.
 
 use ergmkit::{
-    Calibration, CompiledStergm, Control, Draw, Dyad, Error, ModelInput, ModelSpec, Network,
-    Sampler, StopControl, TermSpec,
+    AttributeColumn, AttributeSpec, BlockSpec, Calibration, CalibrationReport, CompiledStergm,
+    Control, Draw, Dyad, Error, FlowDirection, ModelInput, ModelSpec, Network, Sampler,
+    StopControl, TermSpec,
 };
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
 const N: u32 = 400;
 const PERSIST: f64 = 2.0;
+
+/// Each flow's direction and the position of its statistic in its spec.
+fn flow_statistics(report: &CalibrationReport) -> Vec<(FlowDirection, usize)> {
+    report
+        .flows
+        .iter()
+        .map(|f| (f.direction, f.statistic_index))
+        .collect()
+}
 
 /// Formation `~ edges + concurrent` (`~ edges` if not `concurrent`),
 /// persistence `~ edges`, at equilibrium (about 160 edges, 19 formations per
@@ -67,13 +77,12 @@ fn too_few_proposals_fall_short() {
         "the model is left as it was"
     );
 
-    let names: Vec<&str> = report.flows.iter().map(|f| f.name.as_str()).collect();
     assert_eq!(
-        names,
+        flow_statistics(&report),
         [
-            "formation: edges",
-            "formation: concurrent",
-            "dissolution: edges"
+            (FlowDirection::Formation, 0),
+            (FlowDirection::Formation, 1),
+            (FlowDirection::Dissolution, 0)
         ]
     );
     assert!(report.flows.iter().all(|f| f.tested), "{:?}", report.flows);
@@ -210,8 +219,13 @@ fn separable_dissolutions_alone_recommend_nothing() {
     let report = model
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(6))
         .unwrap();
-    let names: Vec<&str> = report.flows.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["formation: concurrent", "dissolution: edges"]);
+    assert_eq!(
+        flow_statistics(&report),
+        [
+            (FlowDirection::Formation, 0),
+            (FlowDirection::Dissolution, 0)
+        ]
+    );
     // every edge dissolves: the dissolutions are summarized, not tested
     assert!((report.flows[1].mean - 120.0).abs() < 1e-9, "{report:?}");
     assert!(report.flows.iter().all(|f| !f.tested), "{:?}", report.flows);
@@ -219,6 +233,67 @@ fn separable_dissolutions_alone_recommend_nothing() {
     assert!(report.candidates.iter().all(|c| !c.passes), "{report:?}");
     assert_eq!(report.threshold, None);
     assert_eq!(report.per_node, None);
+}
+
+/// Without a persistence model, the dissolutions are counted by the formation
+/// spec's statistics, in its order; blocks are not statistics, so not flows.
+#[test]
+fn flows_follow_the_statistics_of_each_spec() {
+    use FlowDirection::{Dissolution, Formation};
+    let mut formation = ModelSpec::new(
+        vec![AttributeSpec::categorical("sex", &["F", "M"])],
+        vec![TermSpec::Edges, TermSpec::nodefactor("sex")],
+    );
+    formation.blocks = vec![BlockSpec {
+        attr: "sex".into(),
+        pairs: vec![["F".into(), "F".into()], ["M".into(), "M".into()]],
+    }];
+    let n = 40;
+    let control = Control {
+        stop: StopControl::PerNode(4.0),
+        ..Control::default()
+    };
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&formation, &[-3.0, 0.0, 0.0]),
+        None,
+        n,
+        vec![(
+            "sex".to_owned(),
+            AttributeColumn::Codes((0..n).map(|v| v % 2).collect()),
+        )],
+        [],
+        control,
+    )
+    .unwrap();
+    let mut rng = Xoshiro256StarStar::seed_from_u64(7);
+    for _ in 0..10 {
+        model.step(&mut rng).unwrap();
+    }
+    let calibration = Calibration {
+        ladder: vec![0.5],
+        reference: 2.0,
+        replicates: 4,
+        ..Calibration::default()
+    };
+    let report = model.calibrate(&calibration, &mut rng).unwrap();
+    assert_eq!(
+        flow_statistics(&report),
+        [
+            (Formation, 0),
+            (Formation, 1),
+            (Formation, 2),
+            (Dissolution, 0),
+            (Dissolution, 1),
+            (Dissolution, 2)
+        ]
+    );
+    // every edge joins an F and an M: each nodefactor flow is the edges flow
+    let means: Vec<f64> = report.flows.iter().map(|f| f.mean).collect();
+    assert!(means[0] > 0.0 && means[3] > 0.0, "{means:?}");
+    assert_eq!(
+        [means[1], means[2], means[4], means[5]],
+        [means[0], means[0], means[3], means[3]]
+    );
 }
 
 /// The flows of a step of `~ edges + concurrent` / `~ edges` from `y0` to

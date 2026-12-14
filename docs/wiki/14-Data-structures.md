@@ -52,7 +52,7 @@ classDiagram
 | `Control`, `Sampler`, `Draw` (public) | how a step is drawn | [`src/compiled.rs`](../../src/compiled.rs) |
 | `StopControl`, `TergmControl` (public), `Stop`, `TergmStop` | how many proposals a step makes, and the rule's state | [`src/engine/stop.rs`](../../src/engine/stop.rs) |
 | `Types`, `DrawCache` | the draw by types: nodes grouped by type, hazards kept between draws | [`src/engine/dyadindep.rs`](../../src/engine/dyadindep.rs) |
-| `Calibration`, `CalibrationReport`, `Flow`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
+| `Calibration`, `CalibrationReport`, `Flow`, `FlowDirection`, `Candidate` (public); `Flows`, `Steps`, `Tally`, `Moments` | a calibration's settings, its stages and its results | [`src/calibration.rs`](../../src/calibration.rs) |
 | `Error` (public) | one enum for every invalid input | [`src/error.rs`](../../src/error.rs) |
 
 ## From specs to a compiled model
@@ -85,8 +85,8 @@ flowchart LR
     cc --> rule["DiscordTnt, Stop"]
 ```
 
-- The compiled model keeps a copy of each spec: for ergm's names of the statistics (the calibration's flows),
-  and to map new coefficients (`set_coefs` goes through `model_coefs` again).
+- The compiled model keeps a copy of each spec: for its number of statistics (the calibration's flows), and
+  to map new coefficients (`set_coefs` goes through `model_coefs` again).
 - The coefficients live in the parts (`EtaParts::coefs`); the compiled model keeps no other copy.
 
 ## Specs and columns (public)
@@ -475,7 +475,8 @@ classDiagram
         per_node: Option~f64~
     }
     class Flow {
-        name: String
+        direction: FlowDirection
+        statistic_index: usize
         mean: f64
         sd: f64
         tested: bool

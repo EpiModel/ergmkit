@@ -1314,5 +1314,35 @@ fn calibration_settings_and_reports_as_json() {
     let json: serde_json::Value = serde_json::to_value(&report).unwrap();
     assert_eq!(json["candidates"].as_array().unwrap().len(), 2);
     assert_eq!(json["candidates"][0]["per_node"], 0.5);
-    assert_eq!(json["flows"][0]["name"], "formation: edges");
+    // without a persistence model, the formation spec's 5 statistics count
+    // both the formations and the dissolutions
+    let flows = json["flows"].as_array().unwrap();
+    assert_eq!(flows.len(), 10);
+    for (k, flow) in flows.iter().enumerate() {
+        let (direction, index) = if k < 5 {
+            ("formation", k)
+        } else {
+            ("dissolution", k - 5)
+        };
+        assert_eq!(flow["direction"], direction);
+        assert_eq!(flow["statistic_index"], index);
+    }
+    let mut keys: Vec<&str> = flows[0]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "direction",
+            "mean",
+            "needed",
+            "sd",
+            "statistic_index",
+            "tested"
+        ]
+    );
 }

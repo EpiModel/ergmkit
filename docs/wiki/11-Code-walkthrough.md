@@ -190,9 +190,10 @@ A calibration steps copies of the model many times from its current state and co
   - `Calibration::validate` in *src/calibration.rs*: the settings' ranges;
   - refuses a sampler without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
-  - `Flows::of` in *src/calibration.rs*: the flows' names, `formation: <name>` for each statistic of the
-    formation spec and `dissolution: <name>` for each of the persistence spec (the formation spec's without
-    one), and the models whose statistics count them;
+  - `Flows::of` in *src/calibration.rs*: one flow for each statistic of the formation spec, then one for
+    each of the persistence spec (the formation spec's without one), counted by `n_stats`, and the models
+    whose statistics count them; `Calibration::report` identifies each by its direction and its statistic's
+    position;
   - `Steps`: the compiled model's state and step (its `DynamicNetwork`, parts, attributes and proposal, chain
     or separable), handed to `Calibration::run`.
 - `Calibration::run` in *src/calibration.rs*:

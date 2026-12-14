@@ -128,13 +128,12 @@ The model itself does not change: every step of the calibration runs on a copy o
    step at c, and one run per replicate gives the reference and every candidate. In the separable step,
    persistence is drawn after the formation chain and the same way whatever its length, so the candidates
    share the reference's dissolutions.
-3. **Flows.** Each step is summarized by its flows:
-   - `formation: <statistic>`: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁.
-     `formation: edges` is the number of edges formed, `formation: nodematch.age.grp.1` the number formed
-     within age group 1, `formation: concurrent` the nodes that became concurrent;
-   - `dissolution: <statistic>`: the dissolutions a persistence statistic counts, its change from y₀ ∩ y₁ to
-     y₀. Without a persistence model, the formation statistics count them: a duration-1 network must turn
-     over too.
+3. **Flows.** Each step is summarized by its flows, one per statistic of each spec:
+   - formation: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁. The `edges`
+     flow is the number of edges formed, the flow of `nodematch(age.grp, diff = TRUE)`'s first level the
+     number formed within age group 1, the `concurrent` flow the nodes that became concurrent;
+   - dissolution: the dissolutions a persistence statistic counts, its change from y₀ ∩ y₁ to y₀. Without a
+     persistence model, the formation statistics count them: a duration-1 network must turn over too.
 
    These are what the step's distribution is made of, since tergm evaluates formation on y₀ ∪ y₁ and
    persistence on y₀ ∩ y₁. A chain stopped too early forms and dissolves too little.
@@ -162,15 +161,24 @@ The model itself does not change: every step of the calibration runs on a copy o
 ### Reading the report
 
 A `CalibrationReport` holds:
-- `flows`: per flow, its name, the reference's mean and standard deviation, whether it is `tested`, and the
-  replicates it would need (`needed`);
+- `flows`: per flow, its `direction` (`Formation` or `Dissolution`) and `statistic_index`, the reference's
+  mean and standard deviation, whether it is `tested`, and the replicates it would need (`needed`). The
+  formation flows come first, in the formation spec's order, then the dissolution flows in the persistence
+  spec's, or again the formation spec's without one; `statistic_index` is the statistic's position in that
+  spec, from 0, the position of its coefficient. The crate does not name statistics: the caller labels a flow
+  with its own name of that statistic;
 - `candidates`: per candidate, its `per_node`, the flows' means, the intervals of the differences relative to
   the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether it `passes`;
 - `threshold`: the smallest candidate that passes, if any (none passes when no flow is tested);
 - `per_node`: the recommendation, the threshold times `safety`.
 
+With the `serde` feature the report writes as JSON, a flow as
+`{"direction": "formation", "statistic_index": 1, "mean": 18.4, "sd": 4.2, "tested": true, "needed": 1015}`,
+its `direction` `"formation"` or `"dissolution"`.
+
 The [case study](15-Case-study.md)'s main network at 10k nodes, tergm's chain, the defaults: `threshold` 1,
-`per_node` 2. Each candidate's farthest tested flow, with its interval:
+`per_node` 2. Each candidate's farthest tested flow, with its interval (a flow labelled by its direction and
+ergm's name of its statistic):
 
 | candidate `per_node` | `passes` | farthest tested flow | `lower` | `upper` |
 |---:|:---:|---|---:|---:|

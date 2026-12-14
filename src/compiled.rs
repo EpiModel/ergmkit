@@ -118,8 +118,9 @@ pub enum Draw {
     Types,
 }
 
-/// A model spec and its coefficients, in the spec's statistic order: the
-/// formation or the persistence model of [`CompiledStergm::new`].
+/// A model spec and its coefficients, in the spec's statistic order (see the
+/// module [`spec`](crate::spec)): the formation or the persistence model of
+/// [`CompiledStergm::new`].
 ///
 /// It borrows both: compiling copies what it keeps.
 #[derive(Clone, Copy, Debug)]
@@ -431,7 +432,7 @@ impl CompiledStergm {
             proposal: &self.proposal,
             separable,
         };
-        calibration.run(&steps, flows, rng)
+        calibration.run(&steps, &flows, rng)
     }
 
     /// The network.

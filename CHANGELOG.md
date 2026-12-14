@@ -26,7 +26,9 @@ The first release.
 - **Stopping rules** (`StopControl`): tergm's adaptive rule, a number of proposals per node, or a fixed number.
 - **Calibration:** `CompiledStergm::calibrate` measures how many proposals per node a model's steps need. Each
   reference step is read at every candidate on the way (a step with fewer proposals is the start of one with
-  more), with paired equivalence tests. `Calibration::validate` checks the settings alone. In the separable
+  more), with paired equivalence tests. A flow is identified by its `direction` (`FlowDirection`: formation or
+  dissolution) and `statistic_index`, its statistic's zero-based position in the formation or the persistence
+  spec (the formation spec's without one). `Calibration::validate` checks the settings alone. In the separable
   step, the dissolutions are reported but never tested (every candidate shares the reference's): with no
   tested formation flow, there is no threshold or recommendation.
 - **Checked inputs, one `Error`:** inputs are checked when a model is compiled or changed, and nothing changes
@@ -58,8 +60,8 @@ The first release.
   breaking change.
 - **Controls as data:** with the `serde` feature, `Control`, `Sampler`, `Draw`, `StopControl`, `TergmControl`
   and `Calibration` read and write (a field left out takes its default, an unknown one is an error), and a
-  calibration's report writes: `flows`, `candidates` (one per number of the ladder), `threshold` and
-  `per_node`.
+  calibration's report writes: `flows` (`"direction": "formation"` or `"dissolution"`, `"statistic_index"`,
+  then the flow's distribution), `candidates` (one per number of the ladder), `threshold` and `per_node`.
 - **Reproducible chains:** on one platform, the same seed, inputs, ergmkit version and dependency versions
   give the same chain. Across platforms, versions and dependency updates, chains are statistically equivalent:
   they sample the same distributions, which the statistical tests check on Linux, macOS and Windows. They are
