@@ -37,9 +37,10 @@ crate_docs_block=$(extract '
   /^\/\/! ```$/ { if (inside) { closed = 1; exit } inside = 1; next }
   inside { sub(/^\/\/! ?/, ""); if (/[^[:space:]]/) n_lines++; print }' "$root/src/lib.rs")
 
-printf 'fn main() {\n%s\n}\n' "$readme_block" > src/main.rs
+printf '%s\n' "$readme_block" > src/main.rs
+cargo run --quiet
 mkdir -p src/bin
 printf 'fn main() {\n%s\n}\n' "$crate_docs_block" > src/bin/crate_docs.rs
 
-cargo build --quiet
-echo "the quick-starts build with ergmkit and rand_xoshiro alone"
+cargo build --quiet --bin crate_docs
+echo "the README example runs and the crate docs example builds with ergmkit and rand_xoshiro alone"

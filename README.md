@@ -5,30 +5,21 @@
 [![crates.io](https://img.shields.io/crates/v/ergmkit.svg)](https://crates.io/crates/ergmkit)
 [![docs.rs](https://img.shields.io/docsrs/ergmkit)](https://docs.rs/ergmkit)
 
-Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
-- **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
-  discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals, or a number of proposals
-  per node, which keeps large networks at their model's distribution;
-- **a separable step**, which targets the same distribution: persistence drawn exactly given the previous
-  network, and formation drawn exactly when its model is dyad-independent, otherwise by a chain whose proposals
-  touch only the previous network's non-edges. It spends no proposals on persistence, so it can need fewer;
-  how many it needs is measured per model
-  ([Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/13-Choosing-a-sampler.md));
-- **exact draws from dyad-independent ERGMs**, the distribution ergm's `simulate()` targets for these models,
-  without MCMC, at every step of a duration-1 network: by Poisson thinning, which also handles continuous
-  attributes (`nodecov`, `absdiff`), or by node types, with hazards kept between draws;
-- **a calibration of the number of proposals per node** a model's steps need, once per model: independent
-  steps of a long reference, each read at a ladder of smaller numbers on the way, compared on their
-  formations and dissolutions by paired equivalence tests
-  ([Stopping rules](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/12-Stopping-rules.md)).
+**ergmkit** is a Rust library for fast, reproducible simulation of exponential-family random graph models
+(ERGMs) and separable temporal ERGMs (STERGMs).
+
+You can draw a network exactly when its edges are independent or simulate how ties form and persist over
+time. For supported models, ergmkit targets the same distributions as [statnet](https://statnet.org/)'s
+[`ergm`](https://cran.r-project.org/package=ergm) and [`tergm`](https://cran.r-project.org/package=tergm)
+packages.
+
+**Scope:** undirected networks only. You supply the model and its coefficients; ergmkit simulates networks
+but does not estimate coefficients.
 
 ## Quick start
 
-`examples/stergm.rs`, one year of weekly steps. Any generator that implements ergmkit's re-exported
-`rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
-`rand_core` with ergmkit's `rand` 0.10.
-
-Add ergmkit and the example's generator from crates.io:
+Simulate 52 weekly steps on a network of 1,000 nodes, starting with no edges. In a Rust binary project,
+add ergmkit and the example's random number generator:
 
 ```sh
 cargo add ergmkit rand_xoshiro@0.8
@@ -42,85 +33,92 @@ ergmkit = "0.1"
 rand_xoshiro = "0.8"
 ```
 
-`SeedableRng` comes through ergmkit's re-export of `rand`, so `rand` need not be a dependency of its own:
+Paste this into `src/main.rs` and run `cargo run` to print the final number of edges:
 
 ```rust
+use ergmkit::rand::SeedableRng;
 use ergmkit::{
     AttributeColumn, AttributeSpec, CompiledStergm, Control, ModelInput, ModelSpec, TermSpec,
 };
-use ergmkit::rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
 
-let n = 1_000;
-let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
+fn main() {
+    let n = 1_000;
+    let age = AttributeSpec::categorical("age.grp", &["1", "2", "3", "4", "5"]);
 
-// formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
-// persistence: ~ edges
-let formation = ModelSpec::new(
-    vec![age],
-    vec![
-        TermSpec::Edges,
-        TermSpec::nodematch("age.grp"),
-        TermSpec::nodefactor("age.grp"),
-        TermSpec::Concurrent,
-    ],
-);
-let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
-// nodefactor keeps every level (5 statistics): a level the fit drops gets 0
-let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
+    // formation: ~ edges + nodematch("age.grp") + nodefactor("age.grp") + concurrent
+    // persistence: ~ edges
+    let formation = ModelSpec::new(
+        vec![age],
+        vec![
+            TermSpec::Edges,
+            TermSpec::nodematch("age.grp"),
+            TermSpec::nodefactor("age.grp"),
+            TermSpec::Concurrent,
+        ],
+    );
+    let persistence = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    // nodefactor keeps every level (5 statistics): a level the fit drops gets 0
+    let formation_coefs = [-10.0, 1.0, 0.0, 0.1, -0.2, 0.0, 0.1, -1.0];
 
-let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
-let mut model = CompiledStergm::new(
-    ModelInput::new(&formation, &formation_coefs),
-    Some(ModelInput::new(&persistence, &[3.0])),
-    n,
-    vec![("age.grp".into(), codes)],
-    [],
-    Control::default(),
-)
-.expect("a valid model");
-let mut rng = Xoshiro256StarStar::seed_from_u64(1);
-for _ in 0..52 {
-    model.step(&mut rng).expect("a step");
+    let codes = AttributeColumn::Codes((0..n).map(|v| v % 5).collect());
+    let mut model = CompiledStergm::new(
+        ModelInput::new(&formation, &formation_coefs),
+        Some(ModelInput::new(&persistence, &[3.0])),
+        n,
+        vec![("age.grp".into(), codes)],
+        [],
+        Control::default(),
+    )
+    .expect("a valid model");
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    for _ in 0..52 {
+        model.step(&mut rng).expect("a step");
+    }
+    println!("{} edges", model.network().n_edges());
 }
-println!("{} edges", model.network().n_edges());
 ```
 
-The crate holds no particular project's models: an application writes its own specs, in Rust or as JSON.
+From a checkout, run the same example with `cargo run --example stergm`. Any generator implementing
+`ergmkit::rand::Rng` works. The re-export of `rand` lets you import `SeedableRng` without adding another
+dependency.
 
 ## Overview
 
-**One way in**, as in Stan: a model is data, a `ModelSpec`; `CompiledStergm::new` compiles the specs of the
-formation and persistence models with their coefficients, the nodes' attributes and a network; `step` runs a
-time step. Between steps, the compiled model takes new coefficients and the population (its nodes' attributes
-and the network), and recomputes the precomputed parts that depend on them. How it steps is its `Control`:
+`ModelSpec` describes the model. `CompiledStergm::new` combines the formation and optional persistence
+specifications with coefficients, node attributes and a starting network. Call `step` to advance the network.
+Between steps you can update the coefficients, replace the population or change the sampling controls.
 
-| setting | values |
-|---|---|
-| `sampler` (`Sampler`) | `Chain` (tergm's chain), `Separable`, `Exact(Draw::Thinning)` or `Exact(Draw::Types)` |
-| `stop` (`StopControl`) | `Tergm(TergmControl)` (tergm's rule), `PerNode(c)` (c from `calibrate`), `Fixed(k)` |
-| `discordance_fraction` | discordTNT's, 0.5 by default (0 for duration-1 networks, as EpiModel does) |
+### Sampling options
 
-[Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/13-Choosing-a-sampler.md)
-says which to use in which case, and why:
+In a STERGM, formation and persistence are independent given the starting network. Formation determines
+which absent ties appear; persistence determines which existing ties remain. `Control::sampler` selects
+how to sample the next network:
 
-| case | `sampler` | `stop` |
+| `Sampler` | How it draws a network | Requirements |
 |---|---|---|
-| parity with tergm | `Chain` | `Tergm` (the default) |
-| a dyad-independent persistence model | `Separable` | `PerNode(c)`; none if formation is dyad-independent too |
-| a dyad-dependent persistence model | `Chain` | `PerNode(c)` |
-| duration 1 (no persistence), dyad-independent formation | `Exact(Draw::Thinning)`, or `Exact(Draw::Types)` for categorical attributes making few node types | none |
-| duration 1, dyad-dependent formation | `Chain`, `discordance_fraction` 0 | `PerNode(c)`, large |
+| `Chain` (default) | One Metropolis–Hastings chain for both processes, or for formation alone | With or without persistence |
+| `Separable` | Draws persistence exactly. For formation, it uses an exact draw if dyad-independent and a chain over previously untied pairs otherwise. | Dyad-independent persistence |
+| `Exact(Draw::Thinning)` | A fresh network by Poisson thinning, including with numeric attributes | Dyad-independent formation, no persistence |
+| `Exact(Draw::Types)` | A fresh network by grouping nodes by their attributes | Dyad-independent formation, no persistence, categorical attributes with at most 2,048 level combinations |
 
-c is a number of proposals per node from `calibrate`, once per model, with the sampler the simulation uses.
+`Control::stop` sets the number of proposals for a chain: `Tergm(TergmControl)` uses `tergm`'s adaptive
+rule, `PerNode(c)` specifies proposals per node and `Fixed(k)` specifies a total. `calibrate` estimates
+`c` for a compiled model. Exact draws need no proposals. `Control::discordance_fraction` applies only to
+`Chain` and defaults to 0.5.
+
+See [Choosing a sampler](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/13-Choosing-a-sampler.md)
+and [Stopping rules](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/12-Stopping-rules.md)
+for guidance and measurements.
+
+### Models and compatibility
 
 The [wiki](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/Home.md) explains what the crate does and how,
 concepts first, and walks developers through the code.
 
-ergmkit is meant as a drop-in replacement for these statnet simulations, in the cases it supports: the same
-terms, the coefficients of an ergm or tergm fit (one per statistic, in the spec's order), the same
-distribution. Its STERGM step matches tergm's statistically (formation statistics, degree distributions,
-partnership durations, formation and dissolution counts, over many replicates), in a fraction of the time.
+**Compatibility with [statnet](https://statnet.org/)** is statistical. You can use coefficients from an
+`ergm` or `tergm` fit, one per statistic in the spec's order. Individual draws can differ even when the
+samplers target the same distribution.
 
 Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `nodemix`, `concurrent` and
 `degrange`, `isolates`, `nodecov`, `absdiff`, in undirected networks. Coefficients come from fits made with
@@ -134,10 +132,8 @@ spec also gives its change statistics on a network (`change_stats`). The `Contro
 calibration's settings are data too with that feature, and its report writes, so a run can be saved with how
 it was made.
 
-**Applications.** For example, epidemic models on networks: EpiModel resimulates its partnership networks
-at every time step with tergm, and ergmkit can produce each network's next edgelist instead. In an EpiModel HIV
-model ([Case study](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/15-Case-study.md)), the network steps
-then run 8 to 9 times faster than with tergm.
+The [case study](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/15-Case-study.md) illustrates how
+an epidemic model uses ergmkit to simulate partnership networks.
 
 **Reproducible chains.** On one platform, the same seed, inputs, ergmkit version and dependency versions give
 the same chain: the code runs no threads, nothing depends on the order of a hash map, and the draws come in a
@@ -265,7 +261,7 @@ src/
     thinning.rs     the exact draw by Poisson thinning, on the parts
     dyadindep.rs    the exact draw by node types, and its DrawCache
   tests/          tests of the internals, which reach crate-private items; weighted.rs holds WeightedTnt
-                  (experiment): TNT with non-edges drawn by propensity
+                  (experiment): tie/no-tie proposals with non-edges drawn by propensity
 tests/            tests of the public API
 examples/
   stergm.rs          the example above
@@ -288,14 +284,6 @@ main choices.
   interval apart). One draw from a static ERGM is a step without persistence
   ([Extending](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/09-Extending.md#a-cross-sectional-draw)),
   exact for a dyad-independent model.
-- **The separable step and proposals per node** are validated one step at a time on the networks of an
-  EpiModel HIV model ([Case study](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/15-Case-study.md), 10k
-  and 100k nodes) and in its simulations at 100k and 1M nodes; their draws are not tergm's, so parity with
-  tergm is statistical.
-- **`WeightedTnt` is an experiment, test-only:** a TNT proposal whose non-edges are drawn by propensity. It
-  keeps the model's distribution (`src/tests/distribution.rs`) and mixes about 100 times faster on large
-  duration-1 networks, but no control reaches it. It stays until it is either made a sampler (a fallback for
-  dyad-dependent duration-1 models) or dropped.
 - **Other languages:** ergmkit is also usable from R, through ergmkit-R.
 - **Changes** between versions: `CHANGELOG.md`.
 
@@ -309,6 +297,5 @@ GPL-3.0 (`LICENSE`), as ergm and tergm.
 
 Copyright (C) 2026 Adrien Le Guillou
 
-ergmkit is written from scratch. It reimplements simulations of statnet's ergm and tergm (statnet.org) and is
-tested against them: their terms and change statistics, and tergm's time step (discordTNT proposals and tergm's
-adaptive number of proposals).
+ergmkit is written from scratch. It reimplements simulations from [statnet](https://statnet.org/)'s
+`ergm` and `tergm` packages and is tested against their terms, change statistics and temporal simulations.
