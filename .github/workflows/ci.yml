@@ -66,6 +66,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.85
+      # the minimum Rust version is Cargo.toml's rust-version, set nowhere else
+      - id: rust_version
+        run: echo "toolchain=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust_version.outputs.toolchain }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --all-targets --features serde
