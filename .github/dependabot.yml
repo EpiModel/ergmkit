@@ -8,3 +8,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # its ref is the toolchain: @1.85 is the minimum Rust version, @stable the latest
+      - dependency-name: dtolnay/rust-toolchain
