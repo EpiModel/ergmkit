@@ -5,9 +5,6 @@
 [![crates.io](https://img.shields.io/crates/v/ergmkit.svg)](https://crates.io/crates/ergmkit)
 [![docs.rs](https://img.shields.io/docsrs/ergmkit)](https://docs.rs/ergmkit)
 
-The crates.io and docs.rs badges and links are pending: they work from the first release, 0.1.0, which is not
-published yet.
-
 Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 - **tergm's time step** (`simulate(..., dynamic = TRUE)` on `~ Form(formation) + Persist(persistence)`):
   discordTNT proposals and tergm's adaptive number of Metropolis-Hastings proposals, or a number of proposals
@@ -31,19 +28,18 @@ Simulation of ERGMs and separable temporal ERGMs (STERGMs) in Rust:
 `rand::Rng` works; the example uses `rand_xoshiro`'s, which you add as a dependency. `rand_xoshiro` 0.8 shares
 `rand_core` with ergmkit's `rand` 0.10.
 
-ergmkit is not on crates.io yet. Until 0.1.0 is published, clone the repository and depend on the checkout,
-here next to your crate:
-
-```toml
-[dependencies]
-ergmkit = { path = "../ergmkit" }
-rand_xoshiro = "0.8"
-```
-
-Once 0.1.0 is on crates.io, add both from there instead:
+Add ergmkit and the example's generator from crates.io:
 
 ```sh
 cargo add ergmkit rand_xoshiro@0.8
+```
+
+or, in `Cargo.toml`:
+
+```toml
+[dependencies]
+ergmkit = "0.1"
+rand_xoshiro = "0.8"
 ```
 
 `SeedableRng` comes through ergmkit's re-export of `rand`, so `rand` need not be a dependency of its own:

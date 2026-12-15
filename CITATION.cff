@@ -9,6 +9,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-4791-418X"
     affiliation: "Vieillissement, Fragilité - EA 3797 - VIEFRA, Université de Reims Champagne-Ardenne; EpiModel Lab, Rollins School of Public Health, Emory University"
 version: "0.1.0"
+date-released: "2026-12-15"
 license: GPL-3.0-only
 repository-code: "https://github.com/EpiModel/ergmkit"
 keywords:
