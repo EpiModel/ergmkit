@@ -4,7 +4,7 @@ ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) m
 spec, and a patch version does not. A change to the chains, which re-records the digests (`src/tests/golden.rs`
 and `tests/compiled.rs`), is listed here.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-15)
 
 The first release.
 
