@@ -23,7 +23,7 @@ crate docs' quick-starts in a fresh crate with only the dependencies the README 
 the entry with `cargo update -p <crate>` rather than releasing against a version users can no longer resolve.
 
 Add `-j1` on small machines. The tests are compiled with optimizations (`[profile.test]` in `Cargo.toml`) and
-run in about 15 seconds once built. The minimum supported Rust version is 1.85 (`cargo check --all-targets --features serde`
+run in about 15 seconds once built. The minimum supported Rust version is `rust-version` in `Cargo.toml`, 1.85, the first with edition 2024; CI's `msrv` job reads it from there (`cargo check --all-targets --features serde`
 with that toolchain).
 
 Lints are not silenced to pass: an `#[allow]` needs a reason, written beside it.

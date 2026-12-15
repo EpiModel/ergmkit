@@ -9,5 +9,5 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # its ref is the toolchain: @1.85 is the minimum Rust version, @stable the latest
+      # its refs name toolchains (@stable, @master), not releases of the action
       - dependency-name: dtolnay/rust-toolchain
