@@ -1,8 +1,7 @@
 # Tests on Linux, macOS and Windows (the statistical tests run on all three;
 # the golden digests are recorded on Linux x86-64 and ignored elsewhere), lints,
-# docs and the package, and the minimum supported Rust version.
-# While the repository is private, only manual runs (Actions minutes cost
-# money there); once public, every push to main and every pull request.
+# docs and the package, and the minimum supported Rust version: on every push to
+# main, every pull request, and on demand.
 name: CI
 
 on:
@@ -19,7 +18,6 @@ env:
 
 jobs:
   test:
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +34,6 @@ jobs:
         run: cargo test --no-default-features
 
   lint:
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,7 +58,6 @@ jobs:
       - run: ./scripts/check-quickstart.sh
 
   msrv:
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
