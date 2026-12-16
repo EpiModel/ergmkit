@@ -4,6 +4,7 @@
 [![CI](https://github.com/EpiModel/ergmkit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EpiModel/ergmkit/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/ergmkit.svg)](https://crates.io/crates/ergmkit)
 [![docs.rs](https://img.shields.io/docsrs/ergmkit)](https://docs.rs/ergmkit)
+[![Digital Object Identifier: 10.5281/zenodo.25245981](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25245981-blue)](https://doi.org/10.5281/zenodo.25245981)
 
 **ergmkit** is a Rust library for fast, reproducible simulation of exponential-family random graph models
 (ERGMs) and separable temporal ERGMs (STERGMs).
@@ -289,7 +290,9 @@ main choices.
 
 ## Citing
 
-Cite ergmkit with `CITATION.cff` (GitHub's "Cite this repository" button reads it).
+To cite ergmkit as a project, use [10.5281/zenodo.25245981](https://doi.org/10.5281/zenodo.25245981).
+If you used **v0.1.0**, cite that release: [10.5281/zenodo.25245982](https://doi.org/10.5281/zenodo.25245982).
+GitHub's “Cite this repository” button reads `CITATION.cff`.
 
 ## License
 
