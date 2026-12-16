@@ -57,6 +57,14 @@ jobs:
       # the quick-starts build in a crate with only the documented dependencies
       - run: ./scripts/check-quickstart.sh
 
+  semver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Compare against the latest non-yanked stable release on crates.io.
+      - uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
+
   msrv:
     runs-on: ubuntu-latest
     timeout-minutes: 20
