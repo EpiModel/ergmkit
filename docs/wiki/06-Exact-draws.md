@@ -22,12 +22,16 @@ formation model allows it.
 Cost: O(n + types² + edges). It needs categorical attributes, since a continuous one makes every node its own
 type (`Error::NumericAttributes`). A **`DrawCache`** (internal) keeps the hazards of pairs of attribute codes
 across draws, valid while the coefficients are unchanged: the code space is the attributes' levels, fixed when
-the model is compiled. Any change of the coefficients resets it, so the draws are the same, cached or not, and
-the same as a model compiled with the new coefficients. The compiled model keeps one, so it survives
-`replace_population` (`src/engine/dyadindep.rs`). Its table has one cell per pair of codes, so the levels of
-the attributes the model reads may make at most 2,048 combinations (32 MiB); more are
-refused when the model is compiled and by `set_control` (`Error::Unsupported`): draw by thinning instead. Above
-that size a draw without the cache would evaluate every pair of types at every step, far slower than thinning.
+the model is compiled. It also keeps each pair's η without the edges term, whose statistic is 1 at every dyad:
+when the edges coefficient alone changes, as when it follows the population's size at every step, the hazards
+are recomputed from those η, without evaluating the terms again. Any other change of the coefficients resets
+the cache. The edges coefficient is added last and afresh, never as a difference from the previous one, so the
+draws are the same, cached or not, and the same as a model compiled with the new coefficients. The compiled
+model keeps one cache, so it survives `replace_population` (`src/engine/dyadindep.rs`). Its two tables have one
+cell per pair of codes, so the levels of the attributes the model reads may make at most 2,048 combinations
+(64 MiB); more are refused when the model is compiled and by `set_control` (`Error::Unsupported`): draw by
+thinning instead. Above that size a draw without the cache would evaluate every pair of types at every step,
+far slower than thinning.
 
 ## By Poisson thinning: `Draw::Thinning`
 
@@ -49,7 +53,7 @@ cost nothing extra, which makes it the draw for models with `nodecov` or `absdif
 |---|---|---|
 | attributes | categorical only | any |
 | cost | grows with types² | grows with candidates (about exp(B) / mean(exp(T + r)) per edge) |
-| kept state | a hazard cache, kept by the compiled model | none (the compiled model's parts) |
+| kept state | a cache of hazards and η, kept by the compiled model | none (the compiled model's parts) |
 | time, the [case study](15-Case-study.md)'s one-off network, 100k nodes | 2.25 ms | 4.19 ms |
 
 Both draw the same distribution (`src/tests/thinning.rs` checks every dyad's probability, and compares the

@@ -482,11 +482,69 @@ fn a_replaced_population_keeps_the_hazards() {
     coefs[0] -= 0.1;
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();
-    assert_eq!(model.draw_cache().n_restarts(), 2, "edges: restarted");
+    assert_eq!(model.draw_cache().n_restarts(), 1, "edges alone: kept");
+    assert_eq!(model.draw_cache().n_edges_changes(), 1);
     coefs[1] += 0.1;
     model.set_coefs(&coefs, None).unwrap();
     model.step(&mut rng).unwrap();
-    assert_eq!(model.draw_cache().n_restarts(), 3, "nodematch: restarted");
+    assert_eq!(model.draw_cache().n_restarts(), 2, "nodematch: restarted");
+    coefs[0] -= 0.1;
+    coefs[1] += 0.1;
+    model.set_coefs(&coefs, None).unwrap();
+    model.step(&mut rng).unwrap();
+    assert_eq!(model.draw_cache().n_restarts(), 3, "both: restarted");
+}
+
+/// New edges coefficients evaluate no pair of types again, and draw as a model
+/// compiled with them, bit for bit with the same seed, whatever came before.
+#[test]
+fn new_edges_coefficients_keep_the_etas() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::categorical("race", &["a", "b", "c"])],
+        vec![
+            TermSpec::nodefactor("race"),
+            TermSpec::Edges,
+            TermSpec::nodematch("race"),
+        ],
+    );
+    let control = Control {
+        sampler: Sampler::Exact(crate::Draw::Types),
+        ..Control::default()
+    };
+    let compile = |edges: f64| {
+        let race = AttributeColumn::Codes((0..200).map(|v| v % 3).collect());
+        CompiledStergm::new(
+            ModelInput::new(&spec, &[0.2, 0.1, -0.1, edges, 0.7]),
+            None,
+            200,
+            vec![("race".to_owned(), race)],
+            [],
+            control,
+        )
+        .unwrap()
+    };
+    let mut updated = compile(-4.0);
+    let mut rng = Xoshiro256StarStar::seed_from_u64(11);
+    updated.step(&mut rng).unwrap();
+    let evaluations = updated.draw_cache().n_evaluations();
+    assert_eq!(evaluations, 6, "the pairs of 3 types");
+    for edges in [-5.0, 1e18, -3.3, 0.0, -4.0] {
+        updated
+            .set_coefs(&[0.2, 0.1, -0.1, edges, 0.7], None)
+            .unwrap();
+        let mut fresh = compile(edges);
+        let mut fresh_rng = rng.clone();
+        updated.step(&mut rng).unwrap();
+        fresh.step(&mut fresh_rng).unwrap();
+        assert_eq!(
+            updated.network().edges(),
+            fresh.network().edges(),
+            "edges {edges}"
+        );
+    }
+    assert_eq!(updated.draw_cache().n_evaluations(), evaluations);
+    assert_eq!(updated.draw_cache().n_restarts(), 1);
+    assert_eq!(updated.draw_cache().n_edges_changes(), 5);
 }
 
 /// After `set_coefs`, the draw by types samples as a model compiled with the
@@ -519,7 +577,7 @@ fn new_coefficients_draw_as_a_fresh_compile() {
         let mut fresh_rng = rng.clone();
         updated.step(&mut rng).unwrap();
         fresh.step(&mut fresh_rng).unwrap();
-        assert_eq!(updated.draw_cache().n_restarts(), 2, "edges {edges}");
+        assert_eq!(updated.draw_cache().n_edges_changes(), 1, "edges {edges}");
         assert_eq!(
             updated.network().edges(),
             fresh.network().edges(),

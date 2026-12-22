@@ -34,7 +34,7 @@ fn probabilities(
             let d = Dyad::new(i, j);
             changes.fill(0.0);
             model.add_change(&view, d, false, &mut changes);
-            let eta = coefs.eta(&changes);
+            let eta = crate::math::eta_from(0.0, &changes, coefs.values());
             out.push((
                 d,
                 if eta == f64::NEG_INFINITY {
