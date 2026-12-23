@@ -151,7 +151,8 @@ The returned count is the formation chain's (0 for an exact formation draw).
     - `Types::of`: nodes grouped by their tuple of every attribute the model reads (their code, in mixed radix
       over the attributes' levels: `code_space`), types in order of first appearance;
     - `DrawCache::prepare`: the hazards of pairs of attribute codes are kept while the coefficients stay the
-      same; any change of the coefficients resets them;
+      same, and recomputed from the kept η without the edges term when the edges coefficient alone changes; any
+      other change resets both;
     - per pair of types, the hazard ln(1 + e^η), at the dyad of a `NodePair` whose nodes take the attributes
       of a member of each type (`Types::representative`);
     - one exponential walk over all pairs' dyads: a dyad is an edge when an Exp(1) variable falls in its slot,

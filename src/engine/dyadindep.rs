@@ -11,19 +11,22 @@
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
 //! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
 //! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
-//! `draw_dyadindep` draws without one). The cache is reset whenever the
-//! coefficients change, so a cached draw is the same as one without the cache.
+//! `draw_dyadindep` draws without one). The edges statistic is 1 at every dyad,
+//! so the cache also keeps eta without the edges term: a new edges coefficient
+//! is added to it, and any other change of the coefficients resets the cache.
+//! Every draw adds the edges term last, so a cached draw is the same as one
+//! without the cache.
 
 use crate::compile::pair::NodePair;
-use crate::compile::term::Term;
-use crate::math::log1p_exp;
+use crate::compile::term::{AnyTerm, Term};
+use crate::math::{eta_from, log1p_exp};
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
 use rand::{Rng, RngExt};
 use rand_distr::Exp1;
 
-/// The most node codes a draw by types handles: its hazard table has one
-/// cell per pair of codes, 32 MiB at 2048 codes.
+/// The most node codes a draw by types handles: its cache has two
+/// cells per pair of codes, 64 MiB at 2048 codes.
 pub(crate) const MAX_CODES: usize = 2048;
 
 /// The code space of `model`'s node codes: the number of levels of each
@@ -152,37 +155,56 @@ impl Types {
     }
 }
 
-/// The hazards of pairs of node codes, kept across draws.
+/// The position of `model`'s edges statistic (the first, if it is repeated).
+fn edges_position(model: &Model) -> Option<usize> {
+    model
+        .terms_with_ranges()
+        .find(|(term, _)| matches!(term, AnyTerm::Edges(_)))
+        .map(|(_, range)| range.start)
+}
+
+/// The hazards of pairs of node codes, kept across draws of one model.
 ///
 /// Valid while the coefficients and the code space (the attributes' levels) are
 /// unchanged, so the attributes and the population can change freely between
-/// draws; any change of the coefficients resets it. At most [`MAX_CODES`]
-/// codes: a table of `n_codes^2` doubles, 32 MiB.
+/// draws. A change of the edges coefficient alone empties the hazards and keeps
+/// the etas without the edges term; any other change of the coefficients resets
+/// both. At most [`MAX_CODES`] codes: two tables of `n_codes^2` doubles, 32 MiB
+/// each.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DrawCache {
     state: Option<CacheState>,
     /// How many times the cache started empty, the first draw included.
     #[cfg(test)]
     n_restarts: u32,
+    /// How many times the edges coefficient alone changed.
+    #[cfg(test)]
+    n_edges_changes: u32,
 }
 
 #[derive(Clone, Debug)]
 struct CacheState {
-    coefs: Vec<f64>,
+    edges_coef: f64,
+    /// The coefficients, 0 for the edges term's.
+    other_coefs: Vec<f64>,
     radix: Vec<usize>,
     table: HazardTable,
 }
 
-/// The hazards `DrawCache` keeps, so that a pair of node codes is evaluated
-/// once rather than at every draw.
+/// The hazards of the pairs of node codes, so that a pair is evaluated once
+/// however often its nodes come up.
 ///
-/// `hazards`, per pair of codes in both orders (`n_codes x n_codes`): the
-/// hazard of a dyad between nodes of those codes, NaN until the pair is
-/// evaluated.
+/// Per pair of codes in both orders (`n_codes x n_codes`), for a dyad between
+/// nodes of those codes, NaN until the pair is evaluated: `hazards`, and
+/// `etas_without_edges`, eta without the edges term.
 #[derive(Clone, Debug)]
 struct HazardTable {
     n_codes: usize,
     hazards: Vec<f64>,
+    etas_without_edges: Vec<f64>,
+    /// How many times a pair's eta was computed from its change statistics.
+    #[cfg(test)]
+    n_evaluations: u64,
 }
 
 impl HazardTable {
@@ -192,6 +214,9 @@ impl HazardTable {
         Self {
             n_codes,
             hazards: vec![f64::NAN; n_codes * n_codes],
+            etas_without_edges: vec![f64::NAN; n_codes * n_codes],
+            #[cfg(test)]
+            n_evaluations: 0,
         }
     }
 
@@ -208,27 +233,54 @@ impl DrawCache {
         self.n_restarts
     }
 
-    /// The table for a draw with `coefs` over the code space `radix`, after
-    /// keeping or resetting the cache.
-    fn prepare(&mut self, coefs: &[f64], radix: &[usize], n_codes: usize) -> &mut HazardTable {
+    /// How many times the edges coefficient alone changed.
+    #[cfg(test)]
+    pub(crate) fn n_edges_changes(&self) -> u32 {
+        self.n_edges_changes
+    }
+
+    /// How many times a pair's eta was computed from its change statistics
+    /// since the cache last started empty.
+    #[cfg(test)]
+    pub(crate) fn n_evaluations(&self) -> u64 {
+        self.state.as_ref().map_or(0, |s| s.table.n_evaluations)
+    }
+
+    /// The table for a draw with `edges_coef` and `other_coefs` over the code
+    /// space `radix`, after dropping what the change of coefficients makes stale.
+    fn prepare(
+        &mut self,
+        edges_coef: f64,
+        other_coefs: &[f64],
+        radix: &[usize],
+        n_codes: usize,
+    ) -> &mut HazardTable {
         let same_bits = |a: &[f64], b: &[f64]| {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
         };
-        let keep = matches!(
-            &self.state,
-            Some(CacheState { coefs: old, radix: old_radix, .. })
-                if same_bits(old, coefs) && *old_radix == radix
-        );
-        if !keep {
-            #[cfg(test)]
-            {
-                self.n_restarts += 1;
+        match &mut self.state {
+            Some(state) if same_bits(&state.other_coefs, other_coefs) && state.radix == radix => {
+                if !same_bits(&[state.edges_coef], &[edges_coef]) {
+                    #[cfg(test)]
+                    {
+                        self.n_edges_changes += 1;
+                    }
+                    state.edges_coef = edges_coef;
+                    state.table.hazards.fill(f64::NAN);
+                }
             }
-            self.state = Some(CacheState {
-                coefs: coefs.to_vec(),
-                radix: radix.to_vec(),
-                table: HazardTable::new(n_codes),
-            });
+            _ => {
+                #[cfg(test)]
+                {
+                    self.n_restarts += 1;
+                }
+                self.state = Some(CacheState {
+                    edges_coef,
+                    other_coefs: other_coefs.to_vec(),
+                    radix: radix.to_vec(),
+                    table: HazardTable::new(n_codes),
+                });
+            }
         }
         &mut self.state.as_mut().expect("the state set above").table
     }
@@ -314,7 +366,11 @@ fn draw(
     let types = Types::of(attributes, model)?;
     network.clear();
     let n_types = types.len();
-    let mut table = cache.map(|c| c.prepare(coefs.values(), &types.radix, types.n_codes));
+    // The edges statistic is 1 at every dyad: its coefficient is added last, to
+    // an eta that does not depend on it
+    let mut other_coefs = coefs.values().to_vec();
+    let edges_coef = edges_position(model).map_or(0.0, |k| std::mem::take(&mut other_coefs[k]));
+    let mut table = cache.map(|c| c.prepare(edges_coef, &other_coefs, &types.radix, types.n_codes));
 
     // the change statistics of a pair of types: at a dyad between nodes with
     // the attributes of a member of each
@@ -322,23 +378,34 @@ fn draw(
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let (code_a, code_b) = (types.codes[a], types.codes[b]);
-        if let Some(t) = table.as_deref() {
-            let h = t.hazards[t.cell(code_a, code_b)];
-            if !h.is_nan() {
-                return h;
+        let (kept_hazard, kept_eta) = table.as_deref().map_or((f64::NAN, f64::NAN), |t| {
+            let cell = t.cell(code_a, code_b);
+            (t.hazards[cell], t.etas_without_edges[cell])
+        });
+        if !kept_hazard.is_nan() {
+            return kept_hazard;
+        }
+        let eta_without_edges = if kept_eta.is_nan() {
+            pair.set_node(0, attributes, types.representative(a));
+            pair.set_node(1, attributes, types.representative(b));
+            pair.add_model_change(model, &mut changes);
+            let eta = eta_from(0.0, &changes, &other_coefs);
+            changes.fill(0.0);
+            #[cfg(test)]
+            if let Some(t) = table.as_deref_mut() {
+                t.n_evaluations += 1;
+            }
+            eta
+        } else {
+            kept_eta
+        };
+        let h = log1p_exp(eta_from(eta_without_edges, &[1.0], &[edges_coef]));
+        if let Some(t) = table.as_deref_mut() {
+            for cell in [t.cell(code_a, code_b), t.cell(code_b, code_a)] {
+                t.hazards[cell] = h;
+                t.etas_without_edges[cell] = eta_without_edges;
             }
         }
-        pair.set_node(0, attributes, types.representative(a));
-        pair.set_node(1, attributes, types.representative(b));
-        pair.add_model_change(model, &mut changes);
-        let eta = coefs.eta(&changes);
-        let h = log1p_exp(eta);
-        if let Some(t) = table.as_deref_mut() {
-            let (ab, ba) = (t.cell(code_a, code_b), t.cell(code_b, code_a));
-            t.hazards[ab] = h;
-            t.hazards[ba] = h;
-        }
-        changes.fill(0.0);
         h
     };
 

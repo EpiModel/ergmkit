@@ -4,6 +4,15 @@ ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) m
 spec, and a patch version does not. A change to the chains, which re-records the digests (`src/tests/golden.rs`
 and `tests/compiled.rs`), is listed here.
 
+## Unreleased
+
+- **Faster draws by types when only the edges coefficient changes,** as when it follows the population's size at
+  every step: the cache keeps each pair of types' predictor without the edges term and adds the new coefficient
+  to it, instead of evaluating every pair again. An updated model still draws as a fresh compile with the same
+  coefficients. The cache takes up to 64 MiB, from 32.
+  - The edges term is now added last to the predictor in the draw by types, which can change its last bit, and
+    so, rarely, a chain. The recorded digests are unchanged.
+
 ## 0.1.0 (2026-12-15)
 
 The first release.

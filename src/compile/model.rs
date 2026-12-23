@@ -134,14 +134,6 @@ impl Coefs {
     pub fn values(&self) -> &[f64] {
         &self.values
     }
-
-    /// The linear predictor of change statistics `changes`: -Inf if one of
-    /// the structural zeros changes, the dot product with the coefficients
-    /// otherwise (summed in statistic order, for reproducible chains).
-    #[inline]
-    pub fn eta(&self, changes: &[f64]) -> f64 {
-        crate::math::eta_from(0.0, changes, &self.values)
-    }
 }
 
 /// A STERGM: a formation model and, unless the network has duration 1, a
