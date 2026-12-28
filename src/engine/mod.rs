@@ -303,22 +303,24 @@ impl DynamicNetwork {
             attributes,
         };
         let mut changes = vec![0.0; persistence.len()];
-        let kept: Vec<(Dyad, f64)> = self
-            .y
-            .edges()
-            .iter()
-            .filter(|&&d| !self.discord.contains(d))
-            .map(|&d| {
-                (
-                    d,
-                    logistic(parts.eta(persistence, &network_view, d, true, &mut changes)),
-                )
-            })
-            .collect();
-        for (dyad, p) in kept {
-            if !rng.random_bool(p) {
-                self.toggle_dyad(dyad, true, false);
+        // y0's edges are the first of y: a formation appends its edges, and
+        // removes only edges it appended
+        let n_y0_edges = self.y.n_edges() - self.discord.n_edges();
+        // the last eta and its probability: most edges share a few values
+        let (mut last_eta, mut last_probability) = (f64::NEG_INFINITY, 0.0);
+        let mut dissolved = Vec::new();
+        for &dyad in &self.y.edges()[..n_y0_edges] {
+            debug_assert!(!self.discord.contains(dyad), "{dyad:?} was formed");
+            let eta = parts.eta(persistence, &network_view, dyad, true, &mut changes);
+            if eta.to_bits() != last_eta.to_bits() {
+                (last_eta, last_probability) = (eta, logistic(eta));
             }
+            if !rng.random_bool(last_probability) {
+                dissolved.push(dyad);
+            }
+        }
+        for dyad in dissolved {
+            self.toggle_dyad(dyad, true, false);
         }
     }
 
