@@ -7,6 +7,7 @@ mod calibration;
 mod compiled;
 mod distribution;
 mod golden;
+mod magnitude;
 mod parts;
 mod spec;
 mod thinning;

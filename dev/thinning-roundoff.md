@@ -24,6 +24,11 @@ The stored parts, the same values on both sides: `c` the constant, `a_i` the nod
   addition or subtraction rounds once: `N2 = 8 + len` operations at most, so `|L^ - U| <= gamma(N2) E2`, with
   `U` the exact sum and `E2` the sum of the magnitudes it adds.
 
+Neither sum, nor any partial sum of them, overflows. `check_predictor_overflow` (`src/compile/model.rs`) has
+refused coefficients and values for which twice `M0`, the sum of the terms' `Term::eta_magnitude`, is not finite,
+and `M = |c| + 2|m| + |T*| + sum_k |b_k|` below is at most `M0`: each part is at most its terms' magnitudes, and a
+node's `|a_i|` at most half the nodal terms'.
+
 ## Why the computed eta stays below the bound
 
 Every computed part is at most its bound: `T_ij <= T*`, and `rho_k <= b_k` because both are the same rounded

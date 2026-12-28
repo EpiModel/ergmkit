@@ -99,8 +99,8 @@ pub(crate) fn distinct(ids: impl Iterator<Item = CategoricalId>) -> Vec<Categori
 /// The coefficients of a model, checked: one per statistic, finite or -Inf.
 ///
 /// -Inf marks a structural zero: a dyad whose change is nonzero on such a
-/// statistic can never be an edge. [`check_coefs`] refuses it on a statistic
-/// that an added edge can lower.
+/// statistic can never be an edge. [`check_structural_zeros`] refuses it on a
+/// statistic that an added edge can lower.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Coefs {
     values: Vec<f64>,
@@ -137,13 +137,13 @@ impl Coefs {
     }
 }
 
-/// Checks the coefficients of `model` against the nodes' `attributes`.
+/// Checks the -Inf coefficients of `model` against the nodes' `attributes`.
 ///
 /// # Errors
 ///
 /// [`Error::StructuralZero`] if a term with a -Inf coefficient has a statistic
 /// that an added edge can lower: the dyad's eta would have to be +Inf.
-pub(crate) fn check_coefs(
+pub(crate) fn check_structural_zeros(
     model: &Model,
     attributes: &Attributes,
     coefs: &Coefs,
@@ -155,6 +155,30 @@ pub(crate) fn check_coefs(
         }
     }
     Ok(())
+}
+
+/// Checks that no linear predictor of `model` on the nodes' `attributes` can
+/// overflow, in any sampler. It does not scan the nodes.
+///
+/// # Errors
+///
+/// [`Error::PredictorOverflow`] if twice the sum of the terms'
+/// [`eta_magnitude`](Term::eta_magnitude) is not finite.
+pub(crate) fn check_predictor_overflow(
+    model: &Model,
+    attributes: &Attributes,
+    coefs: &Coefs,
+) -> Result<(), Error> {
+    // no partial sum exceeds the sum of the magnitudes; twice it leaves room for rounding
+    let magnitude: f64 = model
+        .terms_with_ranges()
+        .map(|(term, range)| term.eta_magnitude(attributes, &coefs.values()[range]))
+        .sum();
+    if (2.0 * magnitude).is_finite() {
+        Ok(())
+    } else {
+        Err(Error::PredictorOverflow)
+    }
 }
 
 /// A STERGM: a formation model and, unless the network has duration 1, a

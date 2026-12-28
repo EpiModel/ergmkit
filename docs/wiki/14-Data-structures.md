@@ -149,13 +149,15 @@ Attributes { n_nodes: 6 }                            node    0     1     2     3
 ```
 
 - **Columns, not rows:** a `CategoricalColumn` is a name, a number of levels and a `Vec<u32>` of codes; a
-  `NumericColumn` a name and a `Vec<f64>`. A term reads one column for many nodes.
+  `NumericColumn` a name, a `Vec<f64>` and the smallest and largest of the values (`range`), which the overflow
+  check and thinning's bound read without scanning the nodes. A term reads one column for many nodes.
 - **Handles:** `CategoricalId` and `NumericId` are positions in the table. `insert_categorical` and
   `get_categorical` return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric`
   a `Numeric`. Terms keep the handles, so a toggle reads `codes(id)[node]` without a name or a check.
 - **Order:** the attributes the specs declare, in order of first appearance (`spec::attribute_table`).
 - **One table per population:** a new population is a new table. `with_nodes` makes a table with the same
-  columns and every code and value 0, the two nodes of a `NodePair`, which `set_code` and `copy_node` then set.
+  columns (and ranges) and every code and value 0, the two nodes of a `NodePair`, which `set_code` and
+  `copy_node` then set.
 
 ## Terms and models
 

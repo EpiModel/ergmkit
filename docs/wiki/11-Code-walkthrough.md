@@ -43,7 +43,7 @@ The caller keeps the compiled model between steps, with what it needs to code la
      one `Error::UnknownAttribute`, one given twice `Error::DuplicateAttribute`, a column of the wrong kind
      `Error::AttributeKind`;
    - fills an `Attributes` table (*src/compile/attributes.rs*): `insert_categorical` (name, number of levels,
-     codes, checked against the levels) and `insert_numeric` (finite values).
+     codes, checked against the levels) and `insert_numeric` (finite values, whose range is kept).
 2. `ModelSpec::build(&attributes)` in *src/spec.rs*, for each spec
    - one `AnyTerm` per `TermSpec`: `TermSpec::NodeMatch { diff: true }` becomes `NodeMatch::diff(age)`,
      `Concurrent` becomes `DegRange::concurrent()`, and so on (*src/compile/term/*);
@@ -53,7 +53,9 @@ The caller keeps the compiled model between steps, with what it needs to code la
    - `ModelSpec::model_coefs(values)`: one per statistic of the spec, checked for length, then the blocks'
      (−∞ on the blocked pairs, 0 elsewhere) appended;
    - `StergmModel::coefs` → `Coefs::new`: one per statistic of the model, no NaN or +∞;
-   - `check_coefs` per model, in *src/compile/model.rs*: no −∞ on a statistic that an added edge can lower.
+   - `check_structural_zeros` per model, in *src/compile/model.rs*: no −∞ on a statistic that an added edge can
+     lower;
+   - `check_predictor_overflow` per model: twice the sum of the terms' `eta_magnitude` is finite.
 4. The network
    - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range (`Error::InvalidNode`), no
      self-loop (`Error::SelfLoop`), no edge twice (`Error::DuplicateEdge`);
@@ -174,8 +176,8 @@ A simulation changes the population and the coefficients between steps.
 
 | call | what runs |
 |---|---|
-| `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
-| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, then `check_coefs` per model on the new attributes, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
+| `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `check_predictor_overflow` per model; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
+| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, then `check_structural_zeros` and `check_predictor_overflow` per model on the new attributes, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 The caller codes the new population's columns with the levels it kept at compile time, then calls

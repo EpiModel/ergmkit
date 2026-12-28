@@ -39,11 +39,13 @@ struct CategoricalColumn {
     codes: Vec<u32>,
 }
 
-/// A numeric attribute: its name, one value per node.
+/// A numeric attribute: its name, one value per node, and the smallest and
+/// largest values of its population.
 #[derive(Clone, Debug)]
 struct NumericColumn {
     name: String,
     values: Vec<f64>,
+    range: (f64, f64),
 }
 
 /// The attributes of the nodes `0..n_nodes`.
@@ -117,12 +119,13 @@ impl Attributes {
     ///
     /// If there is not one value per node, or a value is not finite.
     pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
-        check_values(name, &values, self.n_nodes)?;
+        let range = check_values(name, &values, self.n_nodes)?;
         let index = append(
             &mut self.numeric,
             NumericColumn {
                 name: name.to_owned(),
                 values,
+                range,
             },
             |c| &c.name,
         );
@@ -149,6 +152,12 @@ impl Attributes {
         &self.numeric[id.0].values
     }
 
+    /// The smallest and largest values of a numeric column's population, kept
+    /// so that reading them does not scan the nodes.
+    pub fn range(&self, id: NumericId) -> (f64, f64) {
+        self.numeric[id.0].range
+    }
+
     /// The name of a column.
     pub fn name(&self, id: CategoricalId) -> &str {
         &self.categorical[id.0].name
@@ -164,8 +173,8 @@ impl Attributes {
         &self.categorical[id.0].codes
     }
 
-    /// A table with this one's columns (names, levels) for `n_nodes` nodes,
-    /// every code and value 0.
+    /// A table with this one's columns (names, levels, ranges) for `n_nodes`
+    /// nodes, every code and value 0.
     pub(crate) fn with_nodes(&self, n_nodes: usize) -> Self {
         let categorical = self
             .categorical
@@ -182,6 +191,7 @@ impl Attributes {
             .map(|c| NumericColumn {
                 name: c.name.clone(),
                 values: vec![0.0; n_nodes],
+                range: c.range,
             })
             .collect();
         Self {
@@ -234,8 +244,8 @@ fn check_codes(name: &str, levels: u32, codes: &[u32], expected: usize) -> Resul
 }
 
 /// The values of numeric attribute `name`, checked: `expected` of them, all
-/// finite.
-fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(), Error> {
+/// finite. Returns the smallest and the largest.
+fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(f64, f64), Error> {
     if values.len() != expected {
         return Err(Error::AttributeLength {
             name: name.to_owned(),
@@ -243,13 +253,17 @@ fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(), Error
             found: values.len(),
         });
     }
-    if let Some(k) = values.iter().position(|v| !v.is_finite()) {
-        return Err(Error::NonFiniteValue {
-            name: name.to_owned(),
-            node: k,
-        });
+    let (mut smallest, mut largest) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (node, &v) in values.iter().enumerate() {
+        if !v.is_finite() {
+            return Err(Error::NonFiniteValue {
+                name: name.to_owned(),
+                node,
+            });
+        }
+        (smallest, largest) = (smallest.min(v), largest.max(v));
     }
-    Ok(())
+    Ok((smallest, largest))
 }
 
 /// Appends `column` to `columns`, whose names it does not share: its position.

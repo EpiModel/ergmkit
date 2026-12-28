@@ -5,16 +5,6 @@
 use super::{NetworkView, Split, Term};
 use crate::{Attributes, Dyad, Numeric};
 
-/// The smallest and largest values of the numeric attribute `attr`.
-fn value_range(attributes: &Attributes, attr: Numeric) -> (f64, f64) {
-    attributes
-        .values(attr.id)
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
-            (lo.min(v), hi.max(v))
-        })
-}
-
 /// Whether a coefficient leaves the term's part of eta at 0 or -Inf whatever
 /// its statistic: 0 is skipped, and -Inf is a structural zero.
 fn is_inert(coef: f64) -> bool {
@@ -90,10 +80,12 @@ impl Term for NodeCov {
 
     /// A dyad's part is the coefficient times two values: at most twice the
     /// coefficient times the largest value, in magnitude.
-    fn is_representable(&self, attributes: &Attributes, coefs: &[f64]) -> bool {
-        let (lo, hi) = value_range(attributes, self.attr);
-        let largest = coefs[0].abs() * lo.abs().max(hi.abs());
-        is_inert(coefs[0]) || (2.0 * largest).is_finite()
+    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
+        if is_inert(coefs[0]) {
+            return 0.0;
+        }
+        let (lo, hi) = attributes.range(self.attr.id);
+        2.0 * (coefs[0].abs() * lo.abs().max(hi.abs()))
     }
 }
 
@@ -145,6 +137,12 @@ impl AbsDiff {
             pow: Pow::new(pow),
         }
     }
+
+    /// The largest change of any dyad: that of the range's two ends.
+    fn largest_change(&self, attributes: &Attributes) -> f64 {
+        let (lo, hi) = attributes.range(self.attr.id);
+        self.pow.of((hi - lo).max(0.0))
+    }
 }
 
 impl Term for AbsDiff {
@@ -175,22 +173,19 @@ impl Term for AbsDiff {
         Some(Split::Dyadic)
     }
 
-    /// The largest `|x_i - x_j|^pow` is the range's; a negative coefficient (as
-    /// fitted, usually) makes the bound 0.
+    /// A negative coefficient (as fitted, usually) makes the bound 0.
     fn eta_bound(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
         if !(coefs[0].is_finite() && coefs[0] > 0.0) {
             return 0.0;
         }
-        let (lo, hi) = value_range(attributes, self.attr);
-        coefs[0] * self.pow.of((hi - lo).max(0.0))
+        coefs[0] * self.largest_change(attributes)
     }
 
-    /// The largest statistic is the range's, which must not overflow, nor its
-    /// power, nor its product with the coefficient, whatever the
-    /// coefficient's sign: a constant column of large values has range 0.
-    fn is_representable(&self, attributes: &Attributes, coefs: &[f64]) -> bool {
-        let (lo, hi) = value_range(attributes, self.attr);
-        let largest = self.pow.of((hi - lo).max(0.0));
-        is_inert(coefs[0]) || (largest.is_finite() && (coefs[0] * largest).is_finite())
+    /// Infinite if the range's power overflows.
+    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
+        if is_inert(coefs[0]) {
+            return 0.0;
+        }
+        coefs[0].abs() * self.largest_change(attributes)
     }
 }

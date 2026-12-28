@@ -103,12 +103,14 @@ pub(crate) trait Term: Debug + Send + Sync {
         f64::INFINITY
     }
 
-    /// A sufficient check that the term's part of eta is finite at every dyad
-    /// of `attributes` with `coefs` (or -Inf where a -Inf coefficient puts a
-    /// structural zero): true certifies it, false may only mean a conservative
-    /// bound overflowed.
-    fn is_representable(&self, _attributes: &Attributes, _coefs: &[f64]) -> bool {
-        true
+    /// An upper bound, over every dyad, of the sum of `|coefficient x change|`,
+    /// -Inf coefficients left out. The default is for changes of at most 2.
+    fn eta_magnitude(&self, _attributes: &Attributes, coefs: &[f64]) -> f64 {
+        coefs
+            .iter()
+            .filter(|c| c.is_finite())
+            .map(|c| 2.0 * c.abs())
+            .sum()
     }
 }
 
@@ -195,7 +197,7 @@ impl Term for AnyTerm {
         dispatch!(self, t => t.eta_bound(attributes, coefs))
     }
 
-    fn is_representable(&self, attributes: &Attributes, coefs: &[f64]) -> bool {
-        dispatch!(self, t => t.is_representable(attributes, coefs))
+    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
+        dispatch!(self, t => t.eta_magnitude(attributes, coefs))
     }
 }
