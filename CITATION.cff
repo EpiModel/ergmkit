@@ -10,7 +10,7 @@ authors:
     affiliation: "Vieillissement, Fragilité - EA 3797 - VIEFRA, Université de Reims Champagne-Ardenne; EpiModel Lab, Rollins School of Public Health, Emory University"
 version: "0.1.1"
 doi: "10.5281/zenodo.25245981"
-date-released: "2026-12-23"
+date-released: "2026-12-28"
 license: GPL-3.0-only
 repository-code: "https://github.com/EpiModel/ergmkit"
 keywords:
