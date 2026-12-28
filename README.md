@@ -291,7 +291,11 @@ main choices.
 ## Citing
 
 To cite ergmkit as a project, use [10.5281/zenodo.25245981](https://doi.org/10.5281/zenodo.25245981).
-If you used **v0.1.0**, cite that release: [10.5281/zenodo.25245982](https://doi.org/10.5281/zenodo.25245982).
+If you used a given release, cite it:
+
+- **v0.1.1:** [10.5281/zenodo.25717719](https://doi.org/10.5281/zenodo.25717719)
+- **v0.1.0:** [10.5281/zenodo.25245982](https://doi.org/10.5281/zenodo.25245982)
+
 GitHub's “Cite this repository” button reads `CITATION.cff`.
 
 ## License
