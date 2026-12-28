@@ -1,6 +1,6 @@
 [package]
 name = "ergmkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "Simulation of ERGMs and separable temporal ERGMs (STERGMs): tergm's time step and exact draws from dyad-independent models"
 authors = ["Adrien Le Guillou <git@aleguillou.org>"]
 edition = "2024"
