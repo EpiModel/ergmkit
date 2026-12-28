@@ -1,7 +1,7 @@
 //! ERGM models: lists of terms, and their coefficients.
 
 use crate::compile::term::{AnyTerm, NetworkView, Term};
-use crate::{CategoricalId, Dyad, Error};
+use crate::{Attributes, CategoricalId, Dyad, Error};
 use std::ops::Range;
 
 /// An ERGM's statistics: its terms, in order. A spec builds it
@@ -99,7 +99,8 @@ pub(crate) fn distinct(ids: impl Iterator<Item = CategoricalId>) -> Vec<Categori
 /// The coefficients of a model, checked: one per statistic, finite or -Inf.
 ///
 /// -Inf marks a structural zero: a dyad whose change is nonzero on such a
-/// statistic can never be an edge.
+/// statistic can never be an edge. [`check_coefs`] refuses it on a statistic
+/// that an added edge can lower.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Coefs {
     values: Vec<f64>,
@@ -134,6 +135,26 @@ impl Coefs {
     pub fn values(&self) -> &[f64] {
         &self.values
     }
+}
+
+/// Checks the coefficients of `model` against the nodes' `attributes`.
+///
+/// # Errors
+///
+/// [`Error::StructuralZero`] if a term with a -Inf coefficient has a statistic
+/// that an added edge can lower: the dyad's eta would have to be +Inf.
+pub(crate) fn check_coefs(
+    model: &Model,
+    attributes: &Attributes,
+    coefs: &Coefs,
+) -> Result<(), Error> {
+    for (term, mut range) in model.terms_with_ranges() {
+        let structural_zero = range.find(|&k| coefs.values()[k] == f64::NEG_INFINITY);
+        if let Some(index) = structural_zero.filter(|_| term.can_decrease(attributes)) {
+            return Err(Error::StructuralZero { index });
+        }
+    }
+    Ok(())
 }
 
 /// A STERGM: a formation model and, unless the network has duration 1, a

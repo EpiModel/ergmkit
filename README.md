@@ -123,7 +123,9 @@ samplers target the same distribution.
 
 Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `nodemix`, `concurrent` and
 `degrange`, `isolates`, `nodecov`, `absdiff`, in undirected networks. Coefficients come from fits made with
-ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients.
+ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients,
+refused where an added edge can lower the statistic (`isolates`, or `nodecov` when two nodes' values sum
+to less than 0): use a large negative finite coefficient there.
 
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
 their levels in code order; JSON with the `serde` feature (see [The model spec](#the-model-spec-json) below).

@@ -80,6 +80,10 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// exact draw by node types needs that; numeric terms say no.
     fn is_categorical(&self) -> bool;
 
+    /// Whether adding an edge can lower one of the term's statistics, with the
+    /// values of `attributes`.
+    fn can_decrease(&self, attributes: &Attributes) -> bool;
+
     /// The term's [`Split`]; `None` for a dyad-dependent term, which goes to
     /// the remainder and cannot be drawn by thinning.
     fn split(&self) -> Option<Split> {
@@ -173,6 +177,10 @@ impl Term for AnyTerm {
 
     fn is_categorical(&self) -> bool {
         dispatch!(self, t => t.is_categorical())
+    }
+
+    fn can_decrease(&self, attributes: &Attributes) -> bool {
+        dispatch!(self, t => t.can_decrease(attributes))
     }
 
     fn split(&self) -> Option<Split> {

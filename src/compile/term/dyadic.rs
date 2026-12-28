@@ -25,6 +25,10 @@ impl Term for Edges {
         true
     }
 
+    fn can_decrease(&self, _: &Attributes) -> bool {
+        false
+    }
+
     fn split(&self) -> Option<Split> {
         Some(Split::Constant)
     }
@@ -104,6 +108,10 @@ impl Term for NodeMatch {
         true
     }
 
+    fn can_decrease(&self, _: &Attributes) -> bool {
+        false
+    }
+
     fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
@@ -156,6 +164,10 @@ impl Term for NodeMix {
         true
     }
 
+    fn can_decrease(&self, _: &Attributes) -> bool {
+        false
+    }
+
     fn attribute_ids(&self) -> Vec<CategoricalId> {
         vec![self.attr.id]
     }
@@ -200,6 +212,10 @@ impl Term for NodeFactor {
 
     fn is_categorical(&self) -> bool {
         true
+    }
+
+    fn can_decrease(&self, _: &Attributes) -> bool {
+        false
     }
 
     fn attribute_ids(&self) -> Vec<CategoricalId> {

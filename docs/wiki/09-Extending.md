@@ -13,7 +13,8 @@ next, and what each takes.
 1. **The term,** in `src/compile/term/` (`dyadic.rs`, `degree.rs` or `numeric.rs`): a struct with
    `impl Term`: `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its
    slice; `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
-   `is_categorical()`, and `split()` with `add_node_etas` (nodal) or `eta_bound` (dyadic). That is enough for
+   `is_categorical()`, `can_decrease()` (whether an added edge can lower a statistic), and `split()` with
+   `add_node_etas` (nodal) or `eta_bound` (dyadic). That is enough for
    the parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column
    the term reads: the parts and the draw by types follow it, so a missing one gives a wrong table and wrong
    node types.
@@ -35,7 +36,8 @@ next, and what each takes.
    add the term to its models.
 
 **A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
-stays `None`, so it goes to the remainder.
+stays `None`, so it goes to the remainder. `can_decrease()` is true if an added edge can take a node out of what
+the term counts, as for `degree(k)`.
 
 ## A new kind of attribute
 

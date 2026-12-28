@@ -67,6 +67,13 @@ pub enum Error {
         /// Its value.
         value: f64,
     },
+    /// A -Inf coefficient on a statistic that an added edge can lower
+    /// (`isolates`, or `nodecov` when two nodes' values sum to less than 0):
+    /// use a large negative finite coefficient instead.
+    StructuralZero {
+        /// Zero-based index of the coefficient.
+        index: usize,
+    },
     /// Persistence coefficients for a model without persistence, or the reverse.
     PersistenceMismatch,
     /// An exact draw needs a dyad-independent model.
@@ -129,6 +136,10 @@ impl fmt::Display for Error {
             Self::InvalidCoef { index, value } => write!(
                 f,
                 "coefficient at index {index} (0 is first) is {value}: coefficients are finite or -Inf (structural zeros)"
+            ),
+            Self::StructuralZero { index } => write!(
+                f,
+                "coefficient at index {index} (0 is first) is -Inf on a statistic that an added edge can lower: use a large negative finite coefficient instead"
             ),
             Self::PersistenceMismatch => {
                 write!(

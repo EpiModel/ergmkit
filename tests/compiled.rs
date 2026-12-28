@@ -1176,6 +1176,97 @@ fn a_refused_population_changes_nothing() {
     }
 }
 
+/// Formation and persistence models of `spec`, with `coefs` in each, on the
+/// values `x` of its numeric attribute `x`, if it has one.
+fn compile_stergm(
+    spec: &ModelSpec,
+    coefs: [&[f64]; 2],
+    x: &[f64],
+) -> Result<CompiledStergm, Error> {
+    let columns = spec
+        .attributes
+        .iter()
+        .map(|a| (a.name.clone(), AttributeColumn::Values(x.to_vec())))
+        .collect();
+    CompiledStergm::new(
+        ModelInput::new(spec, coefs[0]),
+        Some(ModelInput::new(spec, coefs[1])),
+        x.len() as u32,
+        columns,
+        [],
+        Control::default(),
+    )
+}
+
+/// An added edge lowers `isolates`: -Inf on it is refused in either model.
+#[test]
+fn minus_infinity_on_isolates_is_refused() {
+    let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges, TermSpec::Isolates]);
+    let finite: &[f64] = &[0.0, -50.0];
+    let infinite: &[f64] = &[0.0, f64::NEG_INFINITY];
+    for coefs in [[infinite, finite], [finite, infinite]] {
+        let e = compile_stergm(&spec, coefs, &[0.0; 4]).unwrap_err();
+        assert_eq!(e, Error::StructuralZero { index: 1 });
+        assert!(
+            e.to_string()
+                .starts_with("coefficient at index 1 (0 is first) is -Inf"),
+            "{e}"
+        );
+    }
+    compile_stergm(&spec, [finite, finite], &[0.0; 4]).unwrap();
+}
+
+/// -Inf on `nodecov` is refused when two nodes' values sum to less than 0.
+#[test]
+fn minus_infinity_on_nodecov_is_refused_for_a_negative_sum() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let finite: &[f64] = &[0.0, -1.0];
+    let infinite: &[f64] = &[0.0, f64::NEG_INFINITY];
+    for coefs in [[infinite, finite], [finite, infinite]] {
+        for x in [[-1.0, 0.5, 2.0], [2.0, 0.5, -1.0]] {
+            assert_eq!(
+                compile_stergm(&spec, coefs, &x).unwrap_err(),
+                Error::StructuralZero { index: 1 },
+                "{x:?}"
+            );
+        }
+        for x in [[-1.0, 1.0, 2.0], [0.0, 0.0, 3.0]] {
+            compile_stergm(&spec, coefs, &x).unwrap();
+        }
+    }
+}
+
+/// New values that make a -Inf `nodecov` coefficient invalid are refused by
+/// `replace_population`, and the model steps as a copy that never saw them.
+#[test]
+fn a_population_that_invalidates_a_structural_zero_changes_nothing() {
+    let spec = ModelSpec::new(
+        vec![AttributeSpec::numeric("x")],
+        vec![TermSpec::Edges, TermSpec::nodecov("x")],
+    );
+    let finite: &[f64] = &[1.0, -1.0];
+    let infinite: &[f64] = &[1.0, f64::NEG_INFINITY];
+    for coefs in [[infinite, finite], [finite, infinite]] {
+        let mut model = compile_stergm(&spec, coefs, &[-1.0, 1.0, 2.0]).unwrap();
+        let mut untouched = model.clone();
+        let values = AttributeColumn::Values(vec![-1.0, 0.5, 2.0, 2.0]);
+        let refused = model.replace_population(4, vec![("x".to_owned(), values)], []);
+        assert_eq!(refused, Err(Error::StructuralZero { index: 1 }));
+        assert_eq!(model.n_nodes(), 3);
+        let (mut a, mut b) = (
+            Xoshiro256StarStar::seed_from_u64(5),
+            Xoshiro256StarStar::seed_from_u64(5),
+        );
+        for _ in 0..5 {
+            assert_eq!(model.step(&mut a).unwrap(), untouched.step(&mut b).unwrap());
+            assert_eq!(model.network().edges(), untouched.network().edges());
+        }
+    }
+}
+
 /// The traits a caller relies on: a model moves to another thread, an error
 /// crosses one, and a dyad reads as its two nodes.
 #[test]
