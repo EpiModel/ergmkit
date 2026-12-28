@@ -142,8 +142,8 @@ The calibration gives no number for this network: even at 4 proposals per node, 
 
 **With a dyad-dependent formation model,** there is no exact draw. Use tergm's chain with
 `discordance_fraction` 0, as EpiModel does, and `PerNode(c)` with a large c. Calibrate it with a longer
-reference and ladder, up to 64 per node, and check that the largest candidates pass. This is the one case
-for which the crate has no fast sampler.
+ladder, up to 64 per node, and a reference of at least 128 (the safety factor times the largest candidate),
+and check that the largest candidates pass. This is the one case for which the crate has no fast sampler.
 
 ## 4. How many proposals
 
@@ -156,8 +156,8 @@ dyad-dependent formation model.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 
-The calibration recommends its threshold times 2. On the [case study](15-Case-study.md)'s networks, the
-recommendations were:
+The calibration recommends its threshold times 2: with the default ladder, the next candidate up. On the
+[case study](15-Case-study.md)'s networks, the recommendations were:
 - **main:** 2 per node with both samplers;
 - **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
 

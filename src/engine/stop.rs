@@ -105,7 +105,7 @@ impl Stop {
                 per_node: Some(k),
                 proposals,
             } => {
-                *proposals = ((*k * f64::from(n_nodes)).round() as u32).max(1);
+                *proposals = proposals_of(*k, n_nodes);
             }
             Self::Count { per_node: None, .. } => {}
         }
@@ -126,6 +126,12 @@ impl Stop {
             Self::Count { proposals, .. } => proposal + 1 >= *proposals,
         }
     }
+}
+
+/// The proposals of a step at `per_node` on `n_nodes` nodes: at least 1, and
+/// at most `u32::MAX`.
+pub(crate) fn proposals_of(per_node: f64, n_nodes: u32) -> u32 {
+    ((per_node * f64::from(n_nodes)).round() as u32).max(1)
 }
 
 /// tergm's `control.simulate.formula.tergm()` settings of the stopping rule.

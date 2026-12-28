@@ -12,7 +12,7 @@
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
 use crate::engine::dyadindep::DrawCache;
-use crate::engine::{self, DiscordTnt, Stop, thinning};
+use crate::engine::{self, DiscordTnt, Stop, proposals_of, thinning};
 use crate::network::Network;
 use crate::spec::attribute_table;
 use rand::Rng;
@@ -406,7 +406,8 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If a setting is out of range, or the steps make no proposals (an exact
+    /// If a setting is out of range, a candidate makes as many proposals as
+    /// the reference on this network, or the steps make no proposals (an exact
     /// draw, or a separable step whose formation model is drawn exactly).
     pub fn calibrate(
         &self,
@@ -414,6 +415,17 @@ impl CompiledStergm {
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
         calibration.validate()?;
+        let count = |per_node| proposals_of(per_node, self.n_nodes());
+        let reference_count = count(calibration.reference);
+        if calibration
+            .ladder
+            .iter()
+            .any(|&c| count(c) == reference_count)
+        {
+            return Err(Error::InvalidControl(
+                "calibration: a candidate makes as many proposals as the reference on this network",
+            ));
+        }
         let separable = match self.control.sampler {
             Sampler::Chain => false,
             Sampler::Separable if !thinning::can_draw(&self.model.formation) => true,

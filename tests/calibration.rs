@@ -187,6 +187,64 @@ fn only_steps_with_proposals_are_calibrated() {
     }
 }
 
+/// `~ edges` at 0 on two nodes, without persistence: every proposal toggles the
+/// only dyad.
+fn two_nodes() -> CompiledStergm {
+    let formation = ModelSpec::new(vec![], vec![TermSpec::Edges]);
+    CompiledStergm::new(
+        ModelInput::new(&formation, &[0.0]),
+        None,
+        2,
+        vec![],
+        [],
+        Control::default(),
+    )
+    .unwrap()
+}
+
+/// 1, 2 and 3 proposals against 7: the even number ends where it started, so
+/// the middle candidate fails and the threshold is above it.
+#[test]
+fn a_pass_below_a_failure_is_not_the_threshold() {
+    let calibration = Calibration {
+        ladder: vec![0.5, 1.0, 1.5],
+        reference: 3.5,
+        replicates: 4,
+        ..Calibration::default()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+    let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
+    let passes: Vec<bool> = report.candidates.iter().map(|c| c.passes).collect();
+    assert_eq!(passes, [true, false, true], "{report:?}");
+    assert_eq!(report.threshold, Some(1.5));
+    assert_eq!(report.per_node, Some(3.5));
+    // 1.5 per node times the safety factor, 2, would exceed the reference
+    let short = Calibration {
+        reference: 2.5,
+        ..calibration
+    };
+    assert!(matches!(
+        two_nodes().calibrate(&short, &mut rng),
+        Err(Error::InvalidControl(_))
+    ));
+}
+
+#[test]
+fn a_candidate_with_the_reference_count_is_refused() {
+    // 0.2 and 0.6 per node both make 1 proposal on two nodes
+    let calibration = Calibration {
+        ladder: vec![0.2],
+        reference: 0.6,
+        replicates: 2,
+        ..Calibration::default()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+    assert!(matches!(
+        two_nodes().calibrate(&calibration, &mut rng),
+        Err(Error::InvalidControl(_))
+    ));
+}
+
 /// The separable step's candidates share the reference's dissolutions, so
 /// they never decide: on a complete network, where the formation chain has
 /// nothing to form, the dissolutions are reported but nothing is tested, no

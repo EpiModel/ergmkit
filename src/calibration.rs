@@ -17,8 +17,10 @@
 //! come from the same steps). The chain forgets its path quickly: on
 //! EpiModelHIV-p's networks the differences vary as much as for independent
 //! steps, so the pairing changes little.
-//! The threshold is the smallest equivalent candidate; the recommendation is
-//! the threshold times a safety factor.
+//! The threshold is the smallest candidate from which every larger one is
+//! equivalent too. The recommendation is the smallest number measured, a
+//! candidate or the reference, that is at least the threshold times a safety
+//! factor.
 //!
 //! In the separable step, persistence is drawn after the formation chain, and
 //! the same way whatever the chain's length: each candidate reuses the
@@ -48,13 +50,15 @@
 //! instance, are reported but left out of the decision; [`Flow::needed`] says
 //! how many replicates would test them.
 //!
-//! Why the smallest equivalent candidate, even when one above it is not: the
-//! TOST bounds the chance that a candidate too small passes (at most `alpha`
-//! for a flow it shortens), while a candidate large enough can fail by chance,
-//! more likely as the tested flows are many and the candidates share the
-//! reference's sampling error. More proposals never take a step further from
-//! its distribution, so a failure above a pass says the replicates are few,
-//! not that the passing candidate is short.
+//! Why every larger candidate must pass too: more proposals bring the step
+//! closer to its distribution as a whole, but not necessarily each mean flow
+//! (on two nodes with `edges` at 0, every proposal is accepted and the
+//! formations alternate with the number of proposals), so a pass below a
+//! failure does not show that the candidate is enough. A candidate large
+//! enough can still fail by chance, more likely as the tested flows are many
+//! and the candidates share the reference's sampling error: that moves the
+//! recommendation up, or leaves none. A reference too short goes undetected
+//! when a candidate is close to it.
 //!
 //! The code follows these stages.
 //! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
@@ -69,7 +73,7 @@
 //! whose mean is 0, have no JSON number (`serde_json` writes them `null`).
 
 use crate::compile::term::NetworkView;
-use crate::engine::{DiscordTnt, Stop};
+use crate::engine::{DiscordTnt, Stop, proposals_of};
 use crate::math::normal_upper_quantile;
 use crate::network::Network;
 use crate::{
@@ -88,7 +92,8 @@ use serde::{Deserialize, Serialize};
 )]
 pub struct Calibration {
     /// The candidate numbers of proposals per node, increasing, below the
-    /// reference.
+    /// reference. None may make as many proposals as the reference on the
+    /// model's network.
     pub ladder: Vec<f64>,
     /// The reference's number of proposals per node, large enough for the
     /// step to have converged.
@@ -101,14 +106,15 @@ pub struct Calibration {
     pub margin: f64,
     /// The level of each of the two one-sided tests, in (0, 0.5).
     pub alpha: f64,
-    /// The recommendation is the threshold times this factor, at least 1.
+    /// The recommendation is at least the threshold times this factor (at
+    /// least 1). No candidate times it may exceed the reference.
     pub safety: f64,
 }
 
 impl Default for Calibration {
     /// Candidates from 1/8 to 4 proposals per node, doubling; a reference of
     /// 16; 4,000 replicates; a 5% margin; tests at 5%; a safety factor of 2
-    /// (the next candidate up).
+    /// (the next candidate up, or the reference after a threshold of 4).
     fn default() -> Self {
         Self {
             ladder: vec![0.125, 0.25, 0.5, 1.0, 2.0, 4.0],
@@ -131,10 +137,10 @@ pub struct CalibrationReport {
     pub flows: Vec<Flow>,
     /// The candidates, in the ladder's order.
     pub candidates: Vec<Candidate>,
-    /// The smallest candidate that passes, if any.
+    /// The smallest candidate from which every larger one passes too, if any.
     pub threshold: Option<f64>,
-    /// The recommended number of proposals per node: the threshold times the
-    /// safety factor.
+    /// The recommended number of proposals per node: the smallest candidate, or
+    /// the reference, at least the threshold times the safety factor.
     pub per_node: Option<f64>,
 }
 
@@ -248,6 +254,15 @@ impl Calibration {
                 "calibration: the safety factor must be finite and at least 1",
             ));
         }
+        if self
+            .ladder
+            .iter()
+            .any(|&c| c * self.safety > self.reference)
+        {
+            return Err(Error::InvalidControl(
+                "calibration: each candidate times the safety factor must be at most the reference",
+            ));
+        }
         Ok(())
     }
 
@@ -274,10 +289,8 @@ impl Calibration {
                     (FlowDirection::Dissolution, k - n_formation_flows)
                 };
                 let (mean, sd) = (reference.mean[k], reference.var(k).sqrt());
-                // an equivalent candidate's interval, z sd sqrt(2 / r) on
-                // either side of its difference, must take at most a third of
-                // the margin: it then fails only if its difference is beyond
-                // 2 z standard errors
+                // replicates for an equivalent candidate's interval, z sd sqrt(2 / r)
+                // each side, to take at most a third of the margin
                 let needed = (mean != 0.0).then(|| {
                     let delta = self.margin * mean.abs();
                     (18.0 * (z * sd / delta).powi(2)).ceil().max(2.0) as u64
@@ -327,12 +340,22 @@ impl Calibration {
                 }
             })
             .collect();
-        let threshold = candidates.iter().find(|c| c.passes).map(|c| c.per_node);
+        let threshold = candidates
+            .iter()
+            .rev()
+            .take_while(|c| c.passes)
+            .last()
+            .map(|c| c.per_node);
+        // a number whose steps were read: a candidate that passed, or the reference
+        let per_node = threshold.and_then(|t| {
+            let measured = self.ladder.iter().chain([&self.reference]);
+            measured.copied().find(|&c| c >= t * self.safety)
+        });
         CalibrationReport {
             flows,
             candidates,
             threshold,
-            per_node: threshold.map(|t| t * self.safety),
+            per_node,
         }
     }
 }
@@ -351,11 +374,9 @@ impl Calibration {
         flows: &Flows<'_>,
         rng: &mut (impl Rng + ?Sized),
     ) -> Result<CalibrationReport, Error> {
-        // the proposals of a step at c per node, as `StopControl::PerNode(c)`
-        // makes them: a step with fewer proposals is the start of one with
-        // more, the same random numbers in the same order
-        let n_nodes = steps.attributes.n_nodes() as f64;
-        let count = |per_node: f64| ((per_node * n_nodes).round() as u32).max(1);
+        // a step with fewer proposals is the start of one with more
+        let n_nodes = steps.attributes.n_nodes() as u32;
+        let count = |per_node| proposals_of(per_node, n_nodes);
         let checkpoints: Vec<u32> = self.ladder.iter().map(|&c| count(c)).collect();
         let mut stop = Stop::new(StopControl::Fixed(count(self.reference)))?;
         let mut tally = Tally::new(flows.len(), checkpoints.len());

@@ -87,7 +87,7 @@ fn differences(n: u32, candidate: &[(f64, f64)], reference: &[(f64, f64)]) -> Mo
 }
 
 #[test]
-fn the_threshold_is_the_smallest_passing_candidate() {
+fn the_threshold_is_where_every_larger_candidate_passes_too() {
     let calibration = Calibration {
         ladder: vec![0.25, 0.5, 1.0, 2.0],
         replicates: 1_000,
@@ -136,7 +136,7 @@ fn the_threshold_is_the_smallest_passing_candidate() {
     assert_eq!(report.threshold, Some(1.0));
     assert_eq!(report.per_node, Some(2.0));
 
-    // a candidate that fails above one that passes leaves the threshold
+    // a candidate that fails puts the threshold above it
     let candidates = [
         flows(80.0, 1.0),
         flows(100.0, 1.0),
@@ -152,7 +152,17 @@ fn the_threshold_is_the_smallest_passing_candidate() {
             .collect::<Vec<_>>(),
         [false, true, false, true]
     );
-    assert_eq!(report.threshold, Some(0.5));
+    assert_eq!(report.threshold, Some(2.0));
+    // 4 is above the ladder: the next number measured is the reference
+    assert_eq!(report.per_node, Some(calibration.reference));
+    // the largest fails: no threshold
+    let candidates = [
+        flows(100.0, 1.0),
+        flows(100.0, 1.0),
+        flows(100.0, 1.0),
+        flows(90.0, 1.0),
+    ];
+    assert_eq!(decide(&candidates).threshold, None);
     // none passes: no threshold
     let candidates = [
         flows(80.0, 1.0),
@@ -161,9 +171,8 @@ fn the_threshold_is_the_smallest_passing_candidate() {
         flows(93.0, 1.0),
     ];
     assert_eq!(decide(&candidates).threshold, None);
-    // the paired interval: a difference of -4.6% passes with differences of
-    // sd 2 (+-0.1%); for independent steps of sds 12 and 10 its interval
-    // would be +-0.8% and cross the margin
+    // -4.6% passes with the paired interval (+-0.1%); that of independent steps
+    // (+-0.8%) would cross the margin
     let candidates = [flows(95.4, 1.0)];
     let one = Calibration {
         ladder: vec![0.25],
