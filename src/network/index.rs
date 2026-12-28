@@ -1,11 +1,13 @@
 //! The index from dyad to position in a network's edge array.
 //!
 //! Open addressing with linear probing, the key and the position in one slot
-//! (one cache line per probe run), a load factor of at most 1/2, deletion by
-//! backward shift (no tombstones). Key 0 marks an empty slot: no dyad has key
-//! 0 (see [`Dyad::key`](crate::Dyad)).
+//! (a probe run reads adjacent memory), a load factor of at most 1/2, deletion
+//! by backward shift (no tombstones). Key 0 marks an empty slot: no dyad has
+//! key 0 (see [`Dyad::key`](crate::Dyad)).
 
+/// A key and its position, packed into 12 bytes rather than 16 with padding.
 #[derive(Clone, Copy, Debug, Default)]
+#[repr(C, packed(4))]
 struct Slot {
     key: u64,
     position: u32,
