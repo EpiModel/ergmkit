@@ -30,6 +30,11 @@ refused (`Error::InvalidCoef`). **−∞ marks a structural zero**: if a toggle 
 A spec's `blocks` add structural zeros outside its statistics. A compiled model keeps which coefficients are
 −∞: `set_coefs` refuses to change them.
 
+**−∞ is refused on a statistic that an added edge can lower** (`Error::StructuralZero`): `isolates`, and
+`nodecov` when two nodes' values sum to less than 0. There η would have to be +∞, and two opposite infinite terms
+have no sum. A large negative finite coefficient does the job. `new` checks this, and `replace_population`
+checks it again on the new values.
+
 ## Inside: the `Term` trait
 
 Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
@@ -41,6 +46,7 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `is_dyad_independent()` | whether the changes depend only on the two nodes' attributes |
 | `attribute_ids()` | the ids of the categorical columns it reads (node types group by them) |
 | `is_categorical()` | whether it reads only categorical attributes |
+| `can_decrease(attributes)` | whether adding an edge can lower one of its statistics (then −∞ is refused) |
 | `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
 | `add_node_etas` | a nodal term's value at every node |
 | `eta_bound(attributes, coefs)` | for a term that can end in the remainder: an upper bound of its part of η, for thinning |

@@ -52,6 +52,21 @@ impl Term for NodeCov {
         false
     }
 
+    /// A dyad's change is the sum of its values: the lowest is that of the two smallest.
+    fn can_decrease(&self, attributes: &Attributes) -> bool {
+        let (smallest, second) = attributes.values(self.attr.id).iter().fold(
+            (f64::INFINITY, f64::INFINITY),
+            |(smallest, second), &x| {
+                if x < smallest {
+                    (x, smallest)
+                } else {
+                    (smallest, second.min(x))
+                }
+            },
+        );
+        smallest + second < 0.0
+    }
+
     fn split(&self) -> Option<Split> {
         Some(Split::Nodal)
     }
@@ -149,6 +164,10 @@ impl Term for AbsDiff {
     }
 
     fn is_categorical(&self) -> bool {
+        false
+    }
+
+    fn can_decrease(&self, _: &Attributes) -> bool {
         false
     }
 

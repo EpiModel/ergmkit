@@ -11,6 +11,7 @@
 //! nodes: with fewer there is no dyad.
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
+use crate::compile::model::check_coefs;
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, thinning};
 use crate::network::Network;
@@ -127,8 +128,8 @@ pub enum Draw {
 pub struct ModelInput<'a> {
     /// The model's spec.
     pub spec: &'a ModelSpec,
-    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]):
-    /// -Inf for a structural zero.
+    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]): -Inf
+    /// for a structural zero, unless an added edge can lower the statistic.
     pub coefs: &'a [f64],
 }
 
@@ -173,8 +174,9 @@ impl CompiledStergm {
     ///
     /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
     /// an attribute; a coefficient vector has the wrong length or a NaN or
-    /// +Inf; an attribute is missing, unknown, given twice, of the wrong kind
-    /// or length, or has a code out of range or a value that is not finite; an
+    /// +Inf, or a -Inf on a statistic that an added edge can lower; an
+    /// attribute is missing, unknown, given twice, of the wrong kind or
+    /// length, or has a code out of range or a value that is not finite; an
     /// edge is outside the network, joins a node to itself or is given twice;
     /// or `control` is invalid or does not fit the model (see
     /// [`set_control`](Self::set_control)).
@@ -202,6 +204,9 @@ impl CompiledStergm {
             .transpose()?;
         let formation_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
+        for (side, side_coefs) in model.models().zip(coefs.each()) {
+            check_coefs(side, &attributes, side_coefs)?;
+        }
         let dynamic_network = DynamicNetwork::of(network);
         let parts = StergmEtaParts::new(&model, &coefs, &attributes);
         let (proposal, stop) = Self::check_control(&model, &attributes, control)?;
@@ -321,8 +326,10 @@ impl CompiledStergm {
     ///
     /// If there are fewer than 2 nodes; an attribute is missing, unknown,
     /// given twice, of the wrong kind or length, or has a code out of range or
-    /// a value that is not finite; or an edge is outside the network, joins a
-    /// node to itself or is given twice. Then nothing changes.
+    /// a value that is not finite; an edge is outside the network, joins a
+    /// node to itself or is given twice; or the new values let an added edge
+    /// lower a statistic with a -Inf coefficient
+    /// ([`Error::StructuralZero`]). Then nothing changes.
     pub fn replace_population(
         &mut self,
         n_nodes: u32,
@@ -336,6 +343,10 @@ impl CompiledStergm {
             columns,
             edges,
         )?;
+        let parts = std::iter::once(self.parts.formation()).chain(self.parts.persistence());
+        for (side, side_parts) in self.model.models().zip(parts) {
+            check_coefs(side, &attributes, side_parts.coefs())?;
+        }
         self.attributes = attributes;
         for (p, m) in self.parts.each_with(&self.model) {
             p.compute_nodes(m, &self.attributes);

@@ -52,7 +52,8 @@ The caller keeps the compiled model between steps, with what it needs to code la
 3. The coefficients
    - `ModelSpec::model_coefs(values)`: one per statistic of the spec, checked for length, then the blocks'
      (−∞ on the blocked pairs, 0 elsewhere) appended;
-   - `StergmModel::coefs` → `Coefs::new`: one per statistic of the model, no NaN or +∞.
+   - `StergmModel::coefs` → `Coefs::new`: one per statistic of the model, no NaN or +∞;
+   - `check_coefs` per model, in *src/compile/model.rs*: no −∞ on a statistic that an added edge can lower.
 4. The network
    - `Network::checked(n_nodes, edges)` in *src/network/mod.rs*: ids in range (`Error::InvalidNode`), no
      self-loop (`Error::SelfLoop`), no edge twice (`Error::DuplicateEdge`);
@@ -174,7 +175,7 @@ A simulation changes the population and the coefficients between steps.
 | call | what runs |
 |---|---|
 | `set_coefs(formation, persistence)` | `ModelSpec::model_coefs`, `StergmModel::coefs`; refused if the −∞ pattern changed; `EtaParts::set_coefs` per model recomputes only the parts whose coefficients moved (`compute_constant`, `compute_table`, `all_nodal`) |
-| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
+| `replace_population(n_nodes, columns, edges)` | `population`: `spec::attribute_table` and `Network::checked`, as in `new`, then `check_coefs` per model on the new attributes, before anything changes; `EtaParts::compute_nodes` per model (every node's `a` and type: `all_nodal`, `all_types`); a new `DynamicNetwork` (`DynamicNetwork::of`). The coefficients, `c`, `T` and the `DrawCache` stay |
 | `set_control(control)` | `check_control`; nothing changes if it does not fit |
 
 The caller codes the new population's columns with the levels it kept at compile time, then calls

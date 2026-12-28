@@ -21,7 +21,7 @@ A spec's statistics come in the order of its terms, each term's statistics in th
 gives (a `nodefactor` one per level, a `nodemix` one per pair of levels, and so on). That order is the crate's
 contract: a `ModelInput` takes one coefficient per statistic, in that order, and `n_stats()` says how many. The
 blocks take none: their coefficients are appended inside. A coefficient of −∞ makes its statistic a structural
-zero.
+zero, and is [refused](03-Terms-and-models.md#for-users-the-terms-of-a-spec) on a statistic that an added edge can lower.
 
 For example, with `race` of levels `B`, `H`, `W` in that order, `edges + nodefactor(race) + nodemix(race)` has
 10 statistics, and its coefficient vector reads:

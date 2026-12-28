@@ -1,7 +1,7 @@
 //! Degree terms.
 
 use super::{NetworkView, Term};
-use crate::Dyad;
+use crate::{Attributes, Dyad};
 
 /// ergm's `isolates`: the number of nodes of degree 0.
 #[derive(Clone, Copy, Debug, Default)]
@@ -30,6 +30,10 @@ impl Term for Isolates {
 
     // it reads no attribute at all
     fn is_categorical(&self) -> bool {
+        true
+    }
+
+    fn can_decrease(&self, _: &Attributes) -> bool {
         true
     }
 }
@@ -83,5 +87,9 @@ impl Term for DegRange {
     // it reads no attribute at all
     fn is_categorical(&self) -> bool {
         true
+    }
+
+    fn can_decrease(&self, _: &Attributes) -> bool {
+        false
     }
 }
