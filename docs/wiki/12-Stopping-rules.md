@@ -256,7 +256,8 @@ thresholds.
 | `safety` | 2 | the recommendation is at least the threshold times this (at least 1) |
 
 The products with `safety` are compared exactly, in floating point. The defaults are exact; with decimals,
-0.1 × 3 is just above 0.3, so a threshold of 0.1 skips a candidate or reference of 0.3.
+0.1 × 3 is just above 0.3, so a threshold of 0.1 skips a candidate of 0.3, and a ladder with 0.1 is refused
+with a reference of 0.3.
 
 **Cost:** `replicates` × `reference` proposals per node: 4,000 × 16 × n with the defaults, plus the flows
 read at each candidate (a pass over the network's edges each). The main network above took 2 minutes at 10k nodes on a recent core.
