@@ -68,8 +68,8 @@ control list maps onto it. Its steps match tergm's statistically, not draw for d
 
 **Its limit is size.** tergm's rule makes fewer proposals per node as the population grows. On the main
 network:
-- **proposals per node:** 1.13 at 10k, 0.28 at 100k and 0.08 at 1M, where the calibration says that
-  network's steps need 1;
+- **proposals per node:** 1.13 at 10k, 0.28 at 100k and 0.08 at 1M, where the calibrations at 10k and 100k
+  give a threshold of 1;
 - **at 100k,** each step forms 8% fewer partnerships than the model says;
 - **at 1M,** the network thins: after 10 simulated years, its mean degree is 0.396, against 0.434 with
   steps that reach their distribution.
@@ -151,9 +151,10 @@ and check that the largest candidates pass. This is the one case for which the c
 These rules apply to the samplers that make proposals: tergm's chain, and the separable step with a
 dyad-dependent formation model.
 - **`PerNode(c)`, with c from `calibrate`.** Run it once per model, with the sampler the simulation uses, on a
-  network at equilibrium such as the fit's. The work grows with the population, so the dynamics per node stay
-  the same at every size: c measured at 10k holds at 1M. Calibrate again for new coefficients, a new sampler
-  or a new model, but not for a new size. [Stopping rules](12-Stopping-rules.md) is the tutorial.
+  network at equilibrium such as the fit's. The work grows with the population. Calibrate again for new
+  coefficients, a new sampler or a new model. For a different size, it depends: a larger network tests more
+  flows, which can raise c ([when to calibrate again](12-Stopping-rules.md#when-to-calibrate-again)).
+  [Stopping rules](12-Stopping-rules.md) is the tutorial.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 

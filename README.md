@@ -174,9 +174,9 @@ validates it, orders and counts its statistics, and compiles it.
 `examples/spec-example.json` is the reference example: the spec of the ergm formula
 
 ```r
-~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race") + nodematch("race", levels = c("B", "H")) +
-  nodemix("role.class") + nodecov("age") + absdiff("age", pow = 0.5) + concurrent + degrange(from = 3) +
-  isolates
+~ edges + nodematch("age.grp", diff = TRUE) + nodefactor("race", levels = TRUE) +
+  nodematch("race", levels = c("B", "H")) + nodemix("role.class", levels2 = TRUE) + nodecov("age") +
+  absdiff("age", pow = 0.5) + concurrent + degrange(from = 3) + isolates
 ```
 
 with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose `age.grp` takes the values 1 to
@@ -214,7 +214,7 @@ with the constraint `~blocks("role.class", levels2 = c(1, 3))`, for nodes whose 
 | `ergmkit` | the format's version, 1 |
 | `attributes` | the attributes the terms read, whose values a compiled model takes by name: a categorical one with `levels`, the labels of its levels in code order (a node with code k has level `levels[k]`); a numeric one with `"numeric": true` |
 | `terms` | the terms, in the order of the statistics; each takes only its own fields (anything else is an error) |
-| `blocks` | optional: pairs of levels of an attribute whose dyads cannot be edges (structural zeros, not statistics) |
+| `blocks` | optional: pairs of levels of an attribute whose dyads get probability 0 (structural zeros, not statistics); ergm's `blocks()` instead holds them at their current state |
 
 | term | fields | statistics |
 |---|---|---|

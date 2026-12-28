@@ -12,8 +12,9 @@ The format is documented in the [README](../../README.md#the-model-spec-json), w
 - **attributes** with their levels in code order, explicit, so that every caller codes nodes the same way,
   whatever its own sort order;
 - **terms**, each with its own fields only; anything else is an error, not dropped;
-- **blocks**: `blocks()` constraints as structural zeros, built into the model as a `nodemix` with fixed
-  coefficients, outside the spec's statistics.
+- **blocks**: structural zeros, built into the model as a `nodemix` with fixed coefficients, outside the
+  spec's statistics. ergm's `blocks()` constraint instead holds a blocked dyad at its current state: the two
+  agree when the formation spec has the blocks and no edge is on a blocked pair.
 
 ## Statistics and coefficients
 

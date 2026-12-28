@@ -48,10 +48,17 @@
 //! # Ok::<(), ergmkit::Error>(())
 //! ```
 //!
-//! `blocks` are structural zeros between levels of an attribute (ergm's
-//! `blocks()` constraint). The model gets them as a `nodemix` term with fixed
-//! coefficients, -Inf on the blocked pairs and 0 elsewhere; they are not among
-//! the spec's statistics and take no coefficient from the caller.
+//! `blocks` are structural zeros between levels of an attribute: the model
+//! gives an edge on a blocked pair probability 0. It gets them as a `nodemix`
+//! term with fixed coefficients, -Inf on the blocked pairs and 0 elsewhere;
+//! they are not among the spec's statistics and take no coefficient from the
+//! caller.
+//!
+//! ergm's `blocks()` constraint instead holds a blocked dyad at its current
+//! state. The two agree when the formation spec has the blocks and no edge is
+//! on a blocked pair. With a persistence model, each spec's blocks act on its
+//! own model: the formation spec's stop a pair from forming, the persistence
+//! spec's stop an edge from persisting.
 
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;

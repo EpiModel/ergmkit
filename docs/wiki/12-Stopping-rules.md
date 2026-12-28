@@ -95,8 +95,8 @@ is exact. How many fewer depends on the model and is measured: on the main netwo
 ## 3. Measuring c: the calibration
 
 How many proposals a step needs depends on the model: its density, its degree terms, how fast its edges turn
-over. Per node, it is about the same at every size. So it can be measured once per model, from its network at
-equilibrium, and used at every step.
+over. Per node, what a flow needs is about the same at every size. So it can be measured once per model, from
+its network at equilibrium, and used at every step ([when to calibrate again](#when-to-calibrate-again)).
 
 ### Running it
 
@@ -270,8 +270,10 @@ smaller size with the same dynamics per node.
 ### When to calibrate again
 
 - **Yes:** for new coefficients (a new fit), a new sampler, or a different model.
-- **No:** for a different size. Per node, c holds: the [case study](15-Case-study.md)'s thresholds are the
-  same at 10k and 100k, and one proposal per node kept its fit at 1M.
+- **For a different size, it depends.** A flow needs about the same number of proposals per node at every
+  size, but a larger network tests more flows, and a newly tested flow can raise the threshold. Before a
+  larger run, calibrate at its size, or at a smaller one with enough replicates to test the flows that matter
+  to you (`needed`).
 
 ### Limits
 
@@ -288,6 +290,11 @@ smaller size with the same dynamics per node.
   the formations within the groups are 12.7 per step at 512, 20.8 at 4,096 and 46.1 at 16,384. The default
   ladder rightly gave no recommendation.
 - **Rare flows are not tested** unless the replicates resolve them: see `needed`.
+- **Means only.** The decision compares the flows' means, not their variances, and no statistic outside the
+  specs.
+- **The margin carries over to the long run.** With independent dyads in a sparse network, a step that forms a
+  share s too few edges lowers the long-run mean degree by about s. One that dissolves a share s too few raises
+  the mean degree, and the partnerships' duration, by about s. So a 5% margin allows about 5% on either.
 
 ## 4. Why not stop on a test inside the step
 
