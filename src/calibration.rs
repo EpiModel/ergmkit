@@ -3,15 +3,16 @@
 //!
 //! How many proposals a step needs is a property of the model (its density,
 //! its degree terms, how fast its edges turn over). Per node, what a flow needs
-//! is about the same at every size, but a larger network tests more flows,
-//! which can raise the threshold. The calibration measures that number from the
-//! model's current network: many independent steps with a reference number of
-//! proposals per node, large enough for the step to have converged, each read
-//! on the way after each number of a ladder of candidates. With a fixed number
-//! of proposals, a step with fewer is exactly the start of one with more (the
-//! same random numbers in the same order), so a step's state after c proposals
-//! per node is a step at c, and one run per replicate gives the reference and
-//! every candidate. A candidate is equivalent to the reference when the mean
+//! is about the same across sizes with similar dynamics per node, but a larger
+//! network can test more flows, which may raise the threshold. The calibration
+//! measures that number from the model's current network: many independent
+//! steps with a reference number of proposals per node, large enough for the
+//! step to have converged, each read on the way after each number of a ladder
+//! of candidates. With a fixed number of proposals, a step with fewer is exactly
+//! the start of one with more (the same random numbers in the same order), so a
+//! step's state after c proposals per node is a step at c, and one run per
+//! replicate gives the reference and every candidate.
+//! A candidate is equivalent to the reference when the mean
 //! of every flow of its steps (below) is, by two one-sided tests (TOST) with a
 //! margin relative to the reference's mean, on the differences of the flows
 //! within each replicate (a paired test, since a candidate and the reference

@@ -152,8 +152,9 @@ These rules apply to the samplers that make proposals: tergm's chain, and the se
 dyad-dependent formation model.
 - **`PerNode(c)`, with c from `calibrate`.** Run it once per model, with the sampler the simulation uses, on a
   network at equilibrium such as the fit's. The work grows with the population. Calibrate again for new
-  coefficients, a new sampler or a new model. For a different size, it depends: a larger network tests more
-  flows, which can raise c ([when to calibrate again](12-Stopping-rules.md#when-to-calibrate-again)).
+  coefficients, a new sampler or a new model. Before a larger run, calibrate at its size, or at a smaller one
+  with similar dynamics per node and enough replicates
+  ([when to calibrate again](12-Stopping-rules.md#when-to-calibrate-again)).
   [Stopping rules](12-Stopping-rules.md) is the tutorial.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
