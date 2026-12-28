@@ -136,9 +136,10 @@ The returned count is the number of proposals.
      above with `FormationTnt` in *src/engine/proposal.rs*: half the time a uniform dyad among y₀'s non-edges
      (formed or not), half the time a formed edge, with TNT's ratio on that subspace. The persistence model
      never scores a toggle here. If y₀ has no non-edge, there is nothing to form and no proposal is made.
-  2. **Persistence** (`dissolve_exactly`). For each edge of y₀ (an edge of y not in the discord set),
-     `EtaParts::eta` of the persistence model gives p = logistic(η); the edge dissolves if `!random_bool(p)`.
-     One Bernoulli per edge, in edge order.
+  2. **Persistence** (`dissolve_exactly`). For each edge of y₀ (the first edges of y: a formation appends its
+     edges, and removes only those), `EtaParts::eta` of the persistence model gives η, and p = logistic(η),
+     computed again only when η differs from the previous edge's; the edge dissolves if `!random_bool(p)`. One
+     Bernoulli per edge, in edge order, then the dissolved edges are toggled.
   3. `end_step`.
 
 The returned count is the formation chain's (0 for an exact formation draw).

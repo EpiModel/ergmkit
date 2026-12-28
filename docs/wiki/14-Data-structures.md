@@ -373,7 +373,8 @@ the formed edges and `formation` loses the dissolved ones. Between steps the dis
 degree sequences are equal.
 
 In the separable step, the formation chain (`FormationTnt`) runs first, so the discord set holds the edges
-formed so far; the persistence draw then takes y's other edges, those of y₀.
+formed so far, all at the end of y's edge array; the persistence draw takes the edges before them, those of y₀,
+without looking any up.
 
 ## Controls and their state
 
