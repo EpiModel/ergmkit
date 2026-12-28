@@ -93,7 +93,8 @@ separable step spends no proposals on persistence or on y₀'s edges, so it can 
 tergm's chain. Sharing the target distribution sets no bound on how many fewer: that is measured, per model.
 The typical calibrated thresholds on the [case study](15-Case-study.md)'s networks, in proposals per node (the
 value most of 8 seeds gave, at the calibration's default settings; [Stopping rules](12-Stopping-rules.md) has
-every run):
+every run). They were measured with an earlier rule, which took the first candidate that passed as the
+threshold:
 
 | network | tergm's chain | separable |
 |---|---:|---:|
@@ -156,8 +157,10 @@ dyad-dependent formation model.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 
-The calibration recommends its threshold times 2: with the default ladder, the next candidate up. On the
-[case study](15-Case-study.md)'s networks, the recommendations were:
+The calibration recommends the smallest number it measured that is at least twice its threshold (the
+`safety` factor): with the default ladder, the next candidate up, or the reference (16) when the threshold is
+4. On the [case study](15-Case-study.md)'s networks, the recommendations, measured with an earlier rule which
+took the first candidate that passed as the threshold, were:
 - **main:** 2 per node with both samplers;
 - **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
 

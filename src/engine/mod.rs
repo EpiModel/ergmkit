@@ -30,8 +30,7 @@ mod stop;
 pub(crate) mod thinning;
 
 pub(crate) use proposal::{DiscordTnt, FormationTnt, Proposal, Toggle};
-pub(crate) use stop::Stop;
-pub(crate) use stop::proposals_of;
+pub(crate) use stop::{Stop, proposals_of};
 pub use stop::{StopControl, TergmControl};
 
 use crate::Draw;

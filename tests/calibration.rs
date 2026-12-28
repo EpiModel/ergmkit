@@ -229,6 +229,22 @@ fn a_pass_below_a_failure_is_not_the_threshold() {
     ));
 }
 
+/// 1, 1 and 3 proposals all end as the reference's 7 do, and 1.5 is the first
+/// number measured at least twice the threshold.
+#[test]
+fn the_recommendation_is_the_next_number_measured() {
+    let calibration = Calibration {
+        ladder: vec![0.5, 0.6, 1.5],
+        reference: 3.5,
+        replicates: 4,
+        ..Calibration::default()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+    let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
+    assert_eq!(report.threshold, Some(0.5), "{report:?}");
+    assert_eq!(report.per_node, Some(1.5));
+}
+
 #[test]
 fn a_candidate_with_the_reference_count_is_refused() {
     // 0.2 and 0.6 per node both make 1 proposal on two nodes

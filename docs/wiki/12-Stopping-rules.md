@@ -153,14 +153,14 @@ The model itself does not change: every step of the calibration runs on a copy o
    formation flows alone, and with none tested there is no threshold and no recommendation.
 6. **The decision.** The threshold is the smallest candidate from which every larger one passes on every
    tested flow too. A candidate that passes below one that fails does not show that it is enough: more
-   proposals bring the step closer to its distribution as a whole, but not necessarily each mean flow (on two
-   nodes with `edges` at 0, every proposal is accepted, and the formations alternate with the number of
-   proposals). The TOST bounds the chance that a candidate too small passes (at most `alpha` for a flow it
-   shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as every
-   candidate shares the reference's own sampling error: that moves the recommendation up, or leaves none.
+   proposals need not bring each mean flow closer to the reference's (on two nodes with `edges` at 0, every
+   proposal is accepted, and the formations alternate with the number of proposals). The TOST bounds the
+   chance that a candidate too small passes (at most `alpha` for a flow it shortens). A candidate large
+   enough can still fail by chance, rarely (point 5), the more so as every candidate shares the reference's
+   own sampling error: that moves the recommendation up, or leaves none.
    The recommendation is the smallest number measured, a candidate or the reference, that is at least the
    threshold times `safety` (2 by default: with the default ladder, the next candidate up, or the reference
-   after a threshold of 4). So it is never a candidate that failed.
+   when the threshold is 4). So it is never a candidate that failed.
 
 ### Reading the report
 
@@ -216,7 +216,8 @@ their `needed` replicates:
   youngest age group's, race, and casual degree 0. The others are too rare at 10k for 4,000 replicates.
 
 The same on the model's three networks, from their fits' networks, 8 seeds each (the thresholds, and how
-many seeds gave each):
+many seeds gave each). They were measured with an earlier rule, which took the first candidate that passed
+as the threshold:
 
 | network | sampler | 10k, 4,000 replicates | 100k, 400 replicates | 100k, 4,000 replicates |
 |---|---|---|---|---|
@@ -253,6 +254,9 @@ thresholds.
 | `margin` | 0.05 | relative to the reference's mean flow |
 | `alpha` | 0.05 | level of each one-sided test |
 | `safety` | 2 | the recommendation is at least the threshold times this (at least 1) |
+
+The products with `safety` are compared exactly, in floating point. The defaults are exact; with decimals,
+0.1 × 3 is just above 0.3, so a threshold of 0.1 skips a candidate or reference of 0.3.
 
 **Cost:** `replicates` × `reference` proposals per node: 4,000 × 16 × n with the defaults, plus the flows
 read at each candidate (a pass over the network's edges each). The main network above took 2 minutes at 10k nodes on a recent core.

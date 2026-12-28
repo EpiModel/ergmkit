@@ -50,15 +50,14 @@
 //! instance, are reported but left out of the decision; [`Flow::needed`] says
 //! how many replicates would test them.
 //!
-//! Why every larger candidate must pass too: more proposals bring the step
-//! closer to its distribution as a whole, but not necessarily each mean flow
-//! (on two nodes with `edges` at 0, every proposal is accepted and the
-//! formations alternate with the number of proposals), so a pass below a
-//! failure does not show that the candidate is enough. A candidate large
-//! enough can still fail by chance, more likely as the tested flows are many
-//! and the candidates share the reference's sampling error: that moves the
-//! recommendation up, or leaves none. A reference too short goes undetected
-//! when a candidate is close to it.
+//! Why every larger candidate must pass too: more proposals need not bring each
+//! mean flow closer to the reference's (on two nodes with `edges` at 0, every
+//! proposal is accepted and the formations alternate with the number of
+//! proposals), so a pass below a failure does not show that the candidate is
+//! enough. A candidate large enough can still fail by chance, more likely as the
+//! tested flows are many and the candidates share the reference's sampling
+//! error: that moves the recommendation up, or leaves none. A reference too
+//! short goes undetected when a candidate is close to it.
 //!
 //! The code follows these stages.
 //! [`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate) checks that
@@ -107,14 +106,15 @@ pub struct Calibration {
     /// The level of each of the two one-sided tests, in (0, 0.5).
     pub alpha: f64,
     /// The recommendation is at least the threshold times this factor (at
-    /// least 1). No candidate times it may exceed the reference.
+    /// least 1). No candidate times it may exceed the reference. The products
+    /// are compared exactly, in floating point: 0.1 times 3 exceeds 0.3.
     pub safety: f64,
 }
 
 impl Default for Calibration {
     /// Candidates from 1/8 to 4 proposals per node, doubling; a reference of
     /// 16; 4,000 replicates; a 5% margin; tests at 5%; a safety factor of 2
-    /// (the next candidate up, or the reference after a threshold of 4).
+    /// (the next candidate up, or the reference when the threshold is 4).
     fn default() -> Self {
         Self {
             ladder: vec![0.125, 0.25, 0.5, 1.0, 2.0, 4.0],
