@@ -5,12 +5,6 @@
 use super::{NetworkView, Split, Term};
 use crate::{Attributes, Dyad, Numeric};
 
-/// Whether a coefficient leaves the term's part of eta at 0 or -Inf whatever
-/// its statistic: 0 is skipped, and -Inf is a structural zero.
-fn is_inert(coef: f64) -> bool {
-    coef == 0.0 || coef == f64::NEG_INFINITY
-}
-
 /// ergm's `nodecov(attr)`: the sum of the attribute over the edges' ends.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeCov {
@@ -77,16 +71,6 @@ impl Term for NodeCov {
             f64::INFINITY
         }
     }
-
-    /// A dyad's part is the coefficient times two values: at most twice the
-    /// coefficient times the largest value, in magnitude.
-    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
-        if is_inert(coefs[0]) {
-            return 0.0;
-        }
-        let (lo, hi) = attributes.range(self.attr.id);
-        2.0 * (coefs[0].abs() * lo.abs().max(hi.abs()))
-    }
 }
 
 /// The exponent of an [`AbsDiff`], told apart when the term is made: 1 and 2
@@ -139,7 +123,7 @@ impl AbsDiff {
     }
 
     /// The largest change of any dyad: that of the range's two ends.
-    fn largest_change(&self, attributes: &Attributes) -> f64 {
+    pub(crate) fn largest_change(&self, attributes: &Attributes) -> f64 {
         let (lo, hi) = attributes.range(self.attr.id);
         self.pow.of((hi - lo).max(0.0))
     }
@@ -179,13 +163,5 @@ impl Term for AbsDiff {
             return 0.0;
         }
         coefs[0] * self.largest_change(attributes)
-    }
-
-    /// Infinite if the range's power overflows.
-    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
-        if is_inert(coefs[0]) {
-            return 0.0;
-        }
-        coefs[0].abs() * self.largest_change(attributes)
     }
 }

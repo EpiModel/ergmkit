@@ -60,7 +60,8 @@ pub enum Error {
         /// Coefficients given.
         found: usize,
     },
-    /// A coefficient that is NaN or +Inf (-Inf is a structural zero).
+    /// A coefficient that is NaN, +Inf, or finite and beyond ±2^32 (-Inf is a
+    /// structural zero).
     InvalidCoef {
         /// Zero-based index of the coefficient.
         index: usize,
@@ -74,9 +75,6 @@ pub enum Error {
         /// Zero-based index of the coefficient.
         index: usize,
     },
-    /// Coefficients, or coefficients times attribute values, so large that a
-    /// linear predictor could overflow.
-    PredictorOverflow,
     /// Persistence coefficients for a model without persistence, or the reverse.
     PersistenceMismatch,
     /// An exact draw needs a dyad-independent model.
@@ -98,6 +96,26 @@ pub enum Error {
         name: String,
         /// Node with the bad value.
         node: usize,
+    },
+    /// A numeric attribute value beyond ±2^32: divide the attribute's values by
+    /// k and multiply each of its coefficients, in both models, by k (k^pow for
+    /// `absdiff`).
+    ValueOutOfRange {
+        /// Attribute name.
+        name: String,
+        /// Node with the bad value.
+        node: usize,
+        /// The value.
+        value: f64,
+    },
+    /// An `absdiff` whose change between its attribute's smallest and largest
+    /// values passes 2^128: divide the attribute's values by k and multiply each
+    /// of its coefficients, in both models, by k (k^pow for `absdiff`).
+    AbsDiffOutOfRange {
+        /// Attribute name.
+        name: String,
+        /// The term's power.
+        pow: f64,
     },
     /// The exact draw by node types reads categorical attributes only.
     NumericAttributes,
@@ -136,6 +154,10 @@ impl fmt::Display for Error {
             Self::CoefLength { expected, found } => {
                 write!(f, "{found} coefficients for {expected} statistics")
             }
+            Self::InvalidCoef { index, value } if value.is_finite() => write!(
+                f,
+                "coefficient at index {index} (0 is first) is {value:e}: finite coefficients are at most 2^32 (4294967296) in magnitude; on a numeric attribute, multiply the attribute's values by k and divide each of its coefficients, in both models, by k (k^pow for absdiff)"
+            ),
             Self::InvalidCoef { index, value } => write!(
                 f,
                 "coefficient at index {index} (0 is first) is {value}: coefficients are finite or -Inf (structural zeros)"
@@ -143,10 +165,6 @@ impl fmt::Display for Error {
             Self::StructuralZero { index } => write!(
                 f,
                 "coefficient at index {index} (0 is first) is -Inf on a statistic that an added edge can lower: use a large negative finite coefficient instead"
-            ),
-            Self::PredictorOverflow => write!(
-                f,
-                "the linear predictor could overflow: coefficients, or coefficients times attribute values, are too large"
             ),
             Self::PersistenceMismatch => {
                 write!(
@@ -166,6 +184,14 @@ impl fmt::Display for Error {
             Self::NonFiniteValue { name, node } => {
                 write!(f, "attribute `{name}`: node {node} has a non-finite value")
             }
+            Self::ValueOutOfRange { name, node, value } => write!(
+                f,
+                "attribute `{name}`: node {node} has value {value:e}, beyond 2^32 (4294967296) in magnitude; divide the attribute's values by k and multiply each of its coefficients, in both models, by k (k^pow for absdiff)"
+            ),
+            Self::AbsDiffOutOfRange { name, pow } => write!(
+                f,
+                "attribute `{name}`: absdiff with pow {pow} can change by more than 2^128; divide the attribute's values by k and multiply each of its coefficients, in both models, by k (k^pow for absdiff)"
+            ),
             Self::NumericAttributes => write!(
                 f,
                 "the exact draw by node types needs categorical attributes only; draw by thinning instead"

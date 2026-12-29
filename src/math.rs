@@ -44,7 +44,7 @@ pub(crate) fn normal_upper_quantile(p: f64) -> f64 {
 /// coefficients `theta`: -Inf if a -Inf coefficient's statistic changes.
 /// Only the products of a nonzero change and a nonzero coefficient are added,
 /// in statistic order: the others (+0 or -0) would not change a bit of the
-/// sum, and a zero coefficient times an overflowed change would be NaN.
+/// sum, and a -Inf coefficient times a zero change would be NaN.
 pub(crate) fn eta_from(start: f64, changes: &[f64], theta: &[f64]) -> f64 {
     let mut eta = start;
     for (&c, &t) in changes.iter().zip(theta) {

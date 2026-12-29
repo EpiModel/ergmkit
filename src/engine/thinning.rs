@@ -89,10 +89,6 @@ pub(crate) fn draw_dyadindep_thinned(
 /// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
 /// the number of candidate pairs drawn.
 ///
-/// The coefficients must have passed
-/// [`check_predictor_overflow`](crate::compile::model::check_predictor_overflow)
-/// on `attributes`: no sum here is checked for overflow.
-///
 /// # Errors
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
@@ -201,7 +197,12 @@ pub(crate) fn draw_thinned(
 /// What the candidates' scale is raised by so that it stays above every
 /// dyad's eta as computed, whatever the order of either sum; the derivation is
 /// in `dev/thinning-roundoff.md`.
-fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_nodal: f64) -> f64 {
+pub(crate) fn rounding_slack(
+    model: &Model,
+    parts: &EtaParts,
+    attributes: &Attributes,
+    max_nodal: f64,
+) -> f64 {
     let coefs = parts.coefs();
     let table_largest = parts
         .table()

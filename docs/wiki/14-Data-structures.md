@@ -143,14 +143,14 @@ classDiagram
 Attributes { n_nodes: 6 }                            node    0     1     2     3     4     5
   categorical  CategoricalId(0)  "age.grp"  5 levels codes   0     3     1     4     2     0     u32 in 0..levels
                CategoricalId(1)  "race"     3 levels codes   2     0     1     1     0     2
-  numeric      NumericId(0)      "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  finite f64
+  numeric      NumericId(0)      "age"               values  23.5  41.0  30.2  58.9  35.0  19.8  f64 in ±2^32
 
   Categorical { id: CategoricalId(1), levels: 3 }    the handle NodeFactor("race") keeps
 ```
 
 - **Columns, not rows:** a `CategoricalColumn` is a name, a number of levels and a `Vec<u32>` of codes; a
-  `NumericColumn` a name, a `Vec<f64>` and the smallest and largest of the values (`range`), which the overflow
-  check and thinning's bound read without scanning the nodes. A term reads one column for many nodes.
+  `NumericColumn` a name, a `Vec<f64>` and the smallest and largest of the values (`range`), which `absdiff`'s
+  limit and thinning's bound read without scanning the nodes. A term reads one column for many nodes.
 - **Handles:** `CategoricalId` and `NumericId` are positions in the table. `insert_categorical` and
   `get_categorical` return a `Categorical` (the id and the number of levels), `insert_numeric` and `get_numeric`
   a `Numeric`. Terms keep the handles, so a toggle reads `codes(id)[node]` without a name or a check.
@@ -228,7 +228,7 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
   `DegRange` `from` (`concurrent` is `from = 2`); `Edges` and `Isolates` nothing.
 - A term sees the network through a `NetworkView`: the degrees of the network its statistics are evaluated on
   (y ∪ y₀ for formation, y ∩ y₀ for persistence) and the attributes.
-- `Coefs` holds one coefficient per statistic, finite or −∞ (a structural zero). `StergmModel` and
+- `Coefs` holds one coefficient per statistic, finite within ±2³² or −∞ (a structural zero). `StergmModel` and
   `StergmCoefs` pair a formation model, or its coefficients, with an optional persistence one.
 
 ## Parts

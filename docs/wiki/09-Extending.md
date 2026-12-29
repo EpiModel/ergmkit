@@ -14,21 +14,25 @@ next, and what each takes.
    `impl Term`: `len()` and `add_change(view, dyad, is_edge, out)`, which adds its change statistics to its
    slice; `is_dyad_independent() → true`, `attribute_ids()` (the ids of the categorical columns it reads),
    `is_categorical()`, `can_decrease()` (whether an added edge can lower a statistic), and `split()` with
-   `add_node_etas` (nodal) or `eta_bound` (dyadic); and `eta_magnitude` if a change can pass 2 or reads numeric
-   values, without which an overflow goes unseen. That is enough for
+   `add_node_etas` (nodal) or `eta_bound` (dyadic). That is enough for
    the parts, both exact draws and the separable step. `attribute_ids()` must list every categorical column
    the term reads: the parts and the draw by types follow it, so a missing one gives a wrong table and wrong
    node types.
-2. **The enum,** in `src/compile/term/mod.rs`: its name in the `built_in!` list, so that it is dispatched
+2. **The bound on its changes.** No sum is checked for overflow, so on every accepted population each change
+   statistic of a dyad must be at most 2¹²⁸ in magnitude
+   ([Limits](03-Terms-and-models.md#limits-on-coefficients-and-values)). Counts of nodes and edges, and sums or
+   products of two numeric values, stay below it. A change that can pass it (a power, as `absdiff`'s) needs a
+   refusal where the population comes in, `spec::attribute_table`.
+3. **The enum,** in `src/compile/term/mod.rs`: its name in the `built_in!` list, so that it is dispatched
    statically (the macro writes the `AnyTerm` variant, the dispatch and the `From` impl).
-3. **The spec,** in `src/spec.rs`: a `TermSpec` variant, documented with the ergm term it is, with a
+4. **The spec,** in `src/spec.rs`: a `TermSpec` variant, documented with the ergm term it is, with a
    constructor if it has arguments (`TermSpec::nodematch`); its JSON form (`RawTerm`'s fields,
    `TryFrom<RawTerm>` and `From<TermSpec>`); its checks (`ModelSpec::validate`: the attribute's kind, the
    arguments' ranges); its number of statistics (`n_stats_of`) and their order, ergm's, stated in the
    variant's documentation: it is the order of their coefficients; and its construction (`ModelSpec::build`).
    `TermSpec` is non-exhaustive, so a new variant breaks no caller. A binding that names statistics names
    the new ones too.
-4. **Tests,** in the crate: a spec with the term against the same model built by hand (`src/tests/spec.rs`),
+5. **Tests,** in the crate: a spec with the term against the same model built by hand (`src/tests/spec.rs`),
    its number and order of statistics (`tests/spec.rs`), its change statistics on small
    networks (`ModelSpec::change_stats`, with expected values computed by hand or taken from ergm's
    `summary()` differences, the compatibility target), and its exact draw's probabilities
@@ -38,8 +42,7 @@ next, and what each takes.
 
 **A degree term** (`degree(k)`, `gwdegree`): `NetworkView::degrees` already holds what it needs. `split()`
 stays `None`, so it goes to the remainder. `can_decrease()` is true if an added edge can take a node out of what
-the term counts, as for `degree(k)`. A term whose change can pass 2 (`gwdegree` at some decays, shared
-partners) also needs its own `eta_magnitude`.
+the term counts, as for `degree(k)`. Its changes must be at most 2¹²⁸ too, as above.
 
 ## A new kind of attribute
 
@@ -127,7 +130,7 @@ parts are explained in [Terminology](01-Concepts.md#terminology-a-terms-shape-an
 | the degrees of i and j | remainder | the chain; also the separable step, when in the formation model | one term |
 | more of the network: partners, shared partners, edge ages, totals | remainder | the chain, as for degrees | new state in the step |
 
-"One term" means the four steps of [A statnet term](#a-statnet-term).
+"One term" means the steps of [A statnet term](#a-statnet-term).
 
 ### 1. No crate change
 

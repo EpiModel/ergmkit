@@ -63,7 +63,8 @@ pub(crate) trait Term: Debug + Send + Sync {
 
     /// Adds to `out` (one entry per statistic) the change of the statistics
     /// from the network without `dyad` to the network with it. `is_edge` says
-    /// which of the two the view's network is.
+    /// which of the two the view's network is. No sum of changes is checked for
+    /// overflow: each stays within ±2^128 on accepted attributes.
     fn add_change(&self, view: &NetworkView<'_>, dyad: Dyad, is_edge: bool, out: &mut [f64]);
 
     /// Whether the change statistics of a dyad depend only on the attributes
@@ -101,16 +102,6 @@ pub(crate) trait Term: Debug + Send + Sync {
     /// eta over every dyad, 0 or more, with the term's coefficients `coefs`.
     fn eta_bound(&self, _attributes: &Attributes, _coefs: &[f64]) -> f64 {
         f64::INFINITY
-    }
-
-    /// An upper bound, over every dyad, of the sum of `|coefficient x change|`,
-    /// -Inf coefficients left out. The default is for changes of at most 2.
-    fn eta_magnitude(&self, _attributes: &Attributes, coefs: &[f64]) -> f64 {
-        coefs
-            .iter()
-            .filter(|c| c.is_finite())
-            .map(|c| 2.0 * c.abs())
-            .sum()
     }
 }
 
@@ -195,9 +186,5 @@ impl Term for AnyTerm {
 
     fn eta_bound(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
         dispatch!(self, t => t.eta_bound(attributes, coefs))
-    }
-
-    fn eta_magnitude(&self, attributes: &Attributes, coefs: &[f64]) -> f64 {
-        dispatch!(self, t => t.eta_magnitude(attributes, coefs))
     }
 }

@@ -4,11 +4,13 @@
 
 #![allow(clippy::many_single_char_names)] // the attributes a, b, x of a toy model
 
+use crate::compile::MAX_INPUT_MAGNITUDE;
+use crate::compile::parts::EtaParts;
 use crate::compile::term::{
     AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term,
 };
 use crate::engine::dyadindep::{DrawCache, draw_dyadindep};
-use crate::engine::thinning::draw_dyadindep_thinned;
+use crate::engine::thinning::{draw_dyadindep_thinned, rounding_slack};
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
 use rand::RngExt;
@@ -326,4 +328,21 @@ fn numeric_structural_zero() {
         (edges as f64 - expected).abs() < 4.0 * sd,
         "{edges} edges, {expected:.0} expected"
     );
+}
+
+/// The bound's rounding slack follows the table's largest cell: a cell far
+/// below it does not widen it.
+#[test]
+fn a_very_negative_table_cell_does_not_widen_the_slack() {
+    let mut attributes = Attributes::new(2);
+    let group = attributes
+        .insert_categorical("group", 2, vec![0, 0])
+        .unwrap();
+    let model = Model::new().with(NodeMix::new(group));
+    let slack = |cell: f64| {
+        let coefs = Coefs::new(&model, &[0.0, 0.0, cell]).unwrap();
+        let parts = EtaParts::new(&model, &attributes, &coefs);
+        rounding_slack(&model, &parts, &attributes, 0.0)
+    };
+    assert_eq!(slack(-MAX_INPUT_MAGNITUDE).to_bits(), slack(0.0).to_bits());
 }

@@ -28,19 +28,20 @@ and the supported change statistics need only the degrees
 
 A user gives the nodes' attributes as **`Columns`**, a list of `(name, AttributeColumn)`:
 `AttributeColumn::Codes`, one `u32` per node into the spec's levels, for a categorical attribute;
-`AttributeColumn::Values`, one finite `f64` per node, for a numeric one. Every attribute the specs read must
+`AttributeColumn::Values`, one `f64` per node within ±2³²
+([Limits](03-Terms-and-models.md#limits-on-coefficients-and-values)), for a numeric one. Every attribute the specs read must
 be there (`Error::MissingAttribute`), once (`Error::DuplicateAttribute`), of its kind
-(`Error::AttributeKind`), and only those (`Error::UnknownAttribute`); lengths, code ranges and finiteness are
-checked (`AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`). An attribute that both the formation and
+(`Error::AttributeKind`), and only those (`Error::UnknownAttribute`); lengths, code ranges, finiteness and limits are
+checked (`AttributeLength`, `CodeOutOfRange`, `NonFiniteValue`, `ValueOutOfRange`). An attribute that both the formation and
 persistence specs read must be the same in both. Between steps a compiled model takes the population again,
 every column by name (`replace_population`).
 
 **Inside, `Attributes`** is a table of columns, one row per node:
 - **categorical columns:** a name, a number of levels, one `u32` code per node (0 to levels − 1);
-- **numeric columns:** a name, one finite `f64` per node.
+- **numeric columns:** a name, one `f64` per node, within ±2³².
 
-**Checked once, used freely.** `insert_categorical` and `insert_numeric` check lengths, code ranges and
-finiteness. They hand back handles (`Categorical`, `Numeric`) that terms keep. A term then reads `codes(id)` or
+**Checked once, used freely.** `insert_categorical` and `insert_numeric` check lengths, code ranges and the
+values' limits. They hand back handles (`Categorical`, `Numeric`) that terms keep. A term then reads `codes(id)` or
 `values(id)` without checks.
 
 **A table per population.** A new population gets a new table (`spec::attribute_table`). `with_nodes` builds

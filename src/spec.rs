@@ -55,6 +55,7 @@
 
 #[cfg(all(test, feature = "serde"))]
 use crate::Coefs;
+use crate::compile::MAX_CHANGE;
 use crate::compile::term::{
     AbsDiff, DegRange, Edges, Isolates, NetworkView, NodeCov, NodeFactor, NodeMatch, NodeMix,
 };
@@ -424,7 +425,7 @@ pub type Columns = Vec<(String, AttributeColumn)>;
 pub enum AttributeColumn {
     /// Codes into the attribute's levels.
     Codes(Vec<u32>),
-    /// Values of a numeric attribute.
+    /// Values of a numeric attribute, within ±2^32.
     Values(Vec<f64>),
 }
 
@@ -757,7 +758,7 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf).
+    /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf, finite beyond ±2^32).
     #[cfg(all(test, feature = "serde"))]
     pub(crate) fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
         Coefs::new(model, &self.model_coefs(values)?)
@@ -803,9 +804,10 @@ impl ModelSpec {
 /// twice ([`Error::DuplicateAttribute`]), is missing
 /// ([`Error::MissingAttribute`]), is not read by the specs
 /// ([`Error::UnknownAttribute`]), or has the wrong kind
-/// ([`Error::AttributeKind`]); or as
-/// `Attributes::insert_categorical` and `Attributes::insert_numeric`
-/// (lengths, codes out of range, values not finite).
+/// ([`Error::AttributeKind`]); an `absdiff` could change by more than 2^128
+/// ([`Error::AbsDiffOutOfRange`]); or as `Attributes::insert_categorical` and
+/// `Attributes::insert_numeric` (lengths, codes out of range, values not finite
+/// or beyond ±2^32).
 pub(crate) fn attribute_table(
     specs: &[&ModelSpec],
     n_nodes: usize,
@@ -834,6 +836,17 @@ pub(crate) fn attribute_table(
             attributes.insert_numeric(&a.name, given.values(&a.name)?)?;
         } else {
             attributes.insert_categorical(&a.name, a.levels.len() as u32, given.codes(&a.name)?)?;
+        }
+    }
+    for term in specs.iter().flat_map(|spec| &spec.terms) {
+        if let TermSpec::AbsDiff { attr, pow } = term {
+            let absdiff = AbsDiff::new(attributes.get_numeric(attr)?, *pow);
+            if absdiff.largest_change(&attributes) > MAX_CHANGE {
+                return Err(Error::AbsDiffOutOfRange {
+                    name: attr.clone(),
+                    pow: *pow,
+                });
+            }
         }
     }
     Ok(attributes)
