@@ -12,10 +12,14 @@ The chains are unchanged.
   `isolates`, and on `nodecov` when two nodes' values sum to less than 0, by `CompiledStergm::new` and
   `replace_population`. It used to give the opposite of what it asks, without an error (`isolates = -Inf` gave the
   empty network). Use a large negative finite coefficient instead.
-- **Coefficients or values whose linear predictor could overflow are refused** (`Error::PredictorOverflow`), by
-  `CompiledStergm::new`, `set_coefs` and `replace_population`. An overflow used to give a wrong draw without an
-  error, or a panic, and thinning refused some cases at `step` with `Error::Unsupported`. The check is
-  conservative: it also refuses some extreme inputs whose predictor stays finite (`edges` at -5e307 alone).
+- **Coefficients and numeric attribute values are limited to ±2^32** (4294967296). `CompiledStergm::new` and
+  `set_coefs` refuse a larger finite coefficient (`Error::InvalidCoef`); `new`, `replace_population` and
+  `ModelSpec::change_stats` refuse a larger value, whatever the coefficients (`Error::ValueOutOfRange`), and an
+  `absdiff` whose change between its attribute's smallest and largest values passes 2^128
+  (`Error::AbsDiffOutOfRange`, only possible with `pow` above 3). -Inf coefficients are still structural zeros. To
+  [rescale an attribute](docs/wiki/03-Terms-and-models.md#rescaling-an-attribute), divide its values by k and
+  multiply its coefficient by k (k^pow for `absdiff`). Very large numbers used to overflow, which gave a
+  wrong draw without an error, a panic, or a calibration recommending too few proposals.
 - **`calibrate` no longer recommends a number of proposals that failed.** Each step is now also read at every
   candidate times the safety factor, when that is below the reference (8 per node with the default settings), at
   no extra proposal. These readings are in a new field of the report, `products`; `candidates` and their results

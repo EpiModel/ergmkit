@@ -126,6 +126,9 @@ Supported terms: `edges`, `nodematch` (with `diff` and levels), `nodefactor`, `n
 ergm or tergm: there is no estimation. Structural zeros are -Inf coefficients,
 refused where an added edge can lower the statistic (`isolates`, or `nodecov` when two nodes' values sum
 to less than 0): use a large negative finite coefficient there.
+Finite coefficients and numeric attribute values are at most 2^32 in magnitude, and `absdiff`'s change at
+most 2^128: see [the limits and how to rescale an
+attribute](https://github.com/EpiModel/ergmkit/blob/main/docs/wiki/03-Terms-and-models.md#limits-on-coefficients-and-values).
 
 **Models as data** (`spec`): a `ModelSpec` lists the terms, every level kept, and the attributes they read with
 their levels in code order; JSON with the `serde` feature (see [The model spec](#the-model-spec-json) below).
