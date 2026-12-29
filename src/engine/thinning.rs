@@ -197,7 +197,12 @@ pub(crate) fn draw_thinned(
 /// What the candidates' scale is raised by so that it stays above every
 /// dyad's eta as computed, whatever the order of either sum; the derivation is
 /// in `dev/thinning-roundoff.md`.
-fn rounding_slack(model: &Model, parts: &EtaParts, attributes: &Attributes, max_nodal: f64) -> f64 {
+pub(crate) fn rounding_slack(
+    model: &Model,
+    parts: &EtaParts,
+    attributes: &Attributes,
+    max_nodal: f64,
+) -> f64 {
     let coefs = parts.coefs();
     let table_largest = parts
         .table()

@@ -16,7 +16,7 @@ const LIMIT: f64 = 4_294_967_296.0;
 /// The next `f64` above [`LIMIT`].
 const BEYOND_LIMIT: f64 = LIMIT * (1.0 + f64::EPSILON);
 
-const N: u32 = 32;
+const N_NODES: u32 = 32;
 
 const SAMPLERS: [Sampler; 4] = [
     Sampler::Chain,
@@ -27,7 +27,7 @@ const SAMPLERS: [Sampler; 4] = [
 
 /// Values alternating between `low` and `high`.
 fn alternating(low: f64, high: f64) -> Columns {
-    let values = (0..N)
+    let values = (0..N_NODES)
         .map(|v| if v % 2 == 0 { low } else { high })
         .collect();
     vec![("x".to_owned(), AttributeColumn::Values(values))]
@@ -37,7 +37,7 @@ fn numeric(terms: Vec<TermSpec>) -> ModelSpec {
     ModelSpec::new(vec![AttributeSpec::numeric("x")], terms)
 }
 
-/// A model on [`N`] nodes and a few edges, with a persistence model where the
+/// A model on [`N_NODES`] nodes and a few edges, with a persistence model where the
 /// sampler can have one.
 fn compile(
     sampler: Sampler,
@@ -52,7 +52,7 @@ fn compile(
     };
     let persistence = matches!(sampler, Sampler::Chain | Sampler::Separable).then_some(persistence);
     let edges = [Dyad::new(0, 2), Dyad::new(1, 3), Dyad::new(4, 6)];
-    CompiledStergm::new(formation, persistence, N, columns, edges, control)
+    CompiledStergm::new(formation, persistence, N_NODES, columns, edges, control)
 }
 
 /// `change` is refused with `refusal`, and `model` then steps as a copy that
@@ -155,18 +155,19 @@ fn values_beyond_the_limit_are_refused() {
         assert!(refusal(beyond)(&error), "{error:?}");
         assert_refusal_changes_nothing(
             &mut model,
-            |m| m.replace_population(N, alternating(0.0, beyond), []),
+            |m| m.replace_population(N_NODES, alternating(0.0, beyond), []),
             refusal(beyond),
         );
         let error = spec
-            .change_stats(N, alternating(0.0, beyond), &[], &[])
+            .change_stats(N_NODES, alternating(0.0, beyond), &[], &[])
             .unwrap_err();
         assert!(refusal(beyond)(&error), "{error:?}");
     }
     assert_eq!(
         new(alternating(0.0, 1e18)).unwrap_err().to_string(),
         "attribute `x`: node 1 has value 1e18, beyond 2^32 (4294967296) in magnitude; \
-         divide the attribute's values by k and multiply its coefficient by k (k^pow for absdiff)"
+         divide the attribute's values by k and multiply each of its coefficients, in both models, by k \
+         (k^pow for absdiff)"
     );
 }
 
@@ -197,12 +198,12 @@ fn absdiff_changes_beyond_their_limit_are_refused() {
         assert!(refusal(&error), "{error:?}");
         assert_refusal_changes_nothing(
             &mut model,
-            |m| m.replace_population(N, alternating(-1.0, LIMIT), []),
+            |m| m.replace_population(N_NODES, alternating(-1.0, LIMIT), []),
             refusal,
         );
     }
     let error = spec
-        .change_stats(N, alternating(-1.0, LIMIT), &[], &[])
+        .change_stats(N_NODES, alternating(-1.0, LIMIT), &[], &[])
         .unwrap_err();
     assert!(refusal(&error), "{error:?}");
     assert!(
@@ -213,7 +214,7 @@ fn absdiff_changes_beyond_their_limit_are_refused() {
     );
     // every accepted value passes up to pow 3
     numeric(vec![TermSpec::absdiff("x", 3.0)])
-        .change_stats(N, alternating(-LIMIT, LIMIT), &[], &[])
+        .change_stats(N_NODES, alternating(-LIMIT, LIMIT), &[], &[])
         .unwrap();
 }
 
@@ -260,7 +261,7 @@ fn the_draw_by_types_draws_at_the_limits() {
         vec![AttributeSpec::categorical("group", &["A", "B"])],
         vec![TermSpec::nodefactor("group")],
     );
-    let codes = (0..N).map(|v| v % 2).collect();
+    let codes = (0..N_NODES).map(|v| v % 2).collect();
     let columns = vec![("group".to_owned(), AttributeColumn::Codes(codes))];
     let coefs = [LIMIT, -LIMIT];
     let mut model = compile(
@@ -344,9 +345,9 @@ fn calibration_at_the_limits_is_finite() {
     }
 }
 
-/// `edges + nodecov(x) + absdiff(x, 2)` with the values of x times `k`, and the
-/// coefficients of x divided to match.
-fn rescaled(sampler: Sampler, k: f64) -> CompiledStergm {
+/// `edges + nodecov(x) + absdiff(x, 2)` with the values of x times `scale`,
+/// and the coefficients of x divided to match.
+fn rescaled(sampler: Sampler, scale: f64) -> CompiledStergm {
     let spec = numeric(vec![
         TermSpec::Edges,
         TermSpec::nodecov("x"),
@@ -355,7 +356,7 @@ fn rescaled(sampler: Sampler, k: f64) -> CompiledStergm {
     let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
     let mut rng = Xoshiro256StarStar::seed_from_u64(3);
     let values = (0..200)
-        .map(|_| k * (20.0 + 50.0 * rng.random::<f64>()))
+        .map(|_| scale * (20.0 + 50.0 * rng.random::<f64>()))
         .collect();
     let control = Control {
         stop: StopControl::PerNode(4.0),
@@ -363,7 +364,7 @@ fn rescaled(sampler: Sampler, k: f64) -> CompiledStergm {
         ..Control::default()
     };
     CompiledStergm::new(
-        ModelInput::new(&spec, &[-5.0, 0.01 / k, -0.002 / (k * k)]),
+        ModelInput::new(&spec, &[-5.0, 0.01 / scale, -0.002 / (scale * scale)]),
         (sampler == Sampler::Chain).then_some(ModelInput::new(&edges, &[1.0])),
         200,
         vec![("x".to_owned(), AttributeColumn::Values(values))],
@@ -379,15 +380,18 @@ const SCALES: [f64; 2] = [33_554_432.0, 1.0 / 1_048_576.0];
 #[test]
 fn a_rescaled_attribute_gives_the_same_draws() {
     for sampler in [Sampler::Chain, Sampler::Exact(Draw::Thinning)] {
-        for k in SCALES {
-            let (mut model, mut scaled) = (rescaled(sampler, 1.0), rescaled(sampler, k));
+        for scale in SCALES {
+            let (mut model, mut in_new_unit) = (rescaled(sampler, 1.0), rescaled(sampler, scale));
             let (mut a, mut b) = (
                 Xoshiro256StarStar::seed_from_u64(4),
                 Xoshiro256StarStar::seed_from_u64(4),
             );
             for _ in 0..3 {
-                assert_eq!(model.step(&mut a).unwrap(), scaled.step(&mut b).unwrap());
-                assert_eq!(model.network().edges(), scaled.network().edges());
+                assert_eq!(
+                    model.step(&mut a).unwrap(),
+                    in_new_unit.step(&mut b).unwrap()
+                );
+                assert_eq!(model.network().edges(), in_new_unit.network().edges());
             }
             assert!(model.network().n_edges() > 20, "{sampler:?}");
         }
@@ -396,8 +400,8 @@ fn a_rescaled_attribute_gives_the_same_draws() {
 
 #[test]
 fn a_rescaled_attribute_gives_the_same_calibration() {
-    let calibrate = |k: f64| -> CalibrationReport {
-        let mut model = rescaled(Sampler::Chain, k);
+    let calibrate = |scale: f64| -> CalibrationReport {
+        let mut model = rescaled(Sampler::Chain, scale);
         let mut rng = Xoshiro256StarStar::seed_from_u64(5);
         for _ in 0..10 {
             model.step(&mut rng).unwrap();
@@ -419,19 +423,22 @@ fn a_rescaled_attribute_gives_the_same_calibration() {
             .iter()
             .any(|f| f.tested && f.statistic_index == 2)
     );
-    for k in SCALES {
-        let scaled = calibrate(k);
-        assert_eq!(scaled.threshold, report.threshold);
-        assert_eq!(scaled.per_node, report.per_node);
+    for scale in SCALES {
+        let new_report = calibrate(scale);
+        assert_eq!(new_report.threshold, report.threshold);
+        assert_eq!(new_report.per_node, report.per_node);
         // the flows of nodecov are in the new unit, those of absdiff in its square
-        for (flow, scaled) in report.flows.iter().zip(&scaled.flows) {
-            let unit = [1.0, k, k * k][flow.statistic_index];
-            assert_eq!(scaled.mean.to_bits(), (unit * flow.mean).to_bits());
-            assert_eq!((scaled.tested, scaled.needed), (flow.tested, flow.needed));
+        for (flow, new_flow) in report.flows.iter().zip(&new_report.flows) {
+            let unit = [1.0, scale, scale * scale][flow.statistic_index];
+            assert_eq!(new_flow.mean.to_bits(), (unit * flow.mean).to_bits());
+            assert_eq!(
+                (new_flow.tested, new_flow.needed),
+                (flow.tested, flow.needed)
+            );
         }
-        for (candidate, scaled) in report.candidates.iter().zip(&scaled.candidates) {
-            assert_eq!(scaled.equivalent, candidate.equivalent);
-            assert_eq!(scaled.passes, candidate.passes);
+        for (candidate, new_candidate) in report.candidates.iter().zip(&new_report.candidates) {
+            assert_eq!(new_candidate.equivalent, candidate.equivalent);
+            assert_eq!(new_candidate.passes, candidate.passes);
         }
     }
 }
