@@ -228,7 +228,7 @@ statistics  [ 0 | 1  2  3  4  5 | 6  7  8 | 9 ]
   `DegRange` `from` (`concurrent` is `from = 2`); `Edges` and `Isolates` nothing.
 - A term sees the network through a `NetworkView`: the degrees of the network its statistics are evaluated on
   (y ∪ y₀ for formation, y ∩ y₀ for persistence) and the attributes.
-- `Coefs` holds one coefficient per statistic, finite or −∞ (a structural zero). `StergmModel` and
+- `Coefs` holds one coefficient per statistic, finite within ±2³² or −∞ (a structural zero). `StergmModel` and
   `StergmCoefs` pair a formation model, or its coefficients, with an optional persistence one.
 
 ## Parts

@@ -758,7 +758,7 @@ impl ModelSpec {
     ///
     /// # Errors
     ///
-    /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf).
+    /// If the spec is invalid, or as [`Coefs::new`] (lengths, NaN, +Inf, finite beyond ±2^32).
     #[cfg(all(test, feature = "serde"))]
     pub(crate) fn coefs(&self, model: &Model, values: &[f64]) -> Result<Coefs, Error> {
         Coefs::new(model, &self.model_coefs(values)?)
