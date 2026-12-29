@@ -18,8 +18,8 @@ The chains are unchanged.
   `absdiff` whose change between its attribute's smallest and largest values passes 2^128
   (`Error::AbsDiffOutOfRange`, only possible with `pow` above 3). -Inf coefficients are still structural zeros. To
   [rescale an attribute](docs/wiki/03-Terms-and-models.md#rescaling-an-attribute), divide its values by k and
-  multiply each of its coefficients, in both models, by k (k^pow for `absdiff`). Very large numbers used to overflow, which gave a
-  wrong draw without an error, a panic, or a calibration recommending too few proposals.
+  multiply each of its coefficients, in both models, by k (k^pow for `absdiff`). Very large numbers used to
+  overflow, which gave a wrong draw without an error, a panic, or a calibration recommending too few proposals.
 - **`calibrate` no longer recommends a number of proposals that failed.** Each step is now also read at every
   candidate times the safety factor, when that is below the reference (8 per node with the default settings), at
   no extra proposal. These readings are in a new field of the report, `products`; `candidates` and their results

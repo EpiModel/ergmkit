@@ -114,8 +114,8 @@ A model is built at run time, so its terms are a list, and the hot loop calls ea
   `nodemix` per block); the tests also build models term by term (`Model::new().with(Edges)`), to check that a
   spec gives the same model.
 - **`Coefs`** are checked coefficients: one per statistic of the model (the spec's, then the blocks',
-  `ModelSpec::model_coefs`); NaN, +∞ and finite values beyond ±2³² are refused. `Coefs::eta` sums the nonzero changes in statistic
-  order, from 0.0, for reproducible chains.
+  `ModelSpec::model_coefs`); NaN, +∞ and finite values beyond ±2³² are refused. `Coefs::eta` sums the nonzero
+  changes in statistic order, from 0.0, for reproducible chains.
 - **`StergmModel`** pairs a formation model with an optional persistence model; `StergmCoefs` their
   coefficients.
 
