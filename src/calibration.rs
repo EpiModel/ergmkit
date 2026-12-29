@@ -113,9 +113,8 @@ pub struct Calibration {
     /// The equivalence margin, relative to the reference's mean flow: 0.05
     /// for 5%.
     pub margin: f64,
-    /// The nominal level of each of the two one-sided tests, in (0, 0.5), on
-    /// one flow at one number: not a bound on the risk of too small a
-    /// recommendation.
+    /// Nominal level in (0, 0.5) per one-sided test, flow and number;
+    /// not a bound on the risk of a too-small recommendation.
     pub alpha: f64,
     /// The recommendation is the threshold times this factor, at least 1. Each
     /// candidate times it, below the reference, is read too, and every number
@@ -153,9 +152,8 @@ pub struct CalibrationReport {
     /// times `safety` that is below the reference, is no candidate (up to
     /// rounding) and makes fewer proposals than the reference.
     pub products: Vec<Candidate>,
-    /// The smallest candidate from which every number read up to its
-    /// recommendation passes, above every repeated failure, if any. A pass on
-    /// the retest counts as a pass.
+    /// The smallest candidate above all repeated failures whose range up
+    /// to its product passes, counting retest passes; `None` if none does.
     pub threshold: Option<f64>,
     /// The recommended number of proposals per node: the threshold times the
     /// safety factor; `None` without a threshold, or if that exceeds the
