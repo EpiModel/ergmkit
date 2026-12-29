@@ -1375,6 +1375,24 @@ fn an_overflowing_predictor_is_refused_by_every_sampler() {
     });
 }
 
+/// Coefficients each accepted alone are refused when their magnitudes add to
+/// too much: ten `edges` terms at 4e307, of both signs.
+#[test]
+fn coefficients_that_overflow_only_together_are_refused() {
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges; 10]);
+    let compile = |coefs: &[f64]| {
+        let formation = ModelInput::new(&edges, coefs);
+        compile_sampler(Sampler::Exact(Draw::Thinning), formation, None, Vec::new())
+    };
+    let together = [[-4e307; 5], [4e307; 5]].concat();
+    for (k, &coef) in together.iter().enumerate() {
+        let mut alone = [0.0; 10];
+        alone[k] = coef;
+        compile(&alone).unwrap();
+    }
+    assert_eq!(compile(&together).unwrap_err(), Error::PredictorOverflow);
+}
+
 /// `replace_population` refuses values on which the coefficients' linear
 /// predictor overflows, and `set_coefs` checks on the values it accepted.
 #[test]

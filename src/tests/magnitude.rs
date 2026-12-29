@@ -12,15 +12,17 @@ use rand_xoshiro::Xoshiro256StarStar;
 
 #[test]
 fn a_terms_magnitude_bounds_its_part_of_every_dyads_eta() {
-    let n = 8;
+    let n_nodes = 8;
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     // the largest change seen of each term's statistics
     let mut largest_changes = Vec::new();
     for draw in 0..400 {
-        let mut attributes = Attributes::new(n as usize);
-        let group = (0..n).map(|_| rng.random_range(0..2)).collect();
+        let mut attributes = Attributes::new(n_nodes as usize);
+        let group = (0..n_nodes).map(|_| rng.random_range(0..2)).collect();
         let group = attributes.insert_categorical("group", 2, group).unwrap();
-        let x = (0..n).map(|_| rng.random_range(-50.0..50.0)).collect();
+        let x = (0..n_nodes)
+            .map(|_| rng.random_range(-50.0..50.0))
+            .collect();
         let x = attributes.insert_numeric("x", x).unwrap();
         let model = Model::new()
             .with(Edges)
@@ -46,11 +48,11 @@ fn a_terms_magnitude_bounds_its_part_of_every_dyads_eta() {
             .collect();
         // from empty to complete
         let density = f64::from(draw % 5) / 4.0;
-        let dyads: Vec<Dyad> = (0..n)
+        let dyads: Vec<Dyad> = (0..n_nodes)
             .flat_map(|j| (0..j).map(move |i| Dyad::new(i, j)))
             .collect();
         let edges = dyads.iter().copied().filter(|_| rng.random_bool(density));
-        let mut network = Network::from_edges(n, edges.collect::<Vec<_>>());
+        let mut network = Network::from_edges(n_nodes, edges.collect::<Vec<_>>());
         network.track_degrees();
         let view = NetworkView {
             degrees: network.degrees().unwrap(),

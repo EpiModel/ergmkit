@@ -379,8 +379,8 @@ impl CompiledStergm {
     /// exactly) can, on what [`set_control`](Self::set_control) cannot check
     /// because it depends on the coefficients and the nodes, which change
     /// after it: its rate of candidates overflows, or is far too large for the
-    /// draw to end (a million per dyad), or a node's weight is too small to
-    /// represent (the nodal values are too far apart):
+    /// draw to end (a million per dyad), or a finite nodal value gives a scaled
+    /// weight below the smallest positive normal number (values too far apart):
     /// [`Error::Unsupported`]. The error comes before any change, so the
     /// network is left as it was.
     pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {
