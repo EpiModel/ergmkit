@@ -1,10 +1,13 @@
 //! The calibration's flows against the changes of the statistics, and its
 //! decision on made-up replicates.
 
-use crate::calibration::{Calibration, FlowDirection, Moments, add_flows};
+use crate::calibration::{Calibration, CalibrationReport, FlowDirection, Moments, add_flows};
 use crate::compile::term::{DegRange, Edges, Isolates, NodeMatch};
+use crate::engine::proposals_of;
 use crate::network::Network;
 use crate::{Attributes, Dyad, Model};
+use rand::{RngExt, SeedableRng};
+use rand_xoshiro::Xoshiro256StarStar;
 
 const CODES: [u32; 6] = [0, 0, 0, 1, 1, 1];
 
@@ -87,10 +90,11 @@ fn differences(n: u32, candidate: &[(f64, f64)], reference: &[(f64, f64)]) -> Mo
 }
 
 #[test]
-fn the_threshold_is_where_every_larger_candidate_passes_too() {
+fn the_threshold_is_where_every_larger_number_passes_too() {
     let calibration = Calibration {
         ladder: vec![0.25, 0.5, 1.0, 2.0],
         replicates: 1_000,
+        safety: 1.0,
         ..Calibration::default()
     };
     let n = calibration.replicates;
@@ -104,9 +108,10 @@ fn the_threshold_is_where_every_larger_candidate_passes_too() {
         let c = [(main, 12.0), (rare, 10.0), (0.0, 0.0)];
         (replicates(n, &c), differences(n, &c, &reference_flows))
     };
+    let readings = calibration.readings(1_000);
     let decide = |candidates: &[(Moments, Moments)]| {
         let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
-        calibration.report(3, false, &reference, &c, &d)
+        calibration.report(3, false, &reference, &readings, &c, &d)
     };
     // 0.25 and 0.5 fail; the noisy flow is far off at 1 but untested
     let candidates = [
@@ -134,7 +139,6 @@ fn the_threshold_is_where_every_larger_candidate_passes_too() {
     assert!(!report.candidates[2].equivalent[1]);
     assert!(report.candidates[0].lower[2].is_nan());
     assert_eq!(report.threshold, Some(1.0));
-    assert_eq!(report.per_node, Some(2.0));
 
     // a candidate that fails puts the threshold above it
     let candidates = [
@@ -153,8 +157,6 @@ fn the_threshold_is_where_every_larger_candidate_passes_too() {
         [false, true, false, true]
     );
     assert_eq!(report.threshold, Some(2.0));
-    // 4 is above the ladder: the next number measured is the reference
-    assert_eq!(report.per_node, Some(calibration.reference));
     // the largest fails: no threshold
     let candidates = [
         flows(100.0, 1.0),
@@ -179,7 +181,7 @@ fn the_threshold_is_where_every_larger_candidate_passes_too() {
         ..calibration.clone()
     };
     let (c, d): (Vec<_>, Vec<_>) = candidates.iter().cloned().unzip();
-    let paired = one.report(3, false, &reference, &c, &d);
+    let paired = one.report(3, false, &reference, &one.readings(1_000), &c, &d);
     assert!(paired.candidates[0].passes);
     assert!(
         (paired.candidates[0].upper[0] - paired.candidates[0].lower[0]) < 0.003,
@@ -193,7 +195,7 @@ fn the_threshold_is_where_every_larger_candidate_passes_too() {
     let reference = replicates(4, &[(100.0, 10.0), (1.0, 10.0), (0.0, 0.0)]);
     let candidates: Vec<Moments> = (0..4).map(|_| reference.clone()).collect();
     let zero: Vec<Moments> = (0..4).map(|_| replicates(4, &[(0.0, 0.0); 3])).collect();
-    let report = few.report(3, false, &reference, &candidates, &zero);
+    let report = few.report(3, false, &reference, &readings, &candidates, &zero);
     assert!(report.flows.iter().all(|f| !f.tested));
     assert_eq!(report.threshold, None);
 }
@@ -205,6 +207,7 @@ fn shared_flows_never_decide() {
     let calibration = Calibration {
         ladder: vec![0.25, 0.5],
         replicates: 1_000,
+        safety: 1.0,
         ..Calibration::default()
     };
     let n = calibration.replicates;
@@ -213,7 +216,8 @@ fn shared_flows_never_decide() {
     let c = [(100.0, 12.0), (1.0, 10.0), (0.0, 0.0)];
     let candidates = vec![replicates(n, &c); 2];
     let differences = vec![differences(n, &c, &reference_flows); 2];
-    let report = calibration.report(1, true, &reference, &candidates, &differences);
+    let readings = calibration.readings(1_000);
+    let report = calibration.report(1, true, &reference, &readings, &candidates, &differences);
     let flow_statistics: Vec<(FlowDirection, usize)> = report
         .flows
         .iter()
@@ -229,9 +233,168 @@ fn shared_flows_never_decide() {
     );
     assert!(report.flows[0].tested && report.candidates[0].passes);
     assert_eq!(report.threshold, Some(0.25));
-    let report = calibration.report(0, true, &reference, &candidates, &differences);
+    let report = calibration.report(0, true, &reference, &readings, &candidates, &differences);
     assert!(report.flows.iter().all(|f| !f.tested));
     assert!(report.candidates[0].equivalent[0]);
     assert!(report.candidates.iter().all(|c| !c.passes));
     assert_eq!((report.threshold, report.per_node), (None, None));
+}
+
+/// The report on `n_nodes` nodes when the numbers read pass or fail as `passes`
+/// says, on one flow.
+fn report_when(calibration: &Calibration, n_nodes: u32, passes: &[bool]) -> CalibrationReport {
+    let n = calibration.replicates;
+    let readings = calibration.readings(n_nodes);
+    assert_eq!(
+        passes.len(),
+        readings.numbers.len(),
+        "{:?}",
+        readings.numbers
+    );
+    let reference = replicates(n, &[(100.0, 10.0)]);
+    let (moments, differences_of): (Vec<_>, Vec<_>) = passes
+        .iter()
+        .map(|&pass| {
+            let flows = [(if pass { 100.0 } else { 80.0 }, 10.0)];
+            let paired = differences(n, &flows, &[(100.0, 10.0)]);
+            (replicates(n, &flows), paired)
+        })
+        .unzip();
+    calibration.report(1, false, &reference, &readings, &moments, &differences_of)
+}
+
+fn decision(calibration: &Calibration, passes: &[bool]) -> (Option<f64>, Option<f64>) {
+    let report = report_when(calibration, 1_000, passes);
+    (report.threshold, report.per_node)
+}
+
+#[test]
+fn the_recommendation_is_the_threshold_times_the_safety_factor() {
+    let default = Calibration::default();
+    assert_eq!(
+        default.readings(1_000).numbers,
+        [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0]
+    );
+    let passes = [false, false, false, false, false, true, true];
+    assert_eq!(decision(&default, &passes), (Some(4.0), Some(8.0)));
+    let passes = [false, false, false, false, false, true, false];
+    assert_eq!(decision(&default, &passes), (None, None));
+
+    let small = Calibration {
+        ladder: vec![0.5, 1.0, 2.0],
+        reference: 4.0,
+        safety: 1.5,
+        ..Calibration::default()
+    };
+    assert_eq!(
+        small.readings(1_000).numbers,
+        [0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+    );
+    assert_eq!(decision(&small, &[true; 6]), (Some(0.5), Some(0.75)));
+    // 0.5 passes but not its product
+    let passes = [true, false, true, true, true, true];
+    assert_eq!(decision(&small, &passes), (Some(1.0), Some(1.5)));
+}
+
+#[test]
+fn a_product_above_the_reference_is_not_recommended() {
+    let calibration = Calibration {
+        ladder: vec![1.0, 2.0, 3.0],
+        reference: 4.0,
+        ..Calibration::default()
+    };
+    assert_eq!(calibration.validate(), Ok(()));
+    let decide = |passes| decision(&calibration, passes);
+    assert_eq!(decide(&[true, true, true]), (Some(1.0), Some(2.0)));
+    assert_eq!(decide(&[false, true, true]), (Some(2.0), Some(4.0)));
+    assert_eq!(decide(&[false, false, true]), (Some(3.0), None));
+}
+
+#[test]
+fn a_product_equal_up_to_rounding_is_the_given_number() {
+    // 0.1 * 3 is just above 0.3
+    let ladder = Calibration {
+        ladder: vec![0.1, 0.3],
+        reference: 1.0,
+        safety: 3.0,
+        ..Calibration::default()
+    };
+    assert_eq!(ladder.readings(1_000).numbers, [0.1, 0.3, 0.3 * 3.0]);
+    assert_eq!(decision(&ladder, &[true; 3]), (Some(0.1), Some(0.3)));
+    let reference = Calibration {
+        ladder: vec![0.1],
+        reference: 0.3,
+        safety: 3.0,
+        ..Calibration::default()
+    };
+    assert_eq!(reference.readings(1_000).numbers, [0.1]);
+    assert_eq!(decision(&reference, &[true]), (Some(0.1), Some(0.3)));
+}
+
+/// On many small ladders, close values included, a recommendation is at least
+/// the threshold, and was read and passed or makes the reference's proposals.
+#[test]
+fn a_recommendation_was_read_and_passed_or_counts_as_the_reference() {
+    let values: Vec<f64> = [0.1_f64, 0.3, 0.5, 0.9, 1.25, 1.5, 2.5, 3.75]
+        .iter()
+        .flat_map(|x| [x.to_bits() - 1, x.to_bits(), x.to_bits() + 1])
+        .map(f64::from_bits)
+        .collect();
+    let safeties = [
+        1.0,
+        1.0 + f64::EPSILON,
+        1.5,
+        2.0,
+        3.0,
+        3.000_000_001,
+        f64::MAX,
+    ];
+    let mut rng = Xoshiro256StarStar::seed_from_u64(1);
+    let mut recommended = 0;
+    for _ in 0..20_000 {
+        let mut ladder: Vec<f64> = (0..rng.random_range(1..=4))
+            .map(|_| values[rng.random_range(0..values.len())])
+            .collect();
+        ladder.sort_by(f64::total_cmp);
+        ladder.dedup();
+        let calibration = Calibration {
+            ladder,
+            reference: values[rng.random_range(0..values.len())],
+            safety: safeties[rng.random_range(0..safeties.len())],
+            // enough to resolve the flow of `report_when`
+            replicates: 200,
+            ..Calibration::default()
+        };
+        let n_nodes = rng.random_range(2..=8);
+        let count = |per_node| proposals_of(per_node, n_nodes);
+        let reference_count = count(calibration.reference);
+        // the settings `calibrate` accepts
+        if calibration.validate().is_err()
+            || calibration
+                .ladder
+                .iter()
+                .any(|&c| count(c) == reference_count)
+        {
+            continue;
+        }
+        let passes: Vec<bool> = (0..calibration.readings(n_nodes).numbers.len())
+            .map(|_| rng.random_bool(0.8))
+            .collect();
+        let report = report_when(&calibration, n_nodes, &passes);
+        let Some(per_node) = report.per_node else {
+            continue;
+        };
+        recommended += 1;
+        let read_and_passed = report
+            .candidates
+            .iter()
+            .chain(&report.products)
+            .any(|c| c.per_node.total_cmp(&per_node).is_eq() && c.passes);
+        assert!(
+            report.threshold.is_some_and(|t| per_node >= t)
+                && (read_and_passed || count(per_node) == reference_count),
+            "{calibration:?} on {n_nodes} nodes: {report:?}"
+        );
+    }
+    assert!(recommended > 1_000, "{recommended}");
 }

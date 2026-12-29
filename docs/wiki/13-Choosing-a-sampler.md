@@ -159,10 +159,9 @@ dyad-dependent formation model.
 - **`Tergm`** for parity only (section 1).
 - **`Fixed(k)`** for tests and benchmarks, or for a population that never changes.
 
-The calibration recommends the smallest number it measured that is at least twice its threshold (the
-`safety` factor): with the default ladder, the next candidate up, or the reference (16) when the threshold is
-4. On the [case study](15-Case-study.md)'s networks, the recommendations, measured with an earlier rule which
-took the first candidate that passed as the threshold, were:
+The calibration recommends its threshold times `safety` (2 by default). If that exceeds the reference,
+there is no recommendation. On the [case study](15-Case-study.md)'s networks, the recommendations,
+measured with an earlier rule which took the first candidate that passed as the threshold, were:
 - **main:** 2 per node with both samplers;
 - **casual:** 1 per node in tergm's chain and 0.5 in the separable step.
 

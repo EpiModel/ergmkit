@@ -123,12 +123,14 @@ The model itself does not change: every step of the calibration runs on a copy o
 1. **The reference:** `replicates` independent steps from the model's network, each with `reference`
    proposals per node (16 by default).
 2. **The candidates,** read on the way: each number of the `ladder` (1/8 to 4 by default, doubling, below
-   the reference; on the model's network, none may make as many proposals as the reference). With a fixed
-   number of proposals, a step with fewer is exactly the start of one with more: the same random numbers in
-   the same order. So each reference step's state after c proposals per node is a
-   step at c, and one run per replicate gives the reference and every candidate. In the separable step,
-   persistence is drawn after the formation chain and the same way whatever its length, so the candidates
-   share the reference's dissolutions.
+   the reference; on the model's network, none may make as many proposals as the reference), and each of them
+   times `safety` where that is below the reference (with the defaults, 8 is added). With a fixed number of
+   proposals, a step with fewer is exactly the start of one with more: the same random numbers in the same
+   order. So each reference step's state after c proposals per node is a step at c, and one run per replicate
+   gives the reference and every number read; the added ones cost no proposal. A product equal to a candidate
+   or to the reference up to rounding (0.1 × 3 and 0.3) is that number. In the separable step, persistence is
+   drawn after the formation chain and the same way whatever its length, so the candidates share the
+   reference's dissolutions.
 3. **Flows.** Each step is summarized by its flows, one per statistic of each spec:
    - formation: the formations a formation statistic counts, its change from y₀ to y₀ ∪ y₁. The `edges`
      flow is the number of edges formed, the flow of `nodematch(age.grp, diff = TRUE)`'s first level the
@@ -151,16 +153,17 @@ The model itself does not change: every step of the calibration runs on a copy o
    they would need (`needed`), but left out of the decision. In the separable step, the dissolutions are
    reported but never tested, since every candidate shares the reference's: the decision rests on the
    formation flows alone, and with none tested there is no threshold and no recommendation.
-6. **The decision.** The threshold is the smallest candidate from which every larger one passes on every
-   tested flow too. A candidate that passes below one that fails does not show that it is enough: more
-   proposals need not bring each mean flow closer to the reference's (on two nodes with `edges` at 0, every
-   proposal is accepted, and the formations alternate with the number of proposals). The TOST bounds the
-   chance that a candidate too small passes (at most `alpha` for a flow it shortens). A candidate large
-   enough can still fail by chance, rarely (point 5), the more so as every candidate shares the reference's
-   own sampling error: that moves the recommendation up, or leaves none.
-   The recommendation is the smallest number measured, a candidate or the reference, that is at least the
-   threshold times `safety` (2 by default: with the default ladder, the next candidate up, or the reference
-   when the threshold is 4). So it is never a candidate that failed.
+6. **The decision.** The threshold is the smallest candidate of the ladder that passes on every tested flow,
+   along with every larger number read, products included. A candidate that passes below a number that fails
+   does not show that it is enough: more proposals need not bring each mean flow closer to the reference's (on
+   two nodes with `edges` at 0, every proposal is accepted, and the formations alternate with the number of
+   proposals). The TOST bounds the chance that a candidate too small passes (at most `alpha` for a flow it
+   shortens). A candidate large enough can still fail by chance, rarely (point 5), the more so as every
+   candidate shares the reference's own sampling error: that moves the recommendation up, or leaves none. The
+   recommendation is the threshold times `safety` (2 by default): a number read and seen to pass, or the
+   reference. A product on a small network that makes the reference's number of proposals is as good as the
+   reference, and not read. When the product exceeds the reference, the report has a threshold and no
+   recommendation: raise `reference`.
 
 ### Reading the report
 
@@ -171,11 +174,14 @@ A `CalibrationReport` holds:
   spec's, or again the formation spec's without one; `statistic_index` is the statistic's position in that
   spec, from 0, the position of its coefficient. The crate does not name statistics: the caller labels a flow
   with its own name of that statistic;
-- `candidates`: per candidate, its `per_node`, the flows' means, the intervals of the differences relative to
-  the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether it `passes`;
-- `threshold`: the smallest candidate from which every larger one passes, if any (there is none when the
-  largest candidate fails, or no flow is tested);
-- `per_node`: the recommendation, the smallest candidate or reference at least the threshold times `safety`.
+- `candidates`: per candidate, in the ladder's order, its `per_node`, the flows' means, the intervals of the
+  differences relative to the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether
+  it `passes`;
+- `products`: the same for each candidate times `safety` that was read besides the ladder, increasing;
+- `threshold`: the smallest candidate that passes along with every larger number read, among the candidates
+  and the products, if any (there is none when the largest number read fails, or no flow is tested);
+- `per_node`: the recommendation, the threshold times `safety`; none without a threshold, or above the
+  reference.
 
 With the `serde` feature the report writes as JSON, a flow as
 `{"direction": "formation", "statistic_index": 1, "mean": 18.4, "sd": 4.2, "tested": true, "needed": 1015}`,
@@ -183,7 +189,7 @@ its `direction` `"formation"` or `"dissolution"`.
 
 The [case study](15-Case-study.md)'s main network at 10k nodes, tergm's chain, the defaults: `threshold` 1,
 `per_node` 2. Each candidate's farthest tested flow, with its interval (a flow labelled by its direction and
-ergm's name of its statistic):
+ergm's name of its statistic). This run read the ladder alone, without 8 per node:
 
 | candidate `per_node` | `passes` | farthest tested flow | `lower` | `upper` |
 |---:|:---:|---|---:|---:|
@@ -248,19 +254,16 @@ thresholds.
 
 | setting | default | what |
 |---|---|---|
-| `ladder` | 1/8, 1/4, 1/2, 1, 2, 4 | the candidates, increasing, below the reference; each times `safety` at most the reference |
-| `reference` | 16 | must have converged: check that the largest candidates pass |
-| `replicates` | 4,000 | steps of the reference, each read at every candidate |
+| `ladder` | 1/8, 1/4, 1/2, 1, 2, 4 | the candidates, increasing, below the reference |
+| `reference` | 16 | must have converged: check that the largest numbers read pass |
+| `replicates` | 4,000 | steps of the reference, each read at every number |
 | `margin` | 0.05 | relative to the reference's mean flow |
 | `alpha` | 0.05 | level of each one-sided test |
-| `safety` | 2 | the recommendation is at least the threshold times this (at least 1) |
-
-The products with `safety` are compared exactly, in floating point. The defaults are exact; with decimals,
-0.1 × 3 is just above 0.3, so a threshold of 0.1 skips a candidate of 0.3, and a ladder with 0.1 is refused
-with a reference of 0.3.
+| `safety` | 2 | the recommendation is the threshold times this (at least 1) |
 
 **Cost:** `replicates` × `reference` proposals per node: 4,000 × 16 × n with the defaults, plus the flows
-read at each candidate (a pass over the network's edges each). The main network above took 2 minutes at 10k nodes on a recent core.
+read at each number (a pass over the network's edges each). The main network above took 2 minutes at 10k
+nodes on a recent core.
 
 **Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 18 z² / (margin² × m)
 replicates to be tested (z = 1.645 at α = 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The
@@ -279,7 +282,7 @@ smaller size with the same dynamics per node.
 
 - **One starting network:** the model's equilibrium. A simulation drifts from it (aging, arrivals), and the
   safety factor covers small drifts.
-- **The reference must have converged.** If the largest candidate fails, the reference may be too short:
+- **The reference must have converged.** If the largest number read fails, the reference may be too short:
   raise `reference`, and extend the ladder. Duration-1 networks without persistence show the extreme case:
   the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep some (see
   below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
