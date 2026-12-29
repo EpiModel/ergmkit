@@ -44,11 +44,11 @@ checks it again on the new values.
 | a numeric attribute's value | beyond ±2³², whatever the coefficients | `ValueOutOfRange` | `new`, `replace_population`, `change_stats` |
 | `absdiff`'s largest change, (max − min)^pow | beyond 2¹²⁸, whatever its coefficient | `AbsDiffOutOfRange` | `new`, `replace_population`, `change_stats` |
 
-A refusal changes nothing. No real model comes near these limits: beyond about ±40, an edge has probability 0
-or 1 for any practical purpose, so to forbid something use −∞, or a value such as −1000 where −∞ is refused.
-Every accepted value passes `absdiff`'s limit up to `pow = 3`.
+A refusal changes nothing. At a total linear predictor beyond about ±40, the edge probability is practically
+0 or 1; a coefficient alone does not determine it. Use −∞ for a structural zero where allowed; a finite penalty
+is not a hard constraint. Every accepted value passes `absdiff`'s limit up to `pow = 3`.
 
-Within them, nothing overflows an `f64`, whose largest value is about 2¹⁰²⁴:
+These sums stay finite for accepted finite coefficients and values (`f64` reaches about 2¹⁰²⁴):
 
 | sum | at most |
 |---|---|
@@ -64,14 +64,11 @@ predictors of 2⁶⁴ and more, whose rounding or rate of candidates is too larg
 
 ## Rescaling an attribute
 
-A numeric attribute with values beyond the limit (times in milliseconds) can be given in another unit. Divide
-the values by k and multiply its coefficient by k for `nodecov` and `absdiff`, by k^pow for `absdiff` with a
-power: the model is the same. An attribute whose coefficient would pass the limit (values below about 10⁻⁹)
-goes the other way: multiply the values by k and divide the coefficient.
-
-With k a power of two, the draws are the same, seed for seed, unless a number underflows; with another k,
-rounding can in principle change one. The calibration's flows of the term are in the new unit (divided by k,
-or by k^pow for `absdiff` with a power), and its threshold is unchanged.
+To reduce an attribute's values (times in milliseconds, say), divide them by k and multiply each of its
+coefficients, in both models, by k (k^pow for `absdiff`). To reduce a coefficient, do the reverse: multiply the
+values by k and divide each of those coefficients by its factor. The model is the same, but rounding can change
+a draw or a calibration unless k is a power of two and the terms are `nodecov`, or `absdiff` with `pow` 1 or 2
+(barring underflow).
 
 ## Inside: the `Term` trait
 

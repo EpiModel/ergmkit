@@ -130,7 +130,7 @@ parts are explained in [Terminology](01-Concepts.md#terminology-a-terms-shape-an
 | the degrees of i and j | remainder | the chain; also the separable step, when in the formation model | one term |
 | more of the network: partners, shared partners, edge ages, totals | remainder | the chain, as for degrees | new state in the step |
 
-"One term" means the four steps of [A statnet term](#a-statnet-term).
+"One term" means the steps of [A statnet term](#a-statnet-term).
 
 ### 1. No crate change
 

@@ -128,9 +128,7 @@ pub enum Draw {
 pub struct ModelInput<'a> {
     /// The model's spec.
     pub spec: &'a ModelSpec,
-    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]):
-    /// within ±2^32, or -Inf for a structural zero, unless an added edge can
-    /// lower the statistic.
+    /// One per statistic ([`ModelSpec::n_stats`]): within ±2^32 or -Inf where allowed.
     pub coefs: &'a [f64],
 }
 

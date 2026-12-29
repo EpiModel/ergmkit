@@ -98,7 +98,8 @@ pub enum Error {
         node: usize,
     },
     /// A numeric attribute value beyond ±2^32: divide the attribute's values by
-    /// k and multiply its coefficient by k (k^pow for `absdiff`).
+    /// k and multiply each of its coefficients, in both models, by k (k^pow for
+    /// `absdiff`).
     ValueOutOfRange {
         /// Attribute name.
         name: String,
@@ -108,8 +109,8 @@ pub enum Error {
         value: f64,
     },
     /// An `absdiff` whose change between its attribute's smallest and largest
-    /// values passes 2^128: divide the values by k and multiply its coefficient
-    /// by k^pow.
+    /// values passes 2^128: divide the attribute's values by k and multiply each
+    /// of its coefficients, in both models, by k (k^pow for `absdiff`).
     AbsDiffOutOfRange {
         /// Attribute name.
         name: String,
@@ -155,7 +156,7 @@ impl fmt::Display for Error {
             }
             Self::InvalidCoef { index, value } if value.is_finite() => write!(
                 f,
-                "coefficient at index {index} (0 is first) is {value:e}: finite coefficients are at most 2^32 (4294967296) in magnitude; on a numeric attribute, multiply the attribute's values by k and divide the coefficient by k (k^pow for absdiff)"
+                "coefficient at index {index} (0 is first) is {value:e}: finite coefficients are at most 2^32 (4294967296) in magnitude; on a numeric attribute, multiply the attribute's values by k and divide each of its coefficients, in both models, by k (k^pow for absdiff)"
             ),
             Self::InvalidCoef { index, value } => write!(
                 f,
@@ -185,11 +186,11 @@ impl fmt::Display for Error {
             }
             Self::ValueOutOfRange { name, node, value } => write!(
                 f,
-                "attribute `{name}`: node {node} has value {value:e}, beyond 2^32 (4294967296) in magnitude; divide the attribute's values by k and multiply its coefficient by k (k^pow for absdiff)"
+                "attribute `{name}`: node {node} has value {value:e}, beyond 2^32 (4294967296) in magnitude; divide the attribute's values by k and multiply each of its coefficients, in both models, by k (k^pow for absdiff)"
             ),
             Self::AbsDiffOutOfRange { name, pow } => write!(
                 f,
-                "attribute `{name}`: absdiff with pow {pow} can change by more than 2^128; divide the attribute's values by k and multiply its coefficient by k^pow"
+                "attribute `{name}`: absdiff with pow {pow} can change by more than 2^128; divide the attribute's values by k and multiply each of its coefficients, in both models, by k (k^pow for absdiff)"
             ),
             Self::NumericAttributes => write!(
                 f,
