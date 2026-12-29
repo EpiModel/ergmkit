@@ -16,13 +16,15 @@ The chains are unchanged.
   `CompiledStergm::new`, `set_coefs` and `replace_population`. An overflow used to give a wrong draw without an
   error, or a panic, and thinning refused some cases at `step` with `Error::Unsupported`. The check is
   conservative: it also refuses some extreme inputs whose predictor stays finite (`edges` at -5e307 alone).
-- **`calibrate` no longer recommends a number of proposals that failed.** The threshold is now the smallest
-  candidate that passes along with every larger one, not just the smallest that passes, and the recommendation is
-  the smallest number measured (a candidate or the reference) at least the threshold times the safety factor. A
-  recommendation can move up, or disappear when the largest candidate fails; with the default settings, a
-  threshold of 4 now recommends 16 instead of 8. `Calibration::validate` and `calibrate` now refuse a ladder in
-  which any candidate times the safety factor exceeds the reference. `calibrate` also refuses one in which a
-  candidate makes as many proposals as the reference on the network. Both give `Error::InvalidControl`.
+- **`calibrate` no longer recommends a number of proposals that failed.** Each step is now also read at every
+  candidate times the safety factor, when that is below the reference (8 per node with the default settings), at
+  no extra proposal. These readings are in a new field of the report, `products`; `candidates` and their results
+  are unchanged. The threshold is now the smallest candidate that passes along with every larger number read, not
+  just the smallest that passes, so a recommendation can move up, or disappear when a larger number fails. The
+  recommendation is still the threshold times the safety factor, now a number read and seen to pass, or one making
+  the reference's number of proposals. When that product exceeds the reference, the report gives a threshold and
+  no recommendation, where it used to recommend the unmeasured number. `calibrate` now refuses a candidate that
+  makes as many proposals as the reference on the network (`Error::InvalidControl`).
 - **Faster loading of edges,** when a model is compiled and at every `replace_population`: each edge is looked up
   once in the edge index instead of twice, and the index's slots take 12 bytes instead of 16. At 100,000 nodes,
   `replace_population` takes about 30% less time.
@@ -30,9 +32,9 @@ The chains are unchanged.
   and computes a probability again only when the linear predictor changes. A step with an exact formation draw
   takes about a fifth less time at 100,000 nodes.
 - **Documentation:** before a larger run, calibrate at its size, or at a smaller one with similar dynamics per
-  node; a calibration compares mean flows only, and its margin does not bound the long-run error; `blocks` give
-  their dyads probability 0, where ergm's `blocks()` holds them at their current state; the README's ergm formula
-  now has the example spec's 21 statistics.
+  node and enough replicates; a calibration compares mean flows only, and its margin does not bound the long-run
+  error; `blocks` give their dyads probability 0, where ergm's `blocks()` holds them at their current state; the
+  README's ergm formula now has the example spec's 21 statistics.
 
 ## 0.1.1 (2026-12-28)
 
