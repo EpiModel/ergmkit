@@ -262,8 +262,8 @@ fn decision(calibration: &Calibration, passes: &[bool]) -> (Option<f64>, Option<
     (report.threshold, report.per_node)
 }
 
-/// Retests `report`'s failures above the recommendation, each passing there as
-/// `passes` says in turn: the numbers retested.
+/// Retests `report`'s failures above the initial recommendation, each passing
+/// there as `passes` says in turn: the numbers retested.
 fn retest(
     calibration: &Calibration,
     n_nodes: u32,
@@ -274,14 +274,14 @@ fn retest(
     let mut retested = Vec::new();
     report.retest(&recommendations, |numbers| {
         retested = numbers.to_vec();
-        let n = calibration.replicates;
-        let reference = replicates(n, &[(100.0, 10.0)]);
+        let n_replicates = calibration.replicates;
+        let reference = replicates(n_replicates, &[(100.0, 10.0)]);
         let (moments, differences_of): (Vec<_>, Vec<_>) = numbers
             .iter()
             .map(|_| {
                 let flows = [(if passes() { 100.0 } else { 80.0 }, 10.0)];
-                let paired = differences(n, &flows, &[(100.0, 10.0)]);
-                (replicates(n, &flows), paired)
+                let paired = differences(n_replicates, &flows, &[(100.0, 10.0)]);
+                (replicates(n_replicates, &flows), paired)
             })
             .unzip();
         let (_, rows) =
@@ -311,14 +311,26 @@ fn the_default_ladder_reads_every_eighth_to_4_and_every_quarter_to_8() {
 fn every_number_up_to_the_recommendation_passes() {
     let calibration = doubling();
     let decide = |passes: [bool; 7]| decision(&calibration, &passes);
-    let (o, x) = (true, false);
-    assert_eq!(decide([x, x, x, x, x, o, o]), (Some(4.0), Some(8.0)));
+    let (pass, fail) = (true, false);
+    assert_eq!(
+        decide([fail, fail, fail, fail, fail, pass, pass]),
+        (Some(4.0), Some(8.0))
+    );
     // the range includes the product: 8 fails 4
-    assert_eq!(decide([x, x, x, x, x, o, x]), (None, None));
+    assert_eq!(
+        decide([fail, fail, fail, fail, fail, pass, fail]),
+        (None, None)
+    );
     // a failure above the range does not matter
-    assert_eq!(decide([x, x, o, o, x, o, o]), (Some(0.5), Some(1.0)));
+    assert_eq!(
+        decide([fail, fail, pass, pass, fail, pass, pass]),
+        (Some(0.5), Some(1.0))
+    );
     // one inside it moves the threshold up
-    assert_eq!(decide([x, x, o, x, o, o, o]), (Some(2.0), Some(4.0)));
+    assert_eq!(
+        decide([fail, fail, pass, fail, pass, pass, pass]),
+        (Some(2.0), Some(4.0))
+    );
 
     let small = Calibration {
         ladder: vec![0.5, 1.0, 2.0],
@@ -333,7 +345,7 @@ fn every_number_up_to_the_recommendation_passes() {
     assert_eq!(decision(&small, &[true; 6]), (Some(0.5), Some(0.75)));
     // 0.5 passes but not its product
     assert_eq!(
-        decision(&small, &[o, x, o, o, o, o]),
+        decision(&small, &[pass, fail, pass, pass, pass, pass]),
         (Some(1.0), Some(1.5))
     );
 }
@@ -341,13 +353,20 @@ fn every_number_up_to_the_recommendation_passes() {
 #[test]
 fn a_failure_above_the_recommendation_is_judged_on_a_second_set() {
     let calibration = doubling();
-    let (o, x) = (true, false);
-    let first = report_when(&calibration, 1_000, &[x, x, o, o, x, o, x]);
+    let (pass, fail) = (true, false);
+    let first = report_when(
+        &calibration,
+        1_000,
+        &[fail, fail, pass, pass, fail, pass, fail],
+    );
     assert_eq!((first.threshold, first.per_node), (Some(0.5), Some(1.0)));
 
-    // both pass there: chance, and the first set's results are kept
+    // both pass there, which counts, and the first set's results are kept
     let mut report = first.clone();
-    assert_eq!(retest(&calibration, 1_000, &mut report, || o), [2.0, 8.0]);
+    assert_eq!(
+        retest(&calibration, 1_000, &mut report, || pass),
+        [2.0, 8.0]
+    );
     assert_eq!((report.threshold, report.per_node), (Some(0.5), Some(1.0)));
     assert!(!report.candidates[4].passes);
     assert_eq!(report.candidates[4].passes_retest, Some(true));
@@ -357,37 +376,64 @@ fn a_failure_above_the_recommendation_is_judged_on_a_second_set() {
     // 2 fails again, 8 does not: the threshold is above 2, and with 8 passing
     // its range holds
     let mut report = first.clone();
-    let mut second = [x, o].into_iter();
+    let mut second = [fail, pass].into_iter();
     retest(&calibration, 1_000, &mut report, || second.next().unwrap());
     assert_eq!((report.threshold, report.per_node), (Some(4.0), Some(8.0)));
 
     // 8 fails again, above every candidate
     let mut report = first.clone();
-    let mut second = [o, x].into_iter();
+    let mut second = [pass, fail].into_iter();
     retest(&calibration, 1_000, &mut report, || second.next().unwrap());
     assert_eq!((report.threshold, report.per_node), (None, None));
 
     // nothing fails above: no second set
-    let mut report = report_when(&calibration, 1_000, &[x, x, o, o, o, o, o]);
-    assert_eq!(retest(&calibration, 1_000, &mut report, || o), [0.0; 0]);
+    let mut report = report_when(
+        &calibration,
+        1_000,
+        &[fail, fail, pass, pass, pass, pass, pass],
+    );
+    assert_eq!(retest(&calibration, 1_000, &mut report, || pass), [0.0; 0]);
 }
 
 #[test]
-fn a_second_set_that_tests_no_flow_confirms_the_failure() {
+fn a_retest_judges_the_flows_the_first_set_tested() {
     let calibration = doubling();
-    let (o, x) = (true, false);
-    let mut report = report_when(&calibration, 1_000, &[o, o, o, o, o, o, x]);
-    assert_eq!(report.per_node, Some(0.25));
-    let recommendations = calibration.readings(1_000).recommendations;
-    report.retest(&recommendations, |numbers| {
-        // a flow that is always 0 is not tested
-        let zero = replicates(calibration.replicates, &[(0.0, 0.0)]);
-        let moments = vec![zero.clone(); numbers.len()];
-        let (_, rows) = calibration.compare(1, false, &zero, numbers, &moments, &moments);
-        rows
-    });
-    assert_eq!(report.products[0].passes_retest, Some(false));
-    assert_eq!((report.threshold, report.per_node), (None, None));
+    let n_replicates = calibration.replicates;
+    let readings = calibration.readings(1_000);
+    let reference_flows = [(100.0, 10.0), (50.0, 1.0)];
+    // 8 per node, the largest number, falls short on the second flow
+    let mut flows = [reference_flows; 7];
+    flows[6][1].0 = 40.0;
+    let (moments, paired): (Vec<_>, Vec<_>) = flows
+        .iter()
+        .map(|f| {
+            let paired = differences(n_replicates, f, &reference_flows);
+            (replicates(n_replicates, f), paired)
+        })
+        .unzip();
+    let reference = replicates(n_replicates, &reference_flows);
+    let first = calibration.report(2, false, &reference, &readings, &moments, &paired);
+    assert_eq!(first.per_node, Some(0.25));
+    // on the second set that flow is too noisy to be tested on its own, or 0
+    for (mean, sd) in [(1.0, 10.0), (0.0, 0.0)] {
+        let second = [(100.0, 10.0), (mean, sd)];
+        let short = [(100.0, 10.0), (mean / 2.0, sd)];
+        let mut report = first.clone();
+        report.retest(&readings.recommendations, |numbers| {
+            let (flows, rows) = calibration.compare(
+                2,
+                false,
+                &replicates(n_replicates, &second),
+                numbers,
+                &[replicates(n_replicates, &short)],
+                &[differences(n_replicates, &short, &second)],
+            );
+            assert!(!flows[1].tested);
+            rows
+        });
+        assert_eq!(report.products[0].passes_retest, Some(false));
+        assert_eq!((report.threshold, report.per_node), (None, None));
+    }
 }
 
 #[test]
@@ -429,7 +475,7 @@ fn a_product_equal_up_to_rounding_is_the_given_number() {
 
 /// On many small ladders, close values included: the recommendation passed, in
 /// either set, or makes the reference's proposals, as did every number from the
-/// threshold to it, and no confirmed failure lies above the threshold.
+/// threshold to it, and no repeated failure lies above the threshold.
 #[test]
 fn a_recommendation_was_read_and_passed_or_counts_as_the_reference() {
     let values: Vec<f64> = [0.1_f64, 0.3, 0.5, 0.9, 1.25, 1.5, 2.5, 3.75]

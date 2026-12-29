@@ -251,6 +251,11 @@ fn a_failure_confirmed_above_moves_the_threshold_up() {
     assert_eq!(report.threshold, Some(1.5));
     assert_eq!(report.per_node, Some(1.5));
     assert_eq!(rng, after_sets(2, 3.5));
+    #[cfg(feature = "serde")]
+    {
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["candidates"][1]["passes_retest"], false);
+    }
 
     // without a candidate above it, there is no threshold
     let (report, _) = calibrate_two_nodes(&[0.5, 1.0], 3.5, 1.0);

@@ -165,14 +165,14 @@ The model itself does not change: every step of the calibration runs on a copy o
    of proposals), so a lone pass does not show that a candidate is enough. Why not every larger number: a
    candidate large enough can still fail by chance (point 5), the more so as every number read shares the
    reference's own sampling error, and with a fine ladder one unlucky failure far above would override the
-   answer. The TOST bounds the chance that a candidate too small passes (at most `alpha` for a flow it
-   shortens).
-7. **The retest.** If a number above the recommendation fails, `replicates` more steps are run from the same
-   network, once, with fresh random numbers, and the numbers above that failed are judged on them alone,
-   against their own reference. One that passes there failed by chance, and counts as passing. One that fails
-   again (or a second set that tests no flow) is confirmed: the threshold must lie above it, and there may
-   then be none. Failures at or below the recommendation are not retested: a second chance there would raise
-   the probability that a number too small passes.
+   answer. For a fixed number and flow on one set, `alpha` is the nominal level of each one-sided test against
+   the equivalence margin. It does not bound the risk of a too-small recommendation after selection and
+   retesting.
+7. **The retest.** Failures above the initial recommendation are retested once: `replicates` more steps are
+   run from the same network, with fresh random numbers, and each of those numbers is judged on them alone,
+   on the flows the first set tested, against the second set's own reference (a flow whose mean is 0 there
+   fails). A pass there counts as a pass when deciding again. The threshold must exceed every repeated
+   failure, and there may then be none. Failures at or below the initial recommendation are not retested.
 
 ### Reading the report
 
@@ -185,11 +185,11 @@ A `CalibrationReport` holds:
   with its own name of that statistic;
 - `candidates`: per candidate, in the ladder's order, its `per_node`, the flows' means, the intervals of the
   differences relative to the reference's mean (`lower`, `upper`), which flows are `equivalent`, whether it
-  `passes` (on the first set), and `passes_retest`: for a failure above the recommendation, whether it passed
-  on the second set;
+  `passes` (on the first set), and `passes_retest`: for a failure above the initial recommendation, whether
+  it passed on the second set;
 - `products`: the same for each candidate times `safety` that was read besides the ladder, increasing;
 - `threshold`: the smallest candidate from which every number read up to its recommendation passes, above
-  every confirmed failure, if any (there is none when no flow is tested);
+  every repeated failure, if any (there is none when no flow is tested);
 - `per_node`: the recommendation, the threshold times `safety`; none without a threshold, or above the
   reference.
 
@@ -269,7 +269,7 @@ thresholds.
 | `reference` | 16 | must have converged: check that the largest numbers read pass |
 | `replicates` | 4,000 | steps of the reference, each read at every number; as many again for a retest |
 | `margin` | 0.05 | relative to the reference's mean flow |
-| `alpha` | 0.05 | level of each one-sided test |
+| `alpha` | 0.05 | nominal level of each one-sided test, on one flow at one number |
 | `safety` | 2 | the recommendation is the threshold times this (at least 1) |
 
 **The safety factor.** On a synthetic model (2,000 nodes, three age groups, `concurrent`; 6 calibrations of
@@ -279,9 +279,9 @@ quarter fewer proposals than the default, 2.
 
 **Cost:** `replicates` × `reference` proposals per node: 4,000 × 16 × n with the defaults, plus the flows
 read at each number (a pass over the network's edges each). A second set doubles the time, and is run only
-when a number above the recommendation fails. The main network above took 2 minutes at 10k nodes on a recent
-core with the earlier, doubling ladder; on the synthetic model, the default ladder takes 3 to 6% longer than
-that one.
+when a number above the initial recommendation fails. The main network above took 2 minutes at 10k nodes on
+a recent core with the earlier, doubling ladder; on the synthetic model, the default ladder takes 3 to 6%
+longer than that one.
 
 **Replicates.** A flow of mean m per step, with Poisson-like noise, needs about 18 z² / (margin² × m)
 replicates to be tested (z = 1.645 at α = 0.05): about 19,500 / m at a 5% margin, 122,000 / m at 2%. The

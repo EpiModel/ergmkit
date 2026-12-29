@@ -222,8 +222,9 @@ A calibration steps copies of the model many times from its current state and co
     - the rows split into the report's `candidates` and `products`;
     - `CalibrationReport::decide`: the threshold, the smallest candidate from which every number up to what
       it would recommend passes; the recommendation, the one `readings` kept for it;
-  - `CalibrationReport::retest`: if a number above the recommendation failed, a second `tally` read at those
-    numbers, their `compare`, then `decide` again with the failures it confirms.
+  - `CalibrationReport::retest`: if a number above the initial recommendation failed, a second `tally` read
+    at those numbers and their `compare`; each is judged on the flows the first set tested, then `decide`
+    runs again.
 
 ## 5. Adding a term, and the tests
 
