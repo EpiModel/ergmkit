@@ -174,11 +174,12 @@ A `CalibrationReport` holds:
   spec's, or again the formation spec's without one; `statistic_index` is the statistic's position in that
   spec, from 0, the position of its coefficient. The crate does not name statistics: the caller labels a flow
   with its own name of that statistic;
-- `candidates`: per number read, in increasing order (the ladder's and the products), its `per_node`, the
-  flows' means, the intervals of the differences relative to the reference's mean (`lower`, `upper`), which
-  flows are `equivalent`, and whether it `passes`;
-- `threshold`: the smallest candidate of the ladder that passes along with every larger number read, if any
-  (there is none when the largest number read fails, or no flow is tested);
+- `candidates`: per candidate, in the ladder's order, its `per_node`, the flows' means, the intervals of the
+  differences relative to the reference's mean (`lower`, `upper`), which flows are `equivalent`, and whether
+  it `passes`;
+- `products`: the same for each candidate times `safety` that was read besides the ladder, increasing;
+- `threshold`: the smallest candidate that passes along with every larger number read, among the candidates
+  and the products, if any (there is none when the largest number read fails, or no flow is tested);
 - `per_node`: the recommendation, the threshold times `safety`; none without a threshold, or above the
   reference.
 

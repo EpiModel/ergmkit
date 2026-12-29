@@ -20,8 +20,9 @@
 //! little.
 //! The threshold is the smallest candidate of the ladder that is equivalent
 //! along with every larger number read. The recommendation is the threshold
-//! times the safety factor: a number read and found equivalent, or the
-//! reference; there is none when that product exceeds the reference.
+//! times the safety factor: a number read and found equivalent, or one making
+//! the reference's number of proposals; there is none when it exceeds the
+//! reference.
 //!
 //! In the separable step, persistence is drawn after the formation chain, and
 //! the same way whatever the chain's length: each candidate reuses the
@@ -135,12 +136,14 @@ impl Default for Calibration {
 pub struct CalibrationReport {
     /// The flows of a step, with the reference's distribution.
     pub flows: Vec<Flow>,
-    /// Every number read below the reference, increasing: the ladder's, and
-    /// each candidate times `safety` that is none of them (up to rounding) and
-    /// makes fewer proposals than the reference.
+    /// The candidates, in the ladder's order.
     pub candidates: Vec<Candidate>,
-    /// The smallest candidate of the ladder that passes along with every larger
-    /// number read, if any.
+    /// The readings added for the safety factor, increasing: each candidate
+    /// times `safety` that is below the reference, is no candidate (up to
+    /// rounding) and makes fewer proposals than the reference.
+    pub products: Vec<Candidate>,
+    /// The smallest candidate that passes along with every larger number read,
+    /// among the candidates and the products, if any.
     pub threshold: Option<f64>,
     /// The recommended number of proposals per node: the threshold times the
     /// safety factor; `None` without a threshold, or if that exceeds the
@@ -189,7 +192,7 @@ pub enum FlowDirection {
     Dissolution,
 }
 
-/// A number of proposals per node read below the reference, and how its flows
+/// A candidate, or a candidate times the safety factor, and how its flows
 /// compare with the reference's.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(Serialize))]
@@ -262,28 +265,49 @@ impl Calibration {
         Ok(())
     }
 
-    /// The numbers of proposals per node read below the reference on `n_nodes`
-    /// nodes, increasing: the ladder's, and each candidate times `safety` that
-    /// is none of them and makes fewer proposals than the reference.
-    pub(crate) fn numbers_read(&self, n_nodes: u32) -> Vec<f64> {
+    /// Where `c` times `safety` is read: at a candidate's or the reference's
+    /// number when only rounding separates them, else at the product itself.
+    /// `None` above the reference.
+    fn resolve_product(&self, c: f64) -> Option<f64> {
+        let product = c * self.safety;
+        let rounding = 4.0 * f64::EPSILON * product;
+        // the nearest: an equal one wins, and none is below `c`, itself listed
+        let setting = self
+            .ladder
+            .iter()
+            .chain([&self.reference])
+            .copied()
+            .filter(|&x| product.is_finite() && (x - product).abs() <= rounding)
+            .min_by(|a, b| (a - product).abs().total_cmp(&(b - product).abs()));
+        let number = setting.unwrap_or(product);
+        (number <= self.reference).then_some(number)
+    }
+
+    /// What is read below the reference on `n_nodes` nodes.
+    pub(crate) fn readings(&self, n_nodes: u32) -> Readings {
+        let recommendations: Vec<Option<f64>> = self
+            .ladder
+            .iter()
+            .map(|&c| self.resolve_product(c))
+            .collect();
         let reference_count = proposals_of(self.reference, n_nodes);
-        let mut numbers = self.ladder.clone();
-        for &c in &self.ladder {
-            let product = c * self.safety;
-            let is_listed = numbers
-                .iter()
-                .chain([&self.reference])
-                .any(|&x| same_number(x, product));
-            if !is_listed && proposals_of(product, n_nodes) < reference_count {
-                numbers.push(product);
-            }
-        }
+        let mut numbers: Vec<f64> = recommendations
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|&product| proposals_of(product, n_nodes) < reference_count)
+            .chain(self.ladder.iter().copied())
+            .collect();
         numbers.sort_by(f64::total_cmp);
-        numbers
+        numbers.dedup();
+        Readings {
+            numbers,
+            recommendations,
+        }
     }
 
     /// The report on the flows of the reference's steps, of those at each of
-    /// the `numbers` read, and of their differences with the
+    /// the numbers of `readings`, and of their differences with the
     /// reference within a replicate: the first `n_formation_flows` flows are
     /// formations, the others dissolutions. In the `separable` step, the
     /// dissolutions are the candidates' shared ones: reported, never tested.
@@ -292,7 +316,7 @@ impl Calibration {
         n_formation_flows: usize,
         separable: bool,
         reference: &Moments,
-        numbers: &[f64],
+        readings: &Readings,
         candidate_moments: &[Moments],
         differences: &[Moments],
     ) -> CalibrationReport {
@@ -324,7 +348,8 @@ impl Calibration {
             })
             .collect();
         let any_tested = flows.iter().any(|f| f.tested);
-        let candidates: Vec<Candidate> = numbers
+        let rows: Vec<Candidate> = readings
+            .numbers
             .iter()
             .zip(candidate_moments.iter().zip(differences))
             .map(|(&per_node, (c, d))| {
@@ -356,24 +381,18 @@ impl Calibration {
                 }
             })
             .collect();
-        let threshold = candidates
-            .iter()
-            .rev()
-            .take_while(|c| c.passes)
-            .filter(|c| self.ladder.contains(&c.per_node))
-            .last()
-            .map(|c| c.per_node);
-        let per_node = threshold.and_then(|t| {
-            let product = t * self.safety;
-            // a candidate's or the reference's own value, when only rounding differs
-            let mut settings = self.ladder.iter().chain([&self.reference]);
-            let own_value = settings.find(|&&c| same_number(c, product));
-            let per_node = own_value.copied().unwrap_or(product);
-            (per_node <= self.reference).then_some(per_node)
-        });
+        // the rows are increasing
+        let largest_failing = rows.iter().rfind(|c| !c.passes).map_or(0.0, |c| c.per_node);
+        let (candidates, products): (Vec<_>, Vec<_>) = rows
+            .into_iter()
+            .partition(|c| self.ladder.contains(&c.per_node));
+        let first = candidates.iter().position(|c| c.per_node > largest_failing);
+        let threshold = first.map(|i| candidates[i].per_node);
+        let per_node = first.and_then(|i| readings.recommendations[i]);
         CalibrationReport {
             flows,
             candidates,
+            products,
             threshold,
             per_node,
         }
@@ -396,9 +415,9 @@ impl Calibration {
     ) -> Result<CalibrationReport, Error> {
         // a step with fewer proposals is the start of one with more
         let n_nodes = steps.attributes.n_nodes() as u32;
-        let numbers = self.numbers_read(n_nodes);
+        let readings = self.readings(n_nodes);
         let count = |per_node| proposals_of(per_node, n_nodes);
-        let checkpoints: Vec<u32> = numbers.iter().map(|&c| count(c)).collect();
+        let checkpoints: Vec<u32> = readings.numbers.iter().map(|&c| count(c)).collect();
         debug_assert!(checkpoints.is_sorted());
         let mut stop = Stop::new(StopControl::Fixed(count(self.reference)))?;
         let mut tally = Tally::new(flows.len(), checkpoints.len());
@@ -413,17 +432,19 @@ impl Calibration {
             flows.formation.1,
             steps.separable,
             &tally.reference,
-            &numbers,
+            &readings,
             &tally.candidates,
             &tally.differences,
         ))
     }
 }
 
-/// Whether two numbers of proposals per node differ by rounding only, as
-/// 0.1 * 3 and 0.3 do.
-fn same_number(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
+/// What a calibration reads below the reference on a network of some size.
+pub(crate) struct Readings {
+    /// The ladder's numbers and the added products, increasing.
+    pub(crate) numbers: Vec<f64>,
+    /// Per candidate of the ladder, what is recommended if it is the threshold.
+    pub(crate) recommendations: Vec<Option<f64>>,
 }
 
 /// The flows of a step: the models whose first statistics count them (the

@@ -200,9 +200,10 @@ A calibration steps copies of the model many times from its current state and co
   - `Steps`: the compiled model's state and step (its `DynamicNetwork`, parts, attributes and proposal, chain
     or separable), handed to `Calibration::run`.
 - `Calibration::run` in *src/calibration.rs*:
-  - the checkpoints: the numbers of proposals of each number read (`Calibration::numbers_read`: the ladder's,
-    and each candidate times the safety factor below the reference; `stop::proposals_of`, round(c × n), as the
-    stopping rule `PerNode(c)` makes them), and `Stop::new(Fixed(...))` for the reference's number;
+  - the checkpoints: the numbers of proposals of `Calibration::readings` (the ladder's, and each candidate
+    times the safety factor where that is read; `stop::proposals_of`, round(c × n), as the stopping rule
+    `PerNode(c)` makes them), and `Stop::new(Fixed(...))` for the reference's number. `readings` resolves
+    each product once, and keeps what each candidate would recommend;
   - `replicates` times, `Steps::replicate`:
     - a clone of the `DynamicNetwork`, stepped with the model's sampler (`step_chain_observed` or
       `step_separable_observed`) with the reference's proposals: the compiled model's own network never
@@ -216,9 +217,9 @@ A calibration steps copies of the model many times from its current state and co
     take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
   - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
     replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
-    the paired difference relative to the reference's mean; the threshold: the smallest candidate of the
-    ladder that passes along with every larger number read; the recommendation: the threshold times the safety
-    factor, unless it exceeds the reference.
+    the paired difference relative to the reference's mean; the rows split into the report's `candidates` and
+    `products`; the threshold: the smallest candidate above every number that fails; the recommendation: the
+    one `readings` kept for it.
 
 ## 5. Adding a term, and the tests
 

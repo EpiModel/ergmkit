@@ -4,9 +4,9 @@
 //! it was; steps without proposals and invalid settings are refused.
 
 use ergmkit::{
-    AttributeColumn, AttributeSpec, BlockSpec, Calibration, CalibrationReport, CompiledStergm,
-    Control, Draw, Dyad, Error, FlowDirection, ModelInput, ModelSpec, Network, Sampler,
-    StopControl, TermSpec,
+    AttributeColumn, AttributeSpec, BlockSpec, Calibration, CalibrationReport, Candidate,
+    CompiledStergm, Control, Draw, Dyad, Error, FlowDirection, ModelInput, ModelSpec, Network,
+    Sampler, StopControl, TermSpec,
 };
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256StarStar;
@@ -234,15 +234,11 @@ fn a_failing_product_moves_the_threshold_up() {
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
     let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
-    let read: Vec<(f64, bool)> = report
-        .candidates
-        .iter()
-        .map(|c| (c.per_node, c.passes))
-        .collect();
-    assert_eq!(
-        read,
-        [(0.5, true), (0.9, false), (1.5, true), (1.5 * 1.8, true)]
-    );
+    let read = |rows: &[Candidate]| -> Vec<(f64, bool)> {
+        rows.iter().map(|c| (c.per_node, c.passes)).collect()
+    };
+    assert_eq!(read(&report.candidates), [(0.5, true), (1.5, true)]);
+    assert_eq!(read(&report.products), [(0.9, false), (1.5 * 1.8, true)]);
     assert_eq!(report.threshold, Some(1.5));
     assert_eq!(report.per_node, Some(1.5 * 1.8));
 }
@@ -260,9 +256,34 @@ fn a_product_with_the_reference_count_is_as_good_as_the_reference() {
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
     let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
-    assert_eq!(report.candidates.len(), 1, "{report:?}");
+    assert!(report.products.is_empty(), "{report:?}");
     assert_eq!(report.threshold, Some(1.5));
     assert_eq!(report.per_node, Some(1.5 * 1.6));
+}
+
+/// Candidates one `f64` apart, and products far beyond rounding of the
+/// reference: none is taken for another.
+#[test]
+fn close_numbers_are_not_taken_for_one_another() {
+    let decide = |ladder: &[f64], reference: f64, safety: f64| {
+        let calibration = Calibration {
+            ladder: ladder.to_vec(),
+            reference,
+            replicates: 4,
+            safety,
+            ..Calibration::default()
+        };
+        let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+        let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
+        (report.threshold, report.per_node)
+    };
+    // 2 proposals, which fail, and 3
+    let adjacent = [1.249_999_999_999_999_8, 1.25];
+    assert_eq!(decide(&adjacent, 2.5, 1.0), (Some(1.25), Some(1.25)));
+    // their products make 7 and 8 proposals: the larger one fails against 9
+    assert_eq!(decide(&adjacent, 4.5, 3.0), (None, None));
+    assert_eq!(decide(&[1.5], 2.5, f64::MAX), (Some(1.5), None));
+    assert_eq!(decide(&[0.5], 1.5, 3.000_000_001), (Some(0.5), None));
 }
 
 #[test]
@@ -285,15 +306,12 @@ fn reading_the_products_leaves_the_ladder_as_it_was() {
         // a safety factor of 1 adds no number, 3 adds 1.5 and 6
         let (ladder, ladder_rng) = calibrate(1.0);
         let (with_products, products_rng) = calibrate(3.0);
-        assert_eq!(with_products.candidates.len(), 4);
+        let added: Vec<f64> = with_products.products.iter().map(|c| c.per_node).collect();
+        assert_eq!(added, [1.5, 6.0]);
+        assert!(ladder.products.is_empty(), "{:?}", ladder.products);
+        assert_eq!(with_products.candidates, ladder.candidates);
         assert_eq!(with_products.flows, ladder.flows);
         assert_eq!(products_rng, ladder_rng);
-        let at_ladder: Vec<_> = with_products
-            .candidates
-            .into_iter()
-            .filter(|c| [0.5, 2.0].contains(&c.per_node))
-            .collect();
-        assert_eq!(at_ladder, ladder.candidates);
     }
 }
 
@@ -355,8 +373,7 @@ fn separable_dissolutions_alone_recommend_nothing() {
     // every edge dissolves: the dissolutions are summarized, not tested
     assert!((report.flows[1].mean - 120.0).abs() < 1e-9, "{report:?}");
     assert!(report.flows.iter().all(|f| !f.tested), "{:?}", report.flows);
-    // the ladder's numbers, and 8
-    assert_eq!(report.candidates.len(), calibration.ladder.len() + 1);
+    assert_eq!(report.candidates.len(), calibration.ladder.len());
     assert!(report.candidates.iter().all(|c| !c.passes), "{report:?}");
     assert_eq!(report.threshold, None);
     assert_eq!(report.per_node, None);
@@ -490,10 +507,9 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         close(&flows, &mean(reference[0], reference[1])),
         "{flows:?} {reference:?}"
     );
-    // 1 per node, 0.5 times the safety factor, is read as the candidates are
-    let read: Vec<f64> = report.candidates.iter().map(|c| c.per_node).collect();
-    assert_eq!(read, [0.5, 1.0, 2.0]);
-    for (candidate, c) in report.candidates.iter().zip(read) {
+    // 1 per node, 0.5 times the safety factor, is read as a candidate is
+    let candidates = report.candidates.iter().zip(&calibration.ladder);
+    for (candidate, &c) in candidates.chain(report.products.iter().zip(&[1.0])) {
         let mut rng = first.clone();
         let one = step_flows(c, &mut rng);
         let mut rng = first.clone();
