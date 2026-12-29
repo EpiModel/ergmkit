@@ -491,6 +491,7 @@ classDiagram
         upper: Vec~f64~
         equivalent: Vec~bool~
         passes: bool
+        passes_retest: Option~bool~
     }
     Calibration ..> CalibrationReport : calibrate
     CalibrationReport *-- Flow : one per flow

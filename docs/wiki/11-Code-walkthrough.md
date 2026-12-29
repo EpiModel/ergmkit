@@ -204,7 +204,7 @@ A calibration steps copies of the model many times from its current state and co
     times the safety factor where that is read; `stop::proposals_of`, round(c × n), as the stopping rule
     `PerNode(c)` makes them), and `Stop::new(Fixed(...))` for the reference's number. `readings` resolves
     each product once, and keeps what each candidate would recommend;
-  - `replicates` times, `Steps::replicate`:
+  - `Calibration::tally`: `replicates` times, `Steps::replicate`:
     - a clone of the `DynamicNetwork`, stepped with the model's sampler (`step_chain_observed` or
       `step_separable_observed`) with the reference's proposals: the compiled model's own network never
       moves;
@@ -212,14 +212,18 @@ A calibration steps copies of the model many times from its current state and co
       degrees, each edge formed (in y₁, not in y₀) is added one at a time, summing `Model::add_change` of the
       formation model (y₀ → y₀ ∪ y₁); then from y₀'s degrees again, each edge dissolved is removed, summing
       the persistence model's (y₀ ∩ y₁ → y₀). Block statistics are left out;
-  - `Tally::add`: the reference's flows, each candidate's, and each candidate's differences with the
-    reference, into `Moments` (Welford's running means and variances). In the separable step the candidates
-    take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
-  - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
-    replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
-    the paired difference relative to the reference's mean; the rows split into the report's `candidates` and
-    `products`; the threshold: the smallest candidate above every number that fails; the recommendation: the
-    one `readings` kept for it.
+    - `Tally::add`: the reference's flows, each candidate's, and each candidate's differences with the
+      reference, into `Moments` (Welford's running means and variances). In the separable step the candidates
+      take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
+  - `Calibration::report`, on the moments:
+    - `Calibration::compare`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested
+      (`needed` replicates: its interval must take at most a third of the margin); per candidate and flow, the
+      interval of the paired difference relative to the reference's mean;
+    - the rows split into the report's `candidates` and `products`;
+    - `CalibrationReport::decide`: the threshold, the smallest candidate from which every number up to what
+      it would recommend passes; the recommendation, the one `readings` kept for it;
+  - `CalibrationReport::retest`: if a number above the recommendation failed, a second `tally` read at those
+    numbers, their `compare`, then `decide` again with the failures it confirms.
 
 ## 5. Adding a term, and the tests
 
