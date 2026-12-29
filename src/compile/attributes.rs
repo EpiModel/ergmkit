@@ -1,10 +1,11 @@
 //! Node attributes.
 //!
 //! Two kinds of columns: categorical (per node, a code in `0..levels`) and
-//! numeric (per node, a finite value, such as age). Terms refer to a column
+//! numeric (per node, a value within ±2^32, such as age). Terms refer to a column
 //! through a [`Categorical`] or a [`Numeric`] handle, resolved by name once
 //! when the model is built.
 
+use super::MAX_INPUT_MAGNITUDE;
 use crate::Error;
 
 /// Position of a categorical column in an [`Attributes`] table.
@@ -113,11 +114,12 @@ impl Attributes {
             .ok_or_else(|| Error::UnknownAttribute(name.to_owned()))
     }
 
-    /// Adds the numeric attribute `name`, one finite value per node.
+    /// Adds the numeric attribute `name`, one value within ±2^32 per node.
     ///
     /// # Errors
     ///
-    /// If there is not one value per node, or a value is not finite.
+    /// If there is not one value per node, or a value is not finite or is
+    /// beyond ±2^32.
     pub fn insert_numeric(&mut self, name: &str, values: Vec<f64>) -> Result<Numeric, Error> {
         let range = check_values(name, &values, self.n_nodes)?;
         let index = append(
@@ -244,7 +246,7 @@ fn check_codes(name: &str, levels: u32, codes: &[u32], expected: usize) -> Resul
 }
 
 /// The values of numeric attribute `name`, checked: `expected` of them, all
-/// finite. Returns the smallest and the largest.
+/// within ±2^32. Returns the smallest and the largest.
 fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(f64, f64), Error> {
     if values.len() != expected {
         return Err(Error::AttributeLength {
@@ -259,6 +261,13 @@ fn check_values(name: &str, values: &[f64], expected: usize) -> Result<(f64, f64
             return Err(Error::NonFiniteValue {
                 name: name.to_owned(),
                 node,
+            });
+        }
+        if v.abs() > MAX_INPUT_MAGNITUDE {
+            return Err(Error::ValueOutOfRange {
+                name: name.to_owned(),
+                node,
+                value: v,
             });
         }
         (smallest, largest) = (smallest.min(v), largest.max(v));

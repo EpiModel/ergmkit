@@ -1,5 +1,6 @@
 //! ERGM models: lists of terms, and their coefficients.
 
+use crate::compile::MAX_INPUT_MAGNITUDE;
 use crate::compile::term::{AnyTerm, NetworkView, Term};
 use crate::{Attributes, CategoricalId, Dyad, Error};
 use std::ops::Range;
@@ -96,7 +97,7 @@ pub(crate) fn distinct(ids: impl Iterator<Item = CategoricalId>) -> Vec<Categori
     distinct
 }
 
-/// The coefficients of a model, checked: one per statistic, finite or -Inf.
+/// The coefficients of a model, checked: one per statistic, within ±2^32 or -Inf.
 ///
 /// -Inf marks a structural zero: a dyad whose change is nonzero on such a
 /// statistic can never be an edge. [`check_structural_zeros`] refuses it on a
@@ -107,11 +108,12 @@ pub(crate) struct Coefs {
 }
 
 impl Coefs {
-    /// The coefficients of `model`: one per statistic, finite or -Inf.
+    /// The coefficients of `model`: one per statistic, within ±2^32 or -Inf.
     ///
     /// # Errors
     ///
-    /// If there is not one coefficient per statistic, or one is NaN or +Inf.
+    /// If there is not one coefficient per statistic, or one is NaN, +Inf or
+    /// finite and beyond ±2^32.
     pub fn new(model: &Model, values: &[f64]) -> Result<Self, Error> {
         if values.len() != model.len() {
             return Err(Error::CoefLength {
@@ -122,7 +124,7 @@ impl Coefs {
         if let Some((index, &value)) = values
             .iter()
             .enumerate()
-            .find(|&(_, v)| v.is_nan() || *v == f64::INFINITY)
+            .find(|&(_, &v)| v.is_nan() || v != f64::NEG_INFINITY && v.abs() > MAX_INPUT_MAGNITUDE)
         {
             return Err(Error::InvalidCoef { index, value });
         }
@@ -155,30 +157,6 @@ pub(crate) fn check_structural_zeros(
         }
     }
     Ok(())
-}
-
-/// Checks that no linear predictor of `model` on the nodes' `attributes` can
-/// overflow, in any sampler. It does not scan the nodes.
-///
-/// # Errors
-///
-/// [`Error::PredictorOverflow`] if twice the sum of the terms'
-/// [`eta_magnitude`](Term::eta_magnitude) is not finite.
-pub(crate) fn check_predictor_overflow(
-    model: &Model,
-    attributes: &Attributes,
-    coefs: &Coefs,
-) -> Result<(), Error> {
-    // no partial sum exceeds the sum of the magnitudes; twice it leaves room for rounding
-    let magnitude: f64 = model
-        .terms_with_ranges()
-        .map(|(term, range)| term.eta_magnitude(attributes, &coefs.values()[range]))
-        .sum();
-    if (2.0 * magnitude).is_finite() {
-        Ok(())
-    } else {
-        Err(Error::PredictorOverflow)
-    }
 }
 
 /// A STERGM: a formation model and, unless the network has duration 1, a

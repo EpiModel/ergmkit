@@ -89,10 +89,6 @@ pub(crate) fn draw_dyadindep_thinned(
 /// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
 /// the number of candidate pairs drawn.
 ///
-/// The coefficients must have passed
-/// [`check_predictor_overflow`](crate::compile::model::check_predictor_overflow)
-/// on `attributes`: no sum here is checked for overflow.
-///
 /// # Errors
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent

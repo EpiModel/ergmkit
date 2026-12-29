@@ -11,7 +11,7 @@
 //! nodes: with fewer there is no dyad.
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
-use crate::compile::model::{check_predictor_overflow, check_structural_zeros};
+use crate::compile::model::check_structural_zeros;
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, thinning};
 use crate::network::Network;
@@ -128,8 +128,9 @@ pub enum Draw {
 pub struct ModelInput<'a> {
     /// The model's spec.
     pub spec: &'a ModelSpec,
-    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]): -Inf
-    /// for a structural zero, unless an added edge can lower the statistic.
+    /// One coefficient per statistic of the spec ([`ModelSpec::n_stats`]):
+    /// within ±2^32, or -Inf for a structural zero, unless an added edge can
+    /// lower the statistic.
     pub coefs: &'a [f64],
 }
 
@@ -173,14 +174,14 @@ impl CompiledStergm {
     /// # Errors
     ///
     /// If there are fewer than 2 nodes; a spec is invalid or the two differ on
-    /// an attribute; a coefficient vector has the wrong length or a NaN or
-    /// +Inf, or a -Inf on a statistic that an added edge can lower; an
-    /// attribute is missing, unknown, given twice, of the wrong kind or
-    /// length, or has a code out of range or a value that is not finite; a
-    /// linear predictor could overflow ([`Error::PredictorOverflow`]); an edge
-    /// is outside the network, joins a node to itself or is given twice; or
-    /// `control` is invalid or does not fit the model (see
-    /// [`set_control`](Self::set_control)).
+    /// an attribute; a coefficient vector has the wrong length, a NaN, a +Inf
+    /// or a finite value beyond ±2^32, or a -Inf on a statistic that an added
+    /// edge can lower; an attribute is missing, unknown, given twice, of the
+    /// wrong kind or length, or has a code out of range or a value that is not
+    /// finite or is beyond ±2^32; an `absdiff` could change by more than 2^128
+    /// ([`Error::AbsDiffOutOfRange`]); an edge is outside the network, joins a
+    /// node to itself or is given twice; or `control` is invalid or does not
+    /// fit the model (see [`set_control`](Self::set_control)).
     pub fn new(
         formation: ModelInput<'_>,
         persistence: Option<ModelInput<'_>>,
@@ -207,7 +208,6 @@ impl CompiledStergm {
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
         for (side, side_coefs) in model.models().zip(coefs.each()) {
             check_structural_zeros(side, &attributes, side_coefs)?;
-            check_predictor_overflow(side, &attributes, side_coefs)?;
         }
         let dynamic_network = DynamicNetwork::of(network);
         let parts = StergmEtaParts::new(&model, &coefs, &attributes);
@@ -280,9 +280,8 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If their numbers differ from the specs', one is NaN or +Inf, which
-    /// ones are -Inf changed, or a linear predictor could overflow
-    /// ([`Error::PredictorOverflow`]). Then nothing changes.
+    /// If their numbers differ from the specs', one is NaN, +Inf or finite and
+    /// beyond ±2^32, or which ones are -Inf changed. Then nothing changes.
     pub fn set_coefs(
         &mut self,
         formation: &[f64],
@@ -312,9 +311,6 @@ impl CompiledStergm {
                 "compiled model: the structural zeros (-Inf coefficients) are fixed",
             ));
         }
-        for (side, side_coefs) in self.model.models().zip(coefs.each()) {
-            check_predictor_overflow(side, &self.attributes, side_coefs)?;
-        }
         for ((p, m), c) in self.parts.each_with(&self.model).zip(coefs.each()) {
             p.set_coefs(m, &self.attributes, c);
         }
@@ -332,11 +328,11 @@ impl CompiledStergm {
     ///
     /// If there are fewer than 2 nodes; an attribute is missing, unknown,
     /// given twice, of the wrong kind or length, or has a code out of range or
-    /// a value that is not finite; an edge is outside the network, joins a
-    /// node to itself or is given twice; or the new values let an added edge
-    /// lower a statistic with a -Inf coefficient
-    /// ([`Error::StructuralZero`]) or a linear predictor overflow
-    /// ([`Error::PredictorOverflow`]). Then nothing changes.
+    /// a value that is not finite or is beyond ±2^32; an `absdiff` could change
+    /// by more than 2^128 ([`Error::AbsDiffOutOfRange`]); an edge is outside
+    /// the network, joins a node to itself or is given twice; or the new values
+    /// let an added edge lower a statistic with a -Inf coefficient
+    /// ([`Error::StructuralZero`]). Then nothing changes.
     pub fn replace_population(
         &mut self,
         n_nodes: u32,
@@ -353,7 +349,6 @@ impl CompiledStergm {
         let parts = std::iter::once(self.parts.formation()).chain(self.parts.persistence());
         for (side, side_parts) in self.model.models().zip(parts) {
             check_structural_zeros(side, &attributes, side_parts.coefs())?;
-            check_predictor_overflow(side, &attributes, side_parts.coefs())?;
         }
         self.attributes = attributes;
         for (p, m) in self.parts.each_with(&self.model) {

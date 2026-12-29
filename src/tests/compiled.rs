@@ -528,7 +528,8 @@ fn new_edges_coefficients_keep_the_etas() {
     updated.step(&mut rng).unwrap();
     let evaluations = updated.draw_cache().n_evaluations();
     assert_eq!(evaluations, 6, "the pairs of 3 types");
-    for edges in [-5.0, 1e18, -3.3, 0.0, -4.0] {
+    // 2^32, the largest accepted
+    for edges in [-5.0, 4_294_967_296.0, -3.3, 0.0, -4.0] {
         updated
             .set_coefs(&[0.2, 0.1, -0.1, edges, 0.7], None)
             .unwrap();
@@ -548,7 +549,7 @@ fn new_edges_coefficients_keep_the_etas() {
 }
 
 /// After `set_coefs`, the draw by types samples as a model compiled with the
-/// new coefficients, bit for bit with the same seed, from edges at 1e18.
+/// new coefficients, bit for bit with the same seed, from edges at 2^32.
 #[test]
 fn new_coefficients_draw_as_a_fresh_compile() {
     let spec = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
@@ -568,7 +569,7 @@ fn new_coefficients_draw_as_a_fresh_compile() {
         .unwrap()
     };
     for edges in [-40.0, 1.0] {
-        let mut updated = compile(1e18);
+        let mut updated = compile(4_294_967_296.0);
         let mut rng = Xoshiro256StarStar::seed_from_u64(7);
         updated.step(&mut rng).unwrap();
         assert_eq!(updated.network().n_edges(), 496);
