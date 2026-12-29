@@ -237,7 +237,7 @@ fn shared_flows_never_decide() {
 /// The report on `n_nodes` nodes when the numbers read pass or fail as `passes`
 /// says, on one flow.
 fn report_when(calibration: &Calibration, n_nodes: u32, passes: &[bool]) -> CalibrationReport {
-    let n = calibration.replicates;
+    let n_replicates = calibration.replicates;
     let readings = calibration.readings(n_nodes);
     assert_eq!(
         passes.len(),
@@ -245,13 +245,13 @@ fn report_when(calibration: &Calibration, n_nodes: u32, passes: &[bool]) -> Cali
         "{:?}",
         readings.numbers
     );
-    let reference = replicates(n, &[(100.0, 10.0)]);
+    let reference = replicates(n_replicates, &[(100.0, 10.0)]);
     let (moments, differences_of): (Vec<_>, Vec<_>) = passes
         .iter()
         .map(|&pass| {
             let flows = [(if pass { 100.0 } else { 80.0 }, 10.0)];
-            let paired = differences(n, &flows, &[(100.0, 10.0)]);
-            (replicates(n, &flows), paired)
+            let paired = differences(n_replicates, &flows, &[(100.0, 10.0)]);
+            (replicates(n_replicates, &flows), paired)
         })
         .unzip();
     calibration.report(1, false, &reference, &readings, &moments, &differences_of)
