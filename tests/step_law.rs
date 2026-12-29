@@ -42,11 +42,12 @@ const DEPENDENT: ExtraTerms = ExtraTerms {
 
 /// The coefficients of the statistics of [`stats`].
 type Theta = [f64; 15];
+// on each side, dyads whose attributes differ have different log-odds
 const FORMATION_THETA: Theta = [
-    -0.7, 0.0, 0.5, -0.4, 0.6, 0.1, -0.5, 0.3, 0.4, -0.2, 0.25, 0.2, -0.3, -0.8, 0.5,
+    -0.7, 0.0, 0.5, -0.4, 0.6, 0.1, -0.5, 0.3, 1.6, 1.6, 0.25, 0.2, -0.7, -0.8, 0.5,
 ];
 const PERSISTENCE_THETA: Theta = [
-    0.9, 0.2, -0.3, 0.0, 0.4, 0.2, 0.1, -0.4, 0.3, 0.15, -0.1, -0.25, 0.3, -0.6, -0.7,
+    0.9, 0.2, -0.3, 0.0, 0.4, 0.2, 0.1, -0.4, 0.3, -0.2, -0.1, -0.25, 0.75, -0.6, -0.7,
 ];
 
 fn is_edge(y: u32, k: usize) -> bool {
@@ -59,7 +60,7 @@ fn dyad(k: usize) -> Dyad {
 
 /// edges, nodefactor (3), nodematch, nodemix (6), nodecov, absdiff,
 /// concurrent, isolates
-fn stats(y: u32) -> Theta {
+fn stats(y: u32) -> [f64; 15] {
     let mut g = [0.0; 15];
     let mut degrees = [0; 4];
     for (k, &(i, j)) in DYADS.iter().enumerate() {
