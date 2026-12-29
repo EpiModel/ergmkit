@@ -4,6 +4,34 @@ ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) m
 spec, and a patch version does not. A change to the chains, which re-records the digests (`src/tests/golden.rs`
 and `tests/compiled.rs`), is listed here.
 
+## Unreleased
+
+The chains are unchanged.
+
+- **A -Inf coefficient is refused where an added edge can lower the statistic** (`Error::StructuralZero`): on
+  `isolates`, and on `nodecov` when two nodes' values sum to less than 0, by `CompiledStergm::new` and
+  `replace_population`. It used to give the opposite of what it asks, without an error (`isolates = -Inf` gave the
+  empty network). Use a large negative finite coefficient instead.
+- **Coefficients or values whose linear predictor could overflow are refused** (`Error::PredictorOverflow`), by
+  `CompiledStergm::new`, `set_coefs` and `replace_population`. Magnitudes near 1e308 used to give a wrong draw
+  without an error, or a panic. Thinning refused some of them at `step`, with `Error::Unsupported`.
+- **`calibrate` recommends only a number of proposals that passed.** The threshold is now the smallest candidate
+  from which every larger one passes, not the smallest that passes, and the recommendation is the smallest number
+  measured (a candidate or the reference) at least the threshold times the safety factor. A recommendation can
+  move up, or disappear when the largest candidate fails; with the default settings, a threshold of 4 now
+  recommends 16 instead of 8. `calibrate` also refuses a candidate whose product with the safety factor exceeds
+  the reference, and one that makes as many proposals as the reference on the network.
+- **Faster loading of edges,** when a model is compiled and at every `replace_population`: each edge is looked up
+  once in the edge index instead of twice, and the index's slots take 12 bytes instead of 16. At 100,000 nodes,
+  `replace_population` takes about 30% less time.
+- **Faster separable steps:** drawing which edges persist no longer looks each edge up among those just formed,
+  and computes a probability again only when the linear predictor changes. A step with an exact formation draw
+  takes about a fifth less time at 100,000 nodes.
+- **Documentation:** before a larger run, calibrate at its size, or at a smaller one with similar dynamics per
+  node; a calibration compares mean flows only, and its margin does not bound the long-run error; `blocks` give
+  their dyads probability 0, where ergm's `blocks()` holds them at their current state; the README's ergm formula
+  now has the example spec's 21 statistics.
+
 ## 0.1.1 (2026-12-28)
 
 - **Faster draws by types when only the edges coefficient changes,** as when it follows the population's size at
