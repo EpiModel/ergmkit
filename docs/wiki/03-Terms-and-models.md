@@ -37,7 +37,7 @@ checks it again on the new values.
 
 **A linear predictor that could overflow is refused** (`Error::PredictorOverflow`). No partial sum of η, in any
 order, is larger than the sum of its terms' magnitudes |θ × Δg|, so a model is refused when twice the sum of its
-terms' `eta_magnitude` is not finite: only coefficients or values near 10³⁰⁸ get there. `new`, `set_coefs` and
+terms' `eta_magnitude` is not finite. A powered difference (`absdiff`) can itself overflow. `new`, `set_coefs` and
 `replace_population` check it, without scanning the nodes.
 
 ## Inside: the `Term` trait

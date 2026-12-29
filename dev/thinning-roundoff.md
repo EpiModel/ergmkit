@@ -25,9 +25,10 @@ The stored parts, the same values on both sides: `c` the constant, `a_i` the nod
   `U` the exact sum and `E2` the sum of the magnitudes it adds.
 
 Neither sum, nor any partial sum of them, overflows. `check_predictor_overflow` (`src/compile/model.rs`) has
-refused coefficients and values for which twice `M0`, the sum of the terms' `Term::eta_magnitude`, is not finite,
-and `M = |c| + 2|m| + |T*| + sum_k |b_k|` below is at most `M0`: each part is at most its terms' magnitudes, and a
-node's `|a_i|` at most half the nodal terms'.
+refused coefficients and values for which twice `M0`, the sum of the terms' `Term::eta_magnitude`, is not finite.
+In exact arithmetic, `M = |c| + 2|m| + |T*| + sum_k |b_k|` below is at most `M0`: each part is at most its terms'
+magnitudes, and a node's `|a_i|` at most half the nodal terms'. As computed, the two group their terms differently
+and `M` can exceed `M0` by rounding; while `(N1 + N2) u <= 0.01`, the factor of two absorbs that and the slack.
 
 ## Why the computed eta stays below the bound
 
