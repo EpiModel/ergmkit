@@ -249,8 +249,9 @@ laptop), and 15 to 18 minutes at 100k with 4,000. These runs read each candidate
 on the way of the reference's steps, as now, the same calibrations take 31% less time, with the same
 thresholds.
 
-- **The decision is stable:** the same threshold in nearly every seed, one candidate off at most. The typical
-  threshold is also the same at 10k with 4,000 replicates and 100k with 400.
+- **The decision is stable:** with the earlier, doubling ladder, the same threshold in nearly every seed, and
+  one candidate off (a factor of 2) at most. The typical threshold is also the same at 10k with 4,000
+  replicates and 100k with 400.
 - **Casual turns over faster than main, yet needs fewer proposals:** what costs proposals is the youngest
   age group's fast and constrained partnerships.
 - **More replicates test more flows.** At 100k with 4,000 replicates, 20 of main's 30 flows are tested, and
@@ -301,9 +302,9 @@ smaller size with the same dynamics per node.
 - **One starting network:** the model's equilibrium. A simulation drifts from it (aging, arrivals), and the
   safety factor covers small drifts.
 - **The reference must have converged.** If the largest numbers read fail on both sets, the reference may be
-  too short: raise `reference`, and extend the ladder. Duration-1 networks without persistence show the extreme case:
-  the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep some (see
-  below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
+  too short: raise `reference`, and extend the ladder. Duration-1 networks without persistence show the
+  extreme case: the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep
+  some (see below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
 
   A calibration **cannot detect** a reference that is too short when a candidate is close to it: both fall
   short alike. To check, run it again with twice the reference. On one extreme model (400 nodes in 10 groups,
