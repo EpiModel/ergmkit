@@ -13,6 +13,9 @@ use rand_xoshiro::Xoshiro256StarStar;
 /// 2^32, the largest magnitude of a coefficient or a value.
 const LIMIT: f64 = 4_294_967_296.0;
 
+/// The next `f64` above [`LIMIT`].
+const BEYOND_LIMIT: f64 = LIMIT * (1.0 + f64::EPSILON);
+
 const N: u32 = 32;
 
 const SAMPLERS: [Sampler; 4] = [
@@ -75,6 +78,7 @@ fn assert_refusal_changes_nothing(
 
 #[test]
 fn coefficients_beyond_the_limit_are_refused() {
+    assert_eq!(BEYOND_LIMIT.to_bits(), LIMIT.to_bits() + 1);
     let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges; 2]);
     let refusal = |value: f64| move |e: &Error| *e == Error::InvalidCoef { index: 1, value };
     for sampler in SAMPLERS {
@@ -90,7 +94,7 @@ fn coefficients_beyond_the_limit_are_refused() {
         new(&[0.0, -LIMIT], &[0.0, -LIMIT]).unwrap();
         let mut model = new(&[-3.0, 0.0], &[1.0, 0.0]).unwrap();
         let persistence: Option<&[f64]> = model.persistence().map(|_| &[1.0, 0.0][..]);
-        for beyond in [LIMIT.next_up(), -LIMIT.next_up(), 1e308] {
+        for beyond in [BEYOND_LIMIT, -BEYOND_LIMIT, 1e308] {
             let large = [0.0, beyond];
             let error = new(&large, &[1.0, 0.0]).unwrap_err();
             assert!(refusal(beyond)(&error), "{error:?}");
@@ -146,7 +150,7 @@ fn values_beyond_the_limit_are_refused() {
         )
     };
     let mut model = new(alternating(-LIMIT, LIMIT)).unwrap();
-    for beyond in [LIMIT.next_up(), -LIMIT.next_up(), 1e308] {
+    for beyond in [BEYOND_LIMIT, -BEYOND_LIMIT, 1e308] {
         let error = new(alternating(0.0, beyond)).unwrap_err();
         assert!(refusal(beyond)(&error), "{error:?}");
         assert_refusal_changes_nothing(
