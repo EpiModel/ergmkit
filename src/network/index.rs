@@ -163,7 +163,13 @@ mod tests {
         assert!(index.insert_absent(u64::from(n_fitting) + 1, n_fitting));
         assert_eq!(index.slots.len(), 2 * MIN_SLOTS);
         assert!(!index.insert_absent(1, n_fitting + 1));
-        assert_eq!(index.len, n_fitting as usize + 1);
+        let colliding_key = (u64::from(n_fitting) + 2..u64::MAX)
+            .find(|&key| home(key, index.mask) == home(1, index.mask))
+            .unwrap();
+        assert!(index.insert_absent(colliding_key, n_fitting + 1));
+        assert!(!index.insert_absent(colliding_key, n_fitting + 2));
+        assert_eq!(index.get(colliding_key), Some(n_fitting + 1));
+        assert_eq!(index.len, n_fitting as usize + 2);
         for position in 0..=n_fitting {
             assert_eq!(index.get(u64::from(position) + 1), Some(position));
         }
