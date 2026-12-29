@@ -72,10 +72,11 @@ impl Network {
             if dyad.high() >= n_nodes {
                 return Err(Error::InvalidNode(dyad.high()));
             }
-            if network.contains(dyad) {
+            let position = u32::try_from(network.edges.len()).expect("fewer than 2^32 edges");
+            if !network.index.insert_absent(dyad.key(), position) {
                 return Err(Error::DuplicateEdge(dyad));
             }
-            network.insert(dyad);
+            network.edges.push(dyad);
         }
         Ok(network)
     }

@@ -320,7 +320,7 @@ remove (0,1): the last edge moves into its position, and the index learns its ne
 - **The edge array** makes a uniform edge one random index. Removal swaps the last edge in, so the array's
   order, and every random edge pick, follows from the network's history alone.
 - **`EdgeIndex`** maps a dyad's key to its position: open addressing with linear probing, key and position in
-  one 16-byte slot, deletion by backward shift (no tombstones).
+  one 12-byte slot, deletion by backward shift (no tombstones).
 - **`degrees`** are kept only on request (`track_degrees`): a step's network keeps them, the discord set does
   not.
 - **`Degrees`**, in the same file, is not a network but one degree per node: see
@@ -520,7 +520,7 @@ What the structures take, from their types:
 | `Attributes` | 4 B per categorical attribute, 8 B per numeric one | — |
 | `EtaParts`, per model | 8 B (`nodal`), plus 2 B with a table (`types`) | — |
 | `DynamicNetwork`'s degrees | 12 B: y, y ∪ y₀, y ∩ y₀ | — |
-| `DynamicNetwork`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 16 B |
+| `DynamicNetwork`'s y | — | 8 B in the edge array, plus 2 to 4 index slots of 12 B |
 
 The discord set costs the same per dyad toggled in a step. A table takes t² × 8 B per model (8 MiB at 1,024
 types), and the draw by types' cache up to 64 MiB.

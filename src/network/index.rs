@@ -1,11 +1,13 @@
 //! The index from dyad to position in a network's edge array.
 //!
 //! Open addressing with linear probing, the key and the position in one slot
-//! (one cache line per probe run), a load factor of at most 1/2, deletion by
-//! backward shift (no tombstones). Key 0 marks an empty slot: no dyad has key
-//! 0 (see [`Dyad::key`](crate::Dyad)).
+//! (a probe run reads adjacent memory), a load factor of at most 1/2, deletion
+//! by backward shift (no tombstones). Key 0 marks an empty slot: no dyad has
+//! key 0 (see [`Dyad::key`](crate::Dyad)).
 
+/// A key and its position, packed into 12 bytes rather than 16 with padding.
 #[derive(Clone, Copy, Debug, Default)]
+#[repr(C, packed(4))]
 struct Slot {
     key: u64,
     position: u32,
@@ -82,6 +84,24 @@ impl EdgeIndex {
         Self::insert_raw(&mut self.slots, self.mask, key, position);
     }
 
+    /// Adds `key` at `position` unless it is present: false, and no change of
+    /// the keys, if it is.
+    pub(crate) fn insert_absent(&mut self, key: u64, position: u32) -> bool {
+        if SLOTS_PER_KEY * (self.len + 1) > self.slots.len() {
+            self.grow();
+        }
+        let mut i = home(key, self.mask);
+        while self.slots[i].key != 0 {
+            if self.slots[i].key == key {
+                return false;
+            }
+            i = (i + 1) & self.mask;
+        }
+        self.slots[i] = Slot { key, position };
+        self.len += 1;
+        true
+    }
+
     fn grow(&mut self) {
         let n = 2 * self.slots.len();
         let old = std::mem::replace(&mut self.slots, vec![Slot::default(); n]);
@@ -125,5 +145,33 @@ impl EdgeIndex {
     pub(crate) fn clear(&mut self) {
         self.slots.fill(Slot::default());
         self.len = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn insert_absent_adds_only_new_keys_and_grows() {
+        let mut index = EdgeIndex::with_capacity(0);
+        let n_fitting = u32::try_from(MIN_SLOTS / SLOTS_PER_KEY).unwrap();
+        for position in 0..n_fitting {
+            assert!(index.insert_absent(u64::from(position) + 1, position));
+        }
+        assert_eq!(index.slots.len(), MIN_SLOTS);
+        assert!(index.insert_absent(u64::from(n_fitting) + 1, n_fitting));
+        assert_eq!(index.slots.len(), 2 * MIN_SLOTS);
+        assert!(!index.insert_absent(1, n_fitting + 1));
+        let colliding_key = (u64::from(n_fitting) + 2..u64::MAX)
+            .find(|&key| home(key, index.mask) == home(1, index.mask))
+            .unwrap();
+        assert!(index.insert_absent(colliding_key, n_fitting + 1));
+        assert!(!index.insert_absent(colliding_key, n_fitting + 2));
+        assert_eq!(index.get(colliding_key), Some(n_fitting + 1));
+        assert_eq!(index.len, n_fitting as usize + 2);
+        for position in 0..=n_fitting {
+            assert_eq!(index.get(u64::from(position) + 1), Some(position));
+        }
     }
 }
