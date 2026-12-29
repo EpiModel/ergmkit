@@ -24,7 +24,9 @@ network, and the step's controls. It is the crate's one entry point.
   fail. A draw by thinning (exact, or a separable step's formation) fails (`Error::Unsupported`) when its rate
   of candidates overflows or passes a million per dyad (the draw would not end): coefficients too large for the
   nodes. That depends on the coefficients and the nodes, which change after `set_control`, so the step checks
-  it; the error comes before any change, and the network stays as it was. `PerNode` makes at most `u32::MAX`
+  it; the error comes before any change, and the network stays as it was. A linear predictor that could overflow
+  is refused earlier, when its coefficients or values come in
+  ([Terms and models](03-Terms-and-models.md)). `PerNode` makes at most `u32::MAX`
   proposals, and a separable step's formation chain makes none from a complete network (no dyad is left to
   form).
 - **Cloned** (`clone()`) to fork replicates from one compiled state: each copy is independent, and steps as

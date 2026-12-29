@@ -35,6 +35,11 @@ A spec's `blocks` add structural zeros outside its statistics. A compiled model 
 have no sum. A large negative finite coefficient does the job. `new` checks this, and `replace_population`
 checks it again on the new values.
 
+**A linear predictor that could overflow is refused** (`Error::PredictorOverflow`). No partial sum of η, in any
+order, is larger than the sum of its terms' magnitudes |θ × Δg|, so a model is refused when twice the sum of its
+terms' `eta_magnitude` is not finite. A powered difference (`absdiff`) can itself overflow. `new`, `set_coefs` and
+`replace_population` check it, without scanning the nodes.
+
 ## Inside: the `Term` trait
 
 Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
@@ -50,6 +55,7 @@ Everything below is crate-internal ([Code walkthrough](11-Code-walkthrough.md)).
 | `split()` | for a dyad-independent term: `Constant`, `Nodal` or `Dyadic` (where its part of η goes) |
 | `add_node_etas` | a nodal term's value at every node |
 | `eta_bound(attributes, coefs)` | for a term that can end in the remainder: an upper bound of its part of η, for thinning |
+| `eta_magnitude(attributes, coefs)` | an upper bound, over every dyad, of the sum of \|coefficient × change\|, for the overflow check; the default is for changes of at most 2 |
 
 `NetworkView` gives the term the degrees of the network the statistics are evaluated on (y, y ∪ y₀ or y ∩ y₀)
 and the attributes.

@@ -777,18 +777,17 @@ fn a_bound_beside_a_cancelling_intercept_is_kept() {
     assert_eq!(extreme.network().edges(), &start[..]);
 }
 
-/// A step of thinning on 32 nodes with `columns`, from the network `(0, 1)`:
-/// its result, and the network after it.
-fn thinning_step(
+/// A thinning model on 32 nodes with `columns`, on the network `(0, 1)`.
+fn compile_thinning(
     spec: &ModelSpec,
     coefs: &[f64],
     columns: Columns,
-) -> (Result<u32, Error>, Vec<Dyad>) {
+) -> Result<CompiledStergm, Error> {
     let control = Control {
         sampler: Sampler::Exact(Draw::Thinning),
         ..Control::default()
     };
-    let mut model = CompiledStergm::new(
+    CompiledStergm::new(
         ModelInput::new(spec, coefs),
         None,
         32,
@@ -796,13 +795,21 @@ fn thinning_step(
         [Dyad::new(0, 1)],
         control,
     )
-    .unwrap();
+}
+
+/// A step of [`compile_thinning`]'s model: its result, and the network after it.
+fn thinning_step(
+    spec: &ModelSpec,
+    coefs: &[f64],
+    columns: Columns,
+) -> (Result<u32, Error>, Vec<Dyad>) {
+    let mut model = compile_thinning(spec, coefs, columns).unwrap();
     let result = model.step(&mut Xoshiro256StarStar::seed_from_u64(5));
     (result, model.network().edges().to_vec())
 }
 
 /// Nodal values that overflow (1e308 times 4 minus 1e308 times 4) are refused
-/// with the network as it was; nodal values that are all -Inf empty it.
+/// by `new`; nodal values that are all -Inf empty the network.
 #[test]
 fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
     let spec = ModelSpec::new(
@@ -815,9 +822,8 @@ fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
             ("y".to_owned(), AttributeColumn::Values(vec![1e308; 32])),
         ]
     };
-    let (refused, network) = thinning_step(&spec, &[4.0, -4.0], columns());
-    assert!(matches!(refused, Err(Error::Unsupported(_))));
-    assert_eq!(network, [Dyad::new(0, 1)]);
+    let refused = compile_thinning(&spec, &[4.0, -4.0], columns());
+    assert_eq!(refused.unwrap_err(), Error::PredictorOverflow);
     let (drawn, network) = thinning_step(&spec, &[f64::NEG_INFINITY, 0.0], columns());
     assert!(drawn.is_ok() && network.is_empty());
 }
@@ -825,7 +831,7 @@ fn an_overflowing_nodal_value_is_refused_not_read_as_minus_infinity() {
 /// A numeric term with coefficient 0 plays no part, however large its
 /// statistic: `absdiff(x, pow = 2)` at 0 with x in {0, 1e200} draws the same
 /// edges, seed for seed, as with x in {0, 1}. With a nonzero coefficient, the
-/// overflow is refused with the network as it was, whatever the sign.
+/// overflow is refused by `new`, whatever the sign.
 #[test]
 fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
     let spec = ModelSpec::new(
@@ -844,12 +850,12 @@ fn a_numeric_term_is_skipped_at_zero_and_refused_when_it_overflows() {
     drawn.unwrap();
     assert_eq!(large, harmless);
     for coef in [-1.0, 1.0] {
-        let (refused, network) = thinning_step(&spec, &[coef], x(1e200));
-        assert!(
-            matches!(refused, Err(Error::Unsupported(_))),
+        let refused = compile_thinning(&spec, &[coef], x(1e200));
+        assert_eq!(
+            refused.unwrap_err(),
+            Error::PredictorOverflow,
             "coefficient {coef}"
         );
-        assert_eq!(network, [Dyad::new(0, 1)], "coefficient {coef}");
     }
     // a constant column of large values has no difference to overflow
     let constant = vec![("x".to_owned(), AttributeColumn::Values(vec![1e200; 32]))];
@@ -1264,6 +1270,156 @@ fn a_population_that_invalidates_a_structural_zero_changes_nothing() {
             assert_eq!(model.step(&mut a).unwrap(), untouched.step(&mut b).unwrap());
             assert_eq!(model.network().edges(), untouched.network().edges());
         }
+    }
+}
+
+/// `nodecov(x) + nodecov(y)`: at coefficients 4 and -4 on values of 1e308, its
+/// linear predictor overflows.
+fn covariates() -> ModelSpec {
+    ModelSpec::new(
+        vec![AttributeSpec::numeric("x"), AttributeSpec::numeric("y")],
+        vec![TermSpec::nodecov("x"), TermSpec::nodecov("y")],
+    )
+}
+
+/// The columns of [`covariates`] on 30 nodes, every value `value`.
+fn covariate_columns(value: f64) -> Columns {
+    ["x", "y"]
+        .map(|name| (name.to_owned(), AttributeColumn::Values(vec![value; 30])))
+        .into()
+}
+
+/// A model on 30 nodes and a few edges, stepped by `sampler`.
+fn compile_sampler(
+    sampler: Sampler,
+    formation: ModelInput<'_>,
+    persistence: Option<ModelInput<'_>>,
+    columns: Columns,
+) -> Result<CompiledStergm, Error> {
+    let control = Control {
+        sampler,
+        ..Control::default()
+    };
+    let edges = [Dyad::new(0, 1), Dyad::new(2, 3), Dyad::new(4, 5)];
+    CompiledStergm::new(formation, persistence, 30, columns, edges, control)
+}
+
+/// `change` is refused as an overflow, and `model` then steps as a copy that
+/// never saw it.
+fn assert_overflow_changes_nothing(
+    model: &mut CompiledStergm,
+    change: impl FnOnce(&mut CompiledStergm) -> Result<(), Error>,
+) {
+    let mut untouched = model.clone();
+    assert_eq!(change(model), Err(Error::PredictorOverflow));
+    assert_eq!(model.n_nodes(), untouched.n_nodes());
+    let (mut a, mut b) = (
+        Xoshiro256StarStar::seed_from_u64(5),
+        Xoshiro256StarStar::seed_from_u64(5),
+    );
+    for _ in 0..3 {
+        assert_eq!(model.step(&mut a).unwrap(), untouched.step(&mut b).unwrap());
+        assert_eq!(model.network().edges(), untouched.network().edges());
+    }
+}
+
+/// Coefficients whose linear predictor overflows are refused by `new` and by
+/// `set_coefs`, whatever the sampler.
+#[test]
+fn an_overflowing_predictor_is_refused_by_every_sampler() {
+    let groups = ModelSpec::new(
+        vec![AttributeSpec::categorical("group", &["A", "B", "C"])],
+        vec![TermSpec::nodefactor("group")],
+    );
+    let group_column = || -> Columns {
+        let codes = (0..30).map(|v| v % 3).collect();
+        vec![("group".to_owned(), AttributeColumn::Codes(codes))]
+    };
+    let four_edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges; 4]);
+    for (draw, spec, columns, large) in [
+        (Draw::Types, &groups, group_column(), &[1e308, 0.0, 0.0][..]),
+        (
+            Draw::Thinning,
+            &four_edges,
+            Vec::new(),
+            &[-1e308, -1e308, 1e308, 1e308],
+        ),
+    ] {
+        let sampler = Sampler::Exact(draw);
+        let refused = compile_sampler(sampler, ModelInput::new(spec, large), None, columns.clone());
+        assert_eq!(refused.unwrap_err(), Error::PredictorOverflow, "{draw:?}");
+        let zeros = vec![0.0; large.len()];
+        let mut model =
+            compile_sampler(sampler, ModelInput::new(spec, &zeros), None, columns).unwrap();
+        assert_overflow_changes_nothing(&mut model, |m| m.set_coefs(large, None));
+    }
+
+    let covariates = covariates();
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let (zeros, large): (&[f64], &[f64]) = (&[0.0, 0.0], &[4.0, -4.0]);
+    let columns = covariate_columns(1e308);
+    let chain = |coefs| {
+        let formation = ModelInput::new(&covariates, coefs);
+        compile_sampler(Sampler::Chain, formation, None, columns.clone())
+    };
+    assert_eq!(chain(large).unwrap_err(), Error::PredictorOverflow);
+    assert_overflow_changes_nothing(&mut chain(zeros).unwrap(), |m| m.set_coefs(large, None));
+    let separable = |coefs| {
+        let formation = ModelInput::new(&edges, &[-3.0]);
+        let persistence = Some(ModelInput::new(&covariates, coefs));
+        compile_sampler(Sampler::Separable, formation, persistence, columns.clone())
+    };
+    assert_eq!(separable(large).unwrap_err(), Error::PredictorOverflow);
+    assert_overflow_changes_nothing(&mut separable(zeros).unwrap(), |m| {
+        m.set_coefs(&[-3.0], Some(large))
+    });
+}
+
+/// Coefficients each accepted alone are refused when their magnitudes add to
+/// too much: ten `edges` terms at 4e307, of both signs.
+#[test]
+fn coefficients_that_overflow_only_together_are_refused() {
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges; 10]);
+    let compile = |coefs: &[f64]| {
+        let formation = ModelInput::new(&edges, coefs);
+        compile_sampler(Sampler::Exact(Draw::Thinning), formation, None, Vec::new())
+    };
+    let together = [[-4e307; 5], [4e307; 5]].concat();
+    for (k, &coef) in together.iter().enumerate() {
+        let mut alone = [0.0; 10];
+        alone[k] = coef;
+        compile(&alone).unwrap();
+    }
+    assert_eq!(compile(&together).unwrap_err(), Error::PredictorOverflow);
+}
+
+/// `replace_population` refuses values on which the coefficients' linear
+/// predictor overflows, and `set_coefs` checks on the values it accepted.
+#[test]
+fn an_overflowing_population_is_refused() {
+    let covariates = covariates();
+    let edges = ModelSpec::new(Vec::new(), vec![TermSpec::Edges]);
+    let (zeros, large): (&[f64], &[f64]) = (&[0.0, 0.0], &[4.0, -4.0]);
+    for sampler in [Sampler::Chain, Sampler::Separable] {
+        let separable = sampler == Sampler::Separable;
+        let compile = |coefs| {
+            let persistence = separable.then_some(ModelInput::new(&edges, &[1.0]));
+            let formation = ModelInput::new(&covariates, coefs);
+            compile_sampler(sampler, formation, persistence, covariate_columns(1.0)).unwrap()
+        };
+        let persistence = separable.then_some(&[1.0][..]);
+        assert_overflow_changes_nothing(&mut compile(large), |m| {
+            m.replace_population(30, covariate_columns(1e308), [])
+        });
+        let mut model = compile(zeros);
+        model
+            .replace_population(30, covariate_columns(1e308), [])
+            .unwrap();
+        assert_overflow_changes_nothing(&mut model, |m| m.set_coefs(large, persistence));
+        model
+            .replace_population(30, covariate_columns(1.0), [])
+            .unwrap();
+        model.set_coefs(large, persistence).unwrap();
     }
 }
 

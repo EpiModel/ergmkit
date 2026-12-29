@@ -11,7 +11,7 @@
 //! nodes: with fewer there is no dyad.
 
 use crate::calibration::{Calibration, CalibrationReport, Flows, Steps};
-use crate::compile::model::check_coefs;
+use crate::compile::model::{check_predictor_overflow, check_structural_zeros};
 use crate::engine::dyadindep::DrawCache;
 use crate::engine::{self, DiscordTnt, Stop, thinning};
 use crate::network::Network;
@@ -176,9 +176,10 @@ impl CompiledStergm {
     /// an attribute; a coefficient vector has the wrong length or a NaN or
     /// +Inf, or a -Inf on a statistic that an added edge can lower; an
     /// attribute is missing, unknown, given twice, of the wrong kind or
-    /// length, or has a code out of range or a value that is not finite; an
-    /// edge is outside the network, joins a node to itself or is given twice;
-    /// or `control` is invalid or does not fit the model (see
+    /// length, or has a code out of range or a value that is not finite; a
+    /// linear predictor could overflow ([`Error::PredictorOverflow`]); an edge
+    /// is outside the network, joins a node to itself or is given twice; or
+    /// `control` is invalid or does not fit the model (see
     /// [`set_control`](Self::set_control)).
     pub fn new(
         formation: ModelInput<'_>,
@@ -205,7 +206,8 @@ impl CompiledStergm {
         let formation_values = formation.spec.model_coefs(formation.coefs)?;
         let coefs = model.coefs(&formation_values, persistence_values.as_deref())?;
         for (side, side_coefs) in model.models().zip(coefs.each()) {
-            check_coefs(side, &attributes, side_coefs)?;
+            check_structural_zeros(side, &attributes, side_coefs)?;
+            check_predictor_overflow(side, &attributes, side_coefs)?;
         }
         let dynamic_network = DynamicNetwork::of(network);
         let parts = StergmEtaParts::new(&model, &coefs, &attributes);
@@ -278,8 +280,9 @@ impl CompiledStergm {
     ///
     /// # Errors
     ///
-    /// If their numbers differ from the specs', one is NaN or +Inf, or which
-    /// ones are -Inf changed (then nothing changes).
+    /// If their numbers differ from the specs', one is NaN or +Inf, which
+    /// ones are -Inf changed, or a linear predictor could overflow
+    /// ([`Error::PredictorOverflow`]). Then nothing changes.
     pub fn set_coefs(
         &mut self,
         formation: &[f64],
@@ -309,6 +312,9 @@ impl CompiledStergm {
                 "compiled model: the structural zeros (-Inf coefficients) are fixed",
             ));
         }
+        for (side, side_coefs) in self.model.models().zip(coefs.each()) {
+            check_predictor_overflow(side, &self.attributes, side_coefs)?;
+        }
         for ((p, m), c) in self.parts.each_with(&self.model).zip(coefs.each()) {
             p.set_coefs(m, &self.attributes, c);
         }
@@ -329,7 +335,8 @@ impl CompiledStergm {
     /// a value that is not finite; an edge is outside the network, joins a
     /// node to itself or is given twice; or the new values let an added edge
     /// lower a statistic with a -Inf coefficient
-    /// ([`Error::StructuralZero`]). Then nothing changes.
+    /// ([`Error::StructuralZero`]) or a linear predictor overflow
+    /// ([`Error::PredictorOverflow`]). Then nothing changes.
     pub fn replace_population(
         &mut self,
         n_nodes: u32,
@@ -345,7 +352,8 @@ impl CompiledStergm {
         )?;
         let parts = std::iter::once(self.parts.formation()).chain(self.parts.persistence());
         for (side, side_parts) in self.model.models().zip(parts) {
-            check_coefs(side, &attributes, side_parts.coefs())?;
+            check_structural_zeros(side, &attributes, side_parts.coefs())?;
+            check_predictor_overflow(side, &attributes, side_parts.coefs())?;
         }
         self.attributes = attributes;
         for (p, m) in self.parts.each_with(&self.model) {
@@ -371,8 +379,8 @@ impl CompiledStergm {
     /// exactly) can, on what [`set_control`](Self::set_control) cannot check
     /// because it depends on the coefficients and the nodes, which change
     /// after it: its rate of candidates overflows, or is far too large for the
-    /// draw to end (a million per dyad), or its node weights are not valid
-    /// (the coefficients, with the nodal values, are too large):
+    /// draw to end (a million per dyad), or a finite nodal value gives a scaled
+    /// weight below the smallest positive normal number (values too far apart):
     /// [`Error::Unsupported`]. The error comes before any change, so the
     /// network is left as it was.
     pub fn step(&mut self, rng: &mut (impl Rng + ?Sized)) -> Result<u32, Error> {

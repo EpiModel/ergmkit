@@ -74,6 +74,9 @@ pub enum Error {
         /// Zero-based index of the coefficient.
         index: usize,
     },
+    /// Coefficients, or coefficients times attribute values, so large that a
+    /// linear predictor could overflow.
+    PredictorOverflow,
     /// Persistence coefficients for a model without persistence, or the reverse.
     PersistenceMismatch,
     /// An exact draw needs a dyad-independent model.
@@ -140,6 +143,10 @@ impl fmt::Display for Error {
             Self::StructuralZero { index } => write!(
                 f,
                 "coefficient at index {index} (0 is first) is -Inf on a statistic that an added edge can lower: use a large negative finite coefficient instead"
+            ),
+            Self::PredictorOverflow => write!(
+                f,
+                "the linear predictor could overflow: coefficients, or coefficients times attribute values, are too large"
             ),
             Self::PersistenceMismatch => {
                 write!(

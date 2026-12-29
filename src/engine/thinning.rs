@@ -89,16 +89,18 @@ pub(crate) fn draw_dyadindep_thinned(
 /// `model`, by Poisson thinning on its `parts` (see the module docs). Returns
 /// the number of candidate pairs drawn.
 ///
+/// The coefficients must have passed
+/// [`check_predictor_overflow`](crate::compile::model::check_predictor_overflow)
+/// on `attributes`: no sum here is checked for overflow.
+///
 /// # Errors
 ///
 /// If a term has no [`Split`](crate::compile::term::Split) (a dyad-dependent
-/// term); if a numeric term's statistic times its coefficient overflows, or a
-/// part of the predictor overflowed to NaN; if the coefficients
-/// are so large that the rate of candidates overflows or passes
-/// [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal values so far apart that
-/// a node's scaled weight is subnormal or 0 (both include coefficients so large
-/// that the sums' rounding error, added to the bound, makes the rate too
-/// large). `network` is then left as it was.
+/// term); if the coefficients are so large that the rate of candidates
+/// overflows or passes [`MAX_CANDIDATES_PER_DYAD`] per dyad, or the nodal
+/// values so far apart that a node's scaled weight is subnormal or 0 (both
+/// include coefficients so large that the sums' rounding error, added to the
+/// bound, makes the rate too large). `network` is then left as it was.
 #[allow(clippy::many_single_char_names)] // the module docs' notation
 pub(crate) fn draw_thinned(
     network: &mut Network,
@@ -111,14 +113,6 @@ pub(crate) fn draw_thinned(
         return Err(Error::NotDyadIndependent);
     }
     let coefs = parts.coefs();
-    if !model
-        .terms_with_ranges()
-        .all(|(term, range)| term.is_representable(attributes, &coefs.values()[range]))
-    {
-        return Err(Error::Unsupported(
-            "thinning: a numeric term's statistic times its coefficient may overflow",
-        ));
-    }
     // the bound of T + r: the table's largest cell, and the remainder's bounds
     let table = parts.table();
     let mut bound = if table.is_empty() {
@@ -132,12 +126,6 @@ pub(crate) fn draw_thinned(
     let n = network.n_nodes();
     let constant = parts.constant();
     let nodal = parts.nodal();
-    // f64::max skips NaN, so a part that overflowed to NaN is refused here
-    if constant.is_nan() || bound.is_nan() || nodal.iter().chain(table).any(|x| x.is_nan()) {
-        return Err(Error::Unsupported(
-            "thinning: the linear predictor overflows (coefficients times attributes too large)",
-        ));
-    }
     if n < 2 || constant == f64::NEG_INFINITY || bound == f64::NEG_INFINITY {
         network.clear();
         return Ok(0);
@@ -147,11 +135,6 @@ pub(crate) fn draw_thinned(
     if max_nodal == f64::NEG_INFINITY {
         network.clear();
         return Ok(0);
-    }
-    if max_nodal == f64::INFINITY {
-        return Err(Error::Unsupported(
-            "thinning: the node weights are not valid",
-        ));
     }
     // the largest nodal value gets weight 1; a finite one below normal is refused
     let node_weights: Vec<f64> = nodal.iter().map(|&a| (a - max_nodal).exp()).collect();
