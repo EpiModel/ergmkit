@@ -202,23 +202,73 @@ fn two_nodes() -> CompiledStergm {
     .unwrap()
 }
 
-/// 1, 2 and 3 proposals against 7: the even number ends where it started, so
-/// the middle candidate fails and the threshold is above it.
-#[test]
-fn a_pass_below_a_failure_is_not_the_threshold() {
+/// The generator after `sets` sets of 4 steps of [`two_nodes`] at `per_node`.
+fn after_sets(sets: u32, per_node: f64) -> Xoshiro256StarStar {
+    let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+    for _ in 0..4 * sets {
+        let mut model = two_nodes();
+        let mut control = model.control();
+        control.stop = StopControl::PerNode(per_node);
+        model.set_control(control).unwrap();
+        model.step(&mut rng).unwrap();
+    }
+    rng
+}
+
+/// A calibration of [`two_nodes`] with 4 replicates, and its generator after.
+fn calibrate_two_nodes(
+    ladder: &[f64],
+    reference: f64,
+    safety: f64,
+) -> (CalibrationReport, Xoshiro256StarStar) {
     let calibration = Calibration {
-        ladder: vec![0.5, 1.0, 1.5],
-        reference: 3.5,
+        ladder: ladder.to_vec(),
+        reference,
         replicates: 4,
-        safety: 1.0,
+        safety,
         ..Calibration::default()
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
     let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
-    let passes: Vec<bool> = report.candidates.iter().map(|c| c.passes).collect();
-    assert_eq!(passes, [true, false, true], "{report:?}");
+    (report, rng)
+}
+
+/// 1, 2 and 3 proposals against 7: the even number ends where it started, so
+/// the middle candidate fails on both sets and the threshold is above it.
+#[test]
+fn a_failure_confirmed_above_moves_the_threshold_up() {
+    let (report, rng) = calibrate_two_nodes(&[0.5, 1.0, 1.5], 3.5, 1.0);
+    let judged: Vec<(bool, Option<bool>)> = report
+        .candidates
+        .iter()
+        .map(|c| (c.passes, c.passes_retest))
+        .collect();
+    assert_eq!(
+        judged,
+        [(true, None), (false, Some(false)), (true, None)],
+        "{report:?}"
+    );
     assert_eq!(report.threshold, Some(1.5));
     assert_eq!(report.per_node, Some(1.5));
+    assert_eq!(rng, after_sets(2, 3.5));
+    #[cfg(feature = "serde")]
+    {
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["candidates"][1]["passes_retest"], false);
+    }
+
+    // without a candidate above it, there is no threshold
+    let (report, _) = calibrate_two_nodes(&[0.5, 1.0], 3.5, 1.0);
+    assert_eq!(report.candidates[1].passes_retest, Some(false));
+    assert_eq!((report.threshold, report.per_node), (None, None));
+}
+
+#[test]
+fn without_a_failure_above_there_is_one_set() {
+    let (report, rng) = calibrate_two_nodes(&[0.5, 1.5], 3.5, 1.0);
+    assert!(report.candidates.iter().all(|c| c.passes_retest.is_none()));
+    assert_eq!(report.per_node, Some(0.5));
+    assert_eq!(rng, after_sets(1, 3.5));
 }
 
 /// The safety factor's products are read between the candidates: 0.9 makes 2
@@ -265,16 +315,8 @@ fn a_product_with_the_reference_count_is_as_good_as_the_reference() {
 /// reference: none is taken for another.
 #[test]
 fn close_numbers_are_not_taken_for_one_another() {
-    let decide = |ladder: &[f64], reference: f64, safety: f64| {
-        let calibration = Calibration {
-            ladder: ladder.to_vec(),
-            reference,
-            replicates: 4,
-            safety,
-            ..Calibration::default()
-        };
-        let mut rng = Xoshiro256StarStar::seed_from_u64(8);
-        let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
+    let decide = |ladder: &[f64], reference, safety| {
+        let (report, _) = calibrate_two_nodes(ladder, reference, safety);
         (report.threshold, report.per_node)
     };
     // 2 proposals, which fail, and 3
@@ -311,6 +353,7 @@ fn reading_the_products_leaves_the_ladder_as_it_was() {
         assert!(ladder.products.is_empty(), "{:?}", ladder.products);
         assert_eq!(with_products.candidates, ladder.candidates);
         assert_eq!(with_products.flows, ladder.flows);
+        assert!(ladder.candidates.iter().all(|c| c.passes_retest.is_none()));
         assert_eq!(products_rng, ladder_rng);
     }
 }

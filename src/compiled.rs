@@ -401,8 +401,9 @@ impl CompiledStergm {
     /// the current state, which does not change: the model should be at
     /// equilibrium, on the network of its fit for instance. Each of the
     /// `replicates` steps runs the reference's number of proposals, and is read
-    /// on the way after each candidate's number, and after that number times the
-    /// safety factor: about `replicates * reference` proposals per node.
+    /// on the way after each candidate's number, and after that number times
+    /// the safety factor: about `replicates * reference` proposals per node,
+    /// twice that when a failure above the initial recommendation is retested.
     ///
     /// # Errors
     ///
