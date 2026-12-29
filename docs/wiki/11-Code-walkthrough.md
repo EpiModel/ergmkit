@@ -189,6 +189,8 @@ A calibration steps copies of the model many times from its current state and co
   reference, the replicates, the margin, alpha and the safety factor; with the `serde` feature it reads from
   JSON), returns a `CalibrationReport`:
   - `Calibration::validate` in *src/calibration.rs*: the settings' ranges;
+  - refuses a candidate that makes as many proposals as the reference on this network
+    (`stop::proposals_of`);
   - refuses a sampler without proposals: an exact draw, or a separable step whose formation model
     `thinning::can_draw`;
   - `Flows::of` in *src/calibration.rs*: one flow for each statistic of the formation spec, then one for
@@ -198,9 +200,11 @@ A calibration steps copies of the model many times from its current state and co
   - `Steps`: the compiled model's state and step (its `DynamicNetwork`, parts, attributes and proposal, chain
     or separable), handed to `Calibration::run`.
 - `Calibration::run` in *src/calibration.rs*:
-  - the checkpoints: each candidate c of the ladder as round(c × n) proposals, and `Stop::new(Fixed(...))`
-    for the reference's number;
-  - `replicates` times, `Steps::replicate`:
+  - the checkpoints: the numbers of proposals of `Calibration::readings` (the ladder's, and each candidate
+    times the safety factor where that is read; `stop::proposals_of`, round(c × n), as the stopping rule
+    `PerNode(c)` makes them), and `Stop::new(Fixed(...))` for the reference's number. `readings` resolves
+    each product once, and keeps what each candidate would recommend;
+  - `Calibration::tally`: `replicates` times, `Steps::replicate`:
     - a clone of the `DynamicNetwork`, stepped with the model's sampler (`step_chain_observed` or
       `step_separable_observed`) with the reference's proposals: the compiled model's own network never
       moves;
@@ -208,12 +212,19 @@ A calibration steps copies of the model many times from its current state and co
       degrees, each edge formed (in y₁, not in y₀) is added one at a time, summing `Model::add_change` of the
       formation model (y₀ → y₀ ∪ y₁); then from y₀'s degrees again, each edge dissolved is removed, summing
       the persistence model's (y₀ ∩ y₁ → y₀). Block statistics are left out;
-  - `Tally::add`: the reference's flows, each candidate's, and each candidate's differences with the
-    reference, into `Moments` (Welford's running means and variances). In the separable step the candidates
-    take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
-  - `Calibration::report`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested (`needed`
-    replicates: its interval must take at most a third of the margin); per candidate and flow, the interval of
-    the paired difference relative to the reference's mean; the threshold: the first candidate that passes.
+    - `Tally::add`: the reference's flows, each candidate's, and each candidate's differences with the
+      reference, into `Moments` (Welford's running means and variances). In the separable step the candidates
+      take the reference's dissolutions: persistence is drawn after the formation chain, whatever its length;
+  - `Calibration::report`, on the moments:
+    - `Calibration::compare`: z = `math::normal_upper_quantile(alpha)`; per flow, whether it is tested
+      (`needed` replicates: its interval must take at most a third of the margin); per candidate and flow, the
+      interval of the paired difference relative to the reference's mean;
+    - the rows split into the report's `candidates` and `products`;
+    - `CalibrationReport::decide`: the threshold, the smallest candidate from which every number up to what
+      it would recommend passes; the recommendation, the one `readings` kept for it;
+  - `CalibrationReport::retest`: if a number above the initial recommendation failed, a second `tally` read
+    at those numbers and their `compare`; each is judged on the flows the first set tested, then `decide`
+    runs again.
 
 ## 5. Adding a term, and the tests
 
