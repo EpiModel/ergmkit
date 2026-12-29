@@ -205,9 +205,8 @@ impl TergmStop {
         if control.add.is_nan() || control.add < 0.0 {
             return Err(Error::InvalidControl("add must be >= 0"));
         }
-        // Pr(Z > z) > pval <=> z < critical_z, with critical_z found once by
-        // bisection; the tail itself only near critical_z, so that the
-        // decisions are reproducible bit for bit
+        // Pr(Z > z) > pval <=> z < critical_z, found once here: near it, `after` takes
+        // the tail itself, so that the decisions are reproducible bit for bit
         let critical_z = normal_upper_quantile(control.pval);
         Ok(Self {
             control,

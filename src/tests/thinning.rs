@@ -7,7 +7,7 @@
 use crate::compile::term::{
     AbsDiff, DegRange, Edges, NodeCov, NodeFactor, NodeMatch, NodeMix, Term,
 };
-use crate::engine::dyadindep::draw_dyadindep;
+use crate::engine::dyadindep::{DrawCache, draw_dyadindep};
 use crate::engine::thinning::draw_dyadindep_thinned;
 use crate::network::Network;
 use crate::{Attributes, Coefs, Dyad, Error, Model};
@@ -165,7 +165,15 @@ fn same_as_the_draw_by_types() {
     let mut by_types = Vec::new();
     let mut thinned = Vec::new();
     for _ in 0..draws {
-        draw_dyadindep(&mut network, &model, &coefs, &attributes, &mut rng).unwrap();
+        draw_dyadindep(
+            &mut network,
+            &model,
+            &coefs,
+            &attributes,
+            &mut rng,
+            &mut DrawCache::default(),
+        )
+        .unwrap();
         by_types.push(stats(&network));
         draw_dyadindep_thinned(&mut network, &model, &coefs, &attributes, &mut rng).unwrap();
         thinned.push(stats(&network));
@@ -200,7 +208,14 @@ fn the_draw_by_types_refuses_numeric_terms() {
     let mut network = Network::new(4);
     let mut rng = Xoshiro256StarStar::seed_from_u64(1);
     assert_eq!(
-        draw_dyadindep(&mut network, &model, &coefs, &attributes, &mut rng),
+        draw_dyadindep(
+            &mut network,
+            &model,
+            &coefs,
+            &attributes,
+            &mut rng,
+            &mut DrawCache::default(),
+        ),
         Err(Error::NumericAttributes)
     );
     assert!(draw_dyadindep_thinned(&mut network, &model, &coefs, &attributes, &mut rng).is_ok());
@@ -223,7 +238,14 @@ fn the_draw_by_types_refuses_more_than_2048_codes() {
         let coefs = Coefs::new(&model, &[-1.0, 0.5, 0.5]).unwrap();
         let mut network = Network::from_edges(3, [Dyad::new(0, 1)]);
         let mut rng = Xoshiro256StarStar::seed_from_u64(1);
-        let result = draw_dyadindep(&mut network, &model, &coefs, &attributes, &mut rng);
+        let result = draw_dyadindep(
+            &mut network,
+            &model,
+            &coefs,
+            &attributes,
+            &mut rng,
+            &mut DrawCache::default(),
+        );
         (result, network)
     };
     let (refused, network) = draw([32, 65]);
@@ -269,8 +291,8 @@ fn a_huge_candidate_rate_is_refused() {
 
 /// A numeric nodal term with a -Inf coefficient: a dyad whose two values sum to
 /// anything but 0 is never an edge, the others are edges at the rate of the
-/// other terms (here, edges alone). Thinning once drew no edge at all here: the
-/// term's -Inf times a value of 0 made the node weights NaN.
+/// other terms (here, edges alone). The term's -Inf times a value of 0 must not
+/// make the node weights NaN.
 #[test]
 fn numeric_structural_zero() {
     let n = 60u32;

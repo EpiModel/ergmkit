@@ -516,9 +516,8 @@ impl ModelSpec {
                 TermSpec::NodeCov { attr } => self.numeric(attr)?,
                 TermSpec::AbsDiff { attr, pow } => {
                     self.numeric(attr)?;
-                    // a negative power makes equal values an infinite
-                    // statistic: |0|^pow = +Inf, and NaN where its coefficient
-                    // is 0
+                    // a negative power makes |0|^pow +Inf: equal values would give an
+                    // infinite statistic, and NaN where its coefficient is 0
                     if !(pow.is_finite() && *pow >= 0.0) {
                         return Err(invalid(format!(
                             "absdiff(`{attr}`): pow {pow}, not a finite number of 0 or more"

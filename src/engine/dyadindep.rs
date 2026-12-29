@@ -8,14 +8,19 @@
 //! skips over its dyads. Cost: `O(n_nodes + n_types^2 + n_edges)`, one random
 //! number per edge plus one per draw.
 //!
+//! The dyads of all pairs of types, one after the other, form a Bernoulli
+//! sequence: a dyad is an edge when an Exp(1) variable falls in its slot, as
+//! wide as its pair's hazard. An exponential either ends in a pair of types (an
+//! edge, then a fresh exponential) or carries over to the next pair minus that
+//! pair's total hazard (memoryless).
+//!
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
 //! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
-//! [`draw_dyadindep_cached`] for `Draw::Types` (the test-only
-//! `draw_dyadindep` draws without one). The edges statistic is 1 at every dyad,
-//! so the cache also keeps eta without the edges term: a new edges coefficient
-//! is added to it, and any other change of the coefficients resets the cache.
-//! Every draw adds the edges term last, so a cached draw is the same as one
-//! without the cache.
+//! [`draw_dyadindep`] for `Draw::Types`. The edges statistic is 1 at every
+//! dyad, so the cache also keeps eta without the edges term: a new edges
+//! coefficient is added to it, and any other change of the coefficients resets
+//! the cache. Every draw adds the edges term last, so a draw with a used cache
+//! is the same as with a new one.
 
 use crate::compile::pair::NodePair;
 use crate::compile::term::{AnyTerm, Term};
@@ -321,46 +326,19 @@ pub(crate) fn can_draw(model: &Model, attributes: &Attributes) -> Result<(), Err
 
 /// Replaces the edges of `network` with an exact draw from the dyad-independent
 /// `model` with `coefs`; `attributes` has the network's nodes. Degrees stay up
-/// to date if tracked. Returns the number of node types.
+/// to date if tracked. Keeps the hazards in `cache` for the next draws.
+/// Returns the number of node types.
 ///
 /// # Errors
 ///
-/// As [`can_draw`].
-#[cfg(test)]
+/// As [`can_draw`]. `network` is then left as it was.
 pub(crate) fn draw_dyadindep(
     network: &mut Network,
     model: &Model,
     coefs: &Coefs,
     attributes: &Attributes,
     rng: &mut (impl Rng + ?Sized),
-) -> Result<u32, Error> {
-    draw(network, model, coefs, attributes, rng, None)
-}
-
-/// `draw_dyadindep` with the hazards of `cache`, updated for the next draws.
-///
-/// # Errors
-///
-/// As [`can_draw`]. `network` is then left as it was.
-pub(crate) fn draw_dyadindep_cached(
-    network: &mut Network,
-    model: &Model,
-    coefs: &Coefs,
-    attributes: &Attributes,
-    rng: &mut (impl Rng + ?Sized),
     cache: &mut DrawCache,
-) -> Result<u32, Error> {
-    draw(network, model, coefs, attributes, rng, Some(cache))
-}
-
-#[allow(clippy::many_single_char_names)] // the notation of the walk
-fn draw(
-    network: &mut Network,
-    model: &Model,
-    coefs: &Coefs,
-    attributes: &Attributes,
-    rng: &mut (impl Rng + ?Sized),
-    cache: Option<&mut DrawCache>,
 ) -> Result<u32, Error> {
     can_draw(model, attributes)?;
     let types = Types::of(attributes, model)?;
@@ -370,7 +348,7 @@ fn draw(
     // an eta that does not depend on it
     let mut other_coefs = coefs.values().to_vec();
     let edges_coef = edges_position(model).map_or(0.0, |k| std::mem::take(&mut other_coefs[k]));
-    let mut table = cache.map(|c| c.prepare(edges_coef, &other_coefs, &types.radix, types.n_codes));
+    let table = cache.prepare(edges_coef, &other_coefs, &types.radix, types.n_codes);
 
     // the change statistics of a pair of types: at a dyad between nodes with
     // the attributes of a member of each
@@ -378,10 +356,8 @@ fn draw(
     let mut changes = vec![0.0; model.len()];
     let mut hazard_of = |a: usize, b: usize| {
         let (code_a, code_b) = (types.codes[a], types.codes[b]);
-        let (kept_hazard, kept_eta) = table.as_deref().map_or((f64::NAN, f64::NAN), |t| {
-            let cell = t.cell(code_a, code_b);
-            (t.hazards[cell], t.etas_without_edges[cell])
-        });
+        let cell = table.cell(code_a, code_b);
+        let (kept_hazard, kept_eta) = (table.hazards[cell], table.etas_without_edges[cell]);
         if !kept_hazard.is_nan() {
             return kept_hazard;
         }
@@ -392,58 +368,55 @@ fn draw(
             let eta = eta_from(0.0, &changes, &other_coefs);
             changes.fill(0.0);
             #[cfg(test)]
-            if let Some(t) = table.as_deref_mut() {
-                t.n_evaluations += 1;
+            {
+                table.n_evaluations += 1;
             }
             eta
         } else {
             kept_eta
         };
-        let h = log1p_exp(eta_from(eta_without_edges, &[1.0], &[edges_coef]));
-        if let Some(t) = table.as_deref_mut() {
-            for cell in [t.cell(code_a, code_b), t.cell(code_b, code_a)] {
-                t.hazards[cell] = h;
-                t.etas_without_edges[cell] = eta_without_edges;
-            }
+        let hazard = log1p_exp(eta_from(eta_without_edges, &[1.0], &[edges_coef]));
+        for cell in [table.cell(code_a, code_b), table.cell(code_b, code_a)] {
+            table.hazards[cell] = hazard;
+            table.etas_without_edges[cell] = eta_without_edges;
         }
-        h
+        hazard
     };
 
-    // The dyads of all pairs of types, one after the other, form a Bernoulli
-    // sequence: dyad k is an edge when an Exp(1) variable falls in its slot of
-    // width h_k. An exponential either ends in a pair of types (an edge, then
-    // a fresh exponential) or carries over to the next pair minus that pair's
-    // total hazard (memoryless).
-    let mut e: f64 = rng.sample(Exp1);
+    // the module docs' walk over the pairs' dyads
+    let mut exponential: f64 = rng.sample(Exp1);
     for a in 0..n_types {
-        let mem_a = types.members(a);
-        let size_a = mem_a.len() as u64;
+        let members_a = types.members(a);
+        let size_a = members_a.len() as u64;
         for b in a..n_types {
-            let mem_b = types.members(b);
-            let size_b = mem_b.len() as u64;
+            let members_b = types.members(b);
+            let size_b = members_b.len() as u64;
             let n_dyads = types.pair_dyads(a, b);
             if n_dyads == 0 {
                 continue;
             }
-            let h = hazard_of(a, b);
-            if h == 0.0 {
+            let hazard = hazard_of(a, b);
+            if hazard == 0.0 {
                 continue;
             }
             let mut k = 0;
-            while e < (n_dyads - k) as f64 * h {
-                // at most the pair's last dyad, whatever the rounding of e / h
-                k += ((e / h) as u64).min(n_dyads - k - 1);
+            while exponential < (n_dyads - k) as f64 * hazard {
+                // at most the pair's last dyad, whatever the rounding of the quotient
+                k += ((exponential / hazard) as u64).min(n_dyads - k - 1);
                 let dyad = if a == b {
                     let (r, c) = triangle_pair(k, size_a);
-                    Dyad::new(mem_a[r as usize], mem_a[c as usize])
+                    Dyad::new(members_a[r as usize], members_a[c as usize])
                 } else {
-                    Dyad::new(mem_a[(k / size_b) as usize], mem_b[(k % size_b) as usize])
+                    Dyad::new(
+                        members_a[(k / size_b) as usize],
+                        members_b[(k % size_b) as usize],
+                    )
                 };
                 network.insert(dyad);
                 k += 1;
-                e = rng.sample(Exp1);
+                exponential = rng.sample(Exp1);
             }
-            e -= (n_dyads - k) as f64 * h;
+            exponential -= (n_dyads - k) as f64 * hazard;
         }
     }
     Ok(n_types as u32)

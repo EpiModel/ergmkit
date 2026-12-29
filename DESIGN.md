@@ -29,6 +29,7 @@ other short name that outlives a few lines is an abbreviation, and takes a full 
 | `alpha` | α, the calibration's significance level, for each one-sided test | `Calibration::alpha` |
 | `delta` | δ, the calibration's margin in a flow's own units: `margin` times the reference's mean | `Calibration::report` (`calibration.rs`) |
 | `pval` | tergm's `MCMC.burnin.pval`: tergm's stopping rule passes its test once Pr(Z > z) > pval, Z standard normal and z the weighted mean of the discord set's growth over its standard error | `TergmControl::pval`, `TergmStop` (`engine/stop.rs`) |
+| `si`, `si2`, `sw`, `sw2` | the decayed sums of tergm's stopping rule, named as in its `MCMCDyn.c`: of the increments of the discord set, of their squares, of the weights and of the squared weights | `TergmStop` (`engine/stop.rs`) |
 | `flow` | what a step's formations, or its dissolutions, change a statistic by: a formation statistic's change from y0 to y0 \| y1, or a persistence statistic's (a formation statistic's, without a persistence model) from y0 & y1 to y0. EpiModel's word: its `si.flow` is a step's number of infections, as the `edges` flows are a step's numbers of formations and dissolutions; other statistics weigh them otherwise (`nodecov` sums an attribute over their ends, `isolates` gives 0 or less) | `Flow`, `CalibrationReport::flows` (`calibration.rs`) |
 | `sd` | a standard deviation, R's `sd()` | `Flow::sd` (`calibration.rs`) |
 | `m2` | M2, Welford's running sum of squared deviations from the mean: the sample variance is M2 / (n − 1) | `Moments` (`calibration.rs`) |

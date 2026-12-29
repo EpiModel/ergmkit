@@ -671,7 +671,7 @@ fn a_population_without_attributes() {
 /// A separable step from a complete network, formation by MCMC: y0 has no
 /// non-edge, so the formation chain makes no proposal and the step only
 /// dissolves. With a -Inf persistence coefficient (every edge dissolves), the
-/// acceptance of a proposal there was once NaN, a panic.
+/// acceptance of a proposal there would be NaN.
 #[test]
 fn a_separable_step_from_a_complete_network_only_dissolves() {
     let formation = ModelSpec::new(Vec::new(), vec![TermSpec::Edges, TermSpec::Concurrent]);

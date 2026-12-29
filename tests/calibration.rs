@@ -350,9 +350,8 @@ fn each_candidate_is_the_start_of_the_reference_step() {
     let report = model(Sampler::Chain, true)
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(9))
         .unwrap();
-    // the replicates take the random numbers in turn, each the reference's
-    // step: a candidate's replicate is a step at its own number from the
-    // same random numbers
+    // the replicates run in turn on one RNG, each the reference's step: a candidate's is
+    // a step at its own number of proposals from the same random numbers
     let mut replay = Xoshiro256StarStar::seed_from_u64(9);
     let first = replay.clone();
     let reference = [step_flows(4.0, &mut replay), step_flows(4.0, &mut replay)];
