@@ -1312,7 +1312,8 @@ fn calibration_settings_and_reports_as_json() {
         .calibrate(&calibration, &mut Xoshiro256StarStar::seed_from_u64(1))
         .unwrap();
     let json: serde_json::Value = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["candidates"].as_array().unwrap().len(), 2);
+    // the ladder's numbers, and 2
+    assert_eq!(json["candidates"].as_array().unwrap().len(), 3);
     assert_eq!(json["candidates"][0]["per_node"], 0.5);
     // without a persistence model, the formation spec's 5 statistics count
     // both the formations and the dissolutions

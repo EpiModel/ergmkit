@@ -210,6 +210,7 @@ fn a_pass_below_a_failure_is_not_the_threshold() {
         ladder: vec![0.5, 1.0, 1.5],
         reference: 3.5,
         replicates: 4,
+        safety: 1.0,
         ..Calibration::default()
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
@@ -217,32 +218,83 @@ fn a_pass_below_a_failure_is_not_the_threshold() {
     let passes: Vec<bool> = report.candidates.iter().map(|c| c.passes).collect();
     assert_eq!(passes, [true, false, true], "{report:?}");
     assert_eq!(report.threshold, Some(1.5));
-    assert_eq!(report.per_node, Some(3.5));
-    // 1.5 per node times the safety factor, 2, would exceed the reference
-    let short = Calibration {
-        reference: 2.5,
-        ..calibration
-    };
-    assert!(matches!(
-        two_nodes().calibrate(&short, &mut rng),
-        Err(Error::InvalidControl(_))
-    ));
+    assert_eq!(report.per_node, Some(1.5));
 }
 
-/// 1, 1 and 3 proposals all end as the reference's 7 do, and 1.5 is the first
-/// number measured at least twice the threshold.
+/// The safety factor's products are read between the candidates: 0.9 makes 2
+/// proposals and fails, so 0.5 is not the threshold.
 #[test]
-fn the_recommendation_is_the_next_number_measured() {
+fn a_failing_product_moves_the_threshold_up() {
     let calibration = Calibration {
-        ladder: vec![0.5, 0.6, 1.5],
+        ladder: vec![0.5, 1.5],
         reference: 3.5,
         replicates: 4,
+        safety: 1.8,
         ..Calibration::default()
     };
     let mut rng = Xoshiro256StarStar::seed_from_u64(8);
     let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
-    assert_eq!(report.threshold, Some(0.5), "{report:?}");
-    assert_eq!(report.per_node, Some(1.5));
+    let read: Vec<(f64, bool)> = report
+        .candidates
+        .iter()
+        .map(|c| (c.per_node, c.passes))
+        .collect();
+    assert_eq!(
+        read,
+        [(0.5, true), (0.9, false), (1.5, true), (1.5 * 1.8, true)]
+    );
+    assert_eq!(report.threshold, Some(1.5));
+    assert_eq!(report.per_node, Some(1.5 * 1.8));
+}
+
+/// 2.4 per node makes the reference's 5 proposals: it is recommended without
+/// being read.
+#[test]
+fn a_product_with_the_reference_count_is_as_good_as_the_reference() {
+    let calibration = Calibration {
+        ladder: vec![1.5],
+        reference: 2.5,
+        replicates: 4,
+        safety: 1.6,
+        ..Calibration::default()
+    };
+    let mut rng = Xoshiro256StarStar::seed_from_u64(8);
+    let report = two_nodes().calibrate(&calibration, &mut rng).unwrap();
+    assert_eq!(report.candidates.len(), 1, "{report:?}");
+    assert_eq!(report.threshold, Some(1.5));
+    assert_eq!(report.per_node, Some(1.5 * 1.6));
+}
+
+#[test]
+fn reading_the_products_leaves_the_ladder_as_it_was() {
+    for sampler in [Sampler::Chain, Sampler::Separable] {
+        let calibrate = |safety: f64| {
+            let calibration = Calibration {
+                ladder: vec![0.5, 2.0],
+                reference: 8.0,
+                replicates: 20,
+                safety,
+                ..Calibration::default()
+            };
+            let mut rng = Xoshiro256StarStar::seed_from_u64(10);
+            let report = model(sampler, true)
+                .calibrate(&calibration, &mut rng)
+                .unwrap();
+            (report, rng)
+        };
+        // a safety factor of 1 adds no number, 3 adds 1.5 and 6
+        let (ladder, ladder_rng) = calibrate(1.0);
+        let (with_products, products_rng) = calibrate(3.0);
+        assert_eq!(with_products.candidates.len(), 4);
+        assert_eq!(with_products.flows, ladder.flows);
+        assert_eq!(products_rng, ladder_rng);
+        let at_ladder: Vec<_> = with_products
+            .candidates
+            .into_iter()
+            .filter(|c| [0.5, 2.0].contains(&c.per_node))
+            .collect();
+        assert_eq!(at_ladder, ladder.candidates);
+    }
 }
 
 #[test]
@@ -303,7 +355,8 @@ fn separable_dissolutions_alone_recommend_nothing() {
     // every edge dissolves: the dissolutions are summarized, not tested
     assert!((report.flows[1].mean - 120.0).abs() < 1e-9, "{report:?}");
     assert!(report.flows.iter().all(|f| !f.tested), "{:?}", report.flows);
-    assert_eq!(report.candidates.len(), calibration.ladder.len());
+    // the ladder's numbers, and 8
+    assert_eq!(report.candidates.len(), calibration.ladder.len() + 1);
     assert!(report.candidates.iter().all(|c| !c.passes), "{report:?}");
     assert_eq!(report.threshold, None);
     assert_eq!(report.per_node, None);
@@ -437,7 +490,10 @@ fn each_candidate_is_the_start_of_the_reference_step() {
         close(&flows, &mean(reference[0], reference[1])),
         "{flows:?} {reference:?}"
     );
-    for (candidate, &c) in report.candidates.iter().zip(&calibration.ladder) {
+    // 1 per node, 0.5 times the safety factor, is read as the candidates are
+    let read: Vec<f64> = report.candidates.iter().map(|c| c.per_node).collect();
+    assert_eq!(read, [0.5, 1.0, 2.0]);
+    for (candidate, c) in report.candidates.iter().zip(read) {
         let mut rng = first.clone();
         let one = step_flows(c, &mut rng);
         let mut rng = first.clone();

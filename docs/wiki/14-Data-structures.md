@@ -493,11 +493,11 @@ classDiagram
     }
     Calibration ..> CalibrationReport : calibrate
     CalibrationReport *-- Flow : one per flow
-    CalibrationReport *-- Candidate : one per candidate
+    CalibrationReport *-- Candidate : one per number read
 ```
 
 Each replicate steps a clone of the model's `DynamicNetwork`, so the compiled model does not change. The flows
-of the replicates are summed into `Moments` (Welford's running means and variances), one per candidate and one
+of the replicates are summed into `Moments` (Welford's running means and variances), one per number read and one
 for the reference.
 
 ## The generator and `Error` (public)
