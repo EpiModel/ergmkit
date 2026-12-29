@@ -2,8 +2,11 @@
 //! ([`CompiledStergm::calibrate`](crate::CompiledStergm::calibrate)).
 //!
 //! How many proposals a step needs is a property of the model (its density,
-//! its degree terms, how fast its edges turn over), and per node it is about
-//! the same at every size. The calibration measures it once, from the model's
+//! its degree terms, how fast its edges turn over). Per node, what a flow needs
+//! is about the same across sizes with similar dynamics per node, but a larger
+//! network can test more flows, which may raise the threshold.
+//!
+//! The calibration measures that number of proposals from the model's
 //! current network: many independent steps with a reference number of
 //! proposals per node, large enough for the step to have converged, each read
 //! on the way after each number of a ladder of candidates, and after each

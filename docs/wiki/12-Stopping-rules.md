@@ -23,7 +23,7 @@ tergm's chain, forms this many partnerships, relative to a chain of 16 proposals
 | 2 | +0.1% | +0.1% |
 
 Two things to take from it:
-- **the shortfall depends on proposals per node, not on the size:** the same at 10k and 100k;
+- **here, the shortfall depends on proposals per node, not on the size:** the same at 10k and 100k;
 - **past what the step needs, more proposals change nothing** but the time: they never bias the step.
 
 ## 2. The three rules
@@ -65,8 +65,8 @@ and `MCMC.burnin.add`.
 
 **What it does:** round(c × n) proposals, where n is the number of nodes at the start of the step (at least
 one). There is no test, so where the chain stops never depends on its path. The work grows with the
-population, so the dynamics per node stay the same at every size: one proposal per node keeps the
-[case study](15-Case-study.md)'s networks at their fit at 100k, 500k and 1M nodes.
+population. One proposal per node keeps the [case study](15-Case-study.md)'s networks at their fit at 100k,
+500k and 1M nodes.
 
 **When to use it:** for large populations, and whenever the number of proposals should not depend on the
 size. The question is which c: section 3 measures it.
@@ -95,8 +95,8 @@ is exact. How many fewer depends on the model and is measured: on the main netwo
 ## 3. Measuring c: the calibration
 
 How many proposals a step needs depends on the model: its density, its degree terms, how fast its edges turn
-over. Per node, it is about the same at every size. So it can be measured once per model, from its network at
-equilibrium, and used at every step.
+over. It can be measured once per model, from its network at equilibrium, and used at every step
+([when to calibrate again](#when-to-calibrate-again)).
 
 ### Running it
 
@@ -249,8 +249,9 @@ laptop), and 15 to 18 minutes at 100k with 4,000. These runs read each candidate
 on the way of the reference's steps, as now, the same calibrations take 31% less time, with the same
 thresholds.
 
-- **The decision is stable:** the same threshold in nearly every seed, one candidate off at most, and the same
-  at 10k and 100k.
+- **The decision is stable:** with the earlier, doubling ladder, the same threshold in nearly every seed, and
+  one candidate off (a factor of 2) at most. The typical threshold is also the same at 10k with 4,000
+  replicates and 100k with 400.
 - **Casual turns over faster than main, yet needs fewer proposals:** what costs proposals is the youngest
   age group's fast and constrained partnerships.
 - **More replicates test more flows.** At 100k with 4,000 replicates, 20 of main's 30 flows are tested, and
@@ -292,17 +293,18 @@ smaller size with the same dynamics per node.
 ### When to calibrate again
 
 - **Yes:** for new coefficients (a new fit), a new sampler, or a different model.
-- **No:** for a different size. Per node, c holds: the [case study](15-Case-study.md)'s thresholds are the
-  same at 10k and 100k, and one proposal per node kept its fit at 1M.
+- **Before a larger run,** calibrate at the new size. A larger network can resolve more flows, which may
+  raise the threshold. A smaller network works if it has similar dynamics per node and enough replicates to
+  test the flows you care about (`needed`).
 
 ### Limits
 
 - **One starting network:** the model's equilibrium. A simulation drifts from it (aging, arrivals), and the
   safety factor covers small drifts.
 - **The reference must have converged.** If the largest numbers read fail on both sets, the reference may be
-  too short: raise `reference`, and extend the ladder. Duration-1 networks without persistence show the extreme case:
-  the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep some (see
-  below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
+  too short: raise `reference`, and extend the ladder. Duration-1 networks without persistence show the
+  extreme case: the chain from y₀ must dissolve nearly every edge of y₀, and even 16 proposals per node keep
+  some (see below). For them, a dyad-independent model is better drawn exactly (`Sampler::Exact`).
 
   A calibration **cannot detect** a reference that is too short when a candidate is close to it: both fall
   short alike. To check, run it again with twice the reference. On one extreme model (400 nodes in 10 groups,
@@ -310,6 +312,12 @@ smaller size with the same dynamics per node.
   the formations within the groups are 12.7 per step at 512, 20.8 at 4,096 and 46.1 at 16,384. A ladder up to
   4 per node rightly gave no recommendation.
 - **Rare flows are not tested** unless the replicates resolve them: see `needed`.
+- **Means only.** The decision compares the flows' means, not their variances, and no statistic outside the
+  specs.
+- **Long-run effects.** The margin does not bound the long-run error: errors in formation and in dissolution
+  can add up or cancel. For example, with independent dyads sharing the same rates in a sparse network, 5% less
+  formation alone lowers the mean degree by about 5%, and 5% less dissolution alone raises the mean degree and
+  duration by about 5%.
 
 ## 4. Why not stop on a test inside the step
 
