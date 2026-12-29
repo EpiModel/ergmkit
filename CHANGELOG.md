@@ -16,15 +16,17 @@ The chains are unchanged.
   `CompiledStergm::new`, `set_coefs` and `replace_population`. An overflow used to give a wrong draw without an
   error, or a panic, and thinning refused some cases at `step` with `Error::Unsupported`. The check is
   conservative: it also refuses some extreme inputs whose predictor stays finite (`edges` at -5e307 alone).
-- **`calibrate` no longer recommends a number of proposals that failed.** Each step is now also read at every
-  candidate times the safety factor, when that is below the reference (8 per node with the default settings), at
-  no extra proposal. These readings are in a new field of the report, `products`; `candidates` and their results
-  are unchanged. The threshold is now the smallest candidate that passes along with every larger number read, not
-  just the smallest that passes, so a recommendation can move up, or disappear when a larger number fails. The
-  recommendation is still the threshold times the safety factor, now a number read and seen to pass, or one making
-  the reference's number of proposals. When that product exceeds the reference, the report gives a threshold and
-  no recommendation, where it used to recommend the unmeasured number. `calibrate` now refuses a candidate that
-  makes as many proposals as the reference on the network (`Error::InvalidControl`).
+- **`calibrate` checks the number of proposals it recommends, on a finer default ladder.** The ladder is now every
+  1/8 from 1/8 to 4, instead of doubling. Each step is also read at every candidate times the safety factor, when
+  that is below the reference, at no extra proposal (new field of the report, `products`). The threshold is now
+  the smallest candidate from which every number read, up to that candidate times the safety factor, passes.
+  Failures above the initial recommendation are retested once, on `replicates` more steps and the flows first
+  tested (new field `Candidate::passes_retest`): a pass there counts, and the threshold must exceed every repeated
+  failure. A retest about doubles the time and draws more random numbers. The recommendation is still the
+  threshold times the safety factor, now a number that passed, or one making the reference's number of proposals;
+  above the reference there is none, where 0.1.1 recommended a number it had not measured. `calibrate` now refuses
+  a candidate that makes as many proposals as the reference on the network (`Error::InvalidControl`). A
+  recommendation can be higher or lower than 0.1.1's.
 - **Faster loading of edges,** when a model is compiled and at every `replace_population`: each edge is looked up
   once in the edge index instead of twice, and the index's slots take 12 bytes instead of 16. At 100,000 nodes,
   `replace_population` takes about 30% less time.
