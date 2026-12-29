@@ -13,8 +13,8 @@ The chains are unchanged.
   `replace_population`. It used to give the opposite of what it asks, without an error (`isolates = -Inf` gave the
   empty network). Use a large negative finite coefficient instead.
 - **Coefficients or values whose linear predictor could overflow are refused** (`Error::PredictorOverflow`), by
-  `CompiledStergm::new`, `set_coefs` and `replace_population`. Magnitudes near 1e308 used to give a wrong draw
-  without an error, or a panic. Thinning refused some of them at `step`, with `Error::Unsupported`.
+  `CompiledStergm::new`, `set_coefs` and `replace_population`. They used to give a wrong draw without an error,
+  or a panic. Thinning refused some of them at `step`, with `Error::Unsupported`.
 - **`calibrate` recommends only a number of proposals that passed.** The threshold is now the smallest candidate
   from which every larger one passes, not the smallest that passes, and the recommendation is the smallest number
   measured (a candidate or the reference) at least the threshold times the safety factor. A recommendation can
