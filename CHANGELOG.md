@@ -4,6 +4,40 @@ ergmkit follows semantic versioning. Before 1.0, a minor version (0.1 → 0.2) m
 spec, and a patch version does not. A change to the chains, which re-records the digests (`src/tests/golden.rs`
 and `tests/compiled.rs`), is listed here.
 
+## Unreleased
+
+The chains are unchanged.
+
+- **A -Inf coefficient is refused where an added edge can lower the statistic** (`Error::StructuralZero`): on
+  `isolates`, and on `nodecov` when two nodes' values sum to less than 0, by `CompiledStergm::new` and
+  `replace_population`. It used to give the opposite of what it asks, without an error (`isolates = -Inf` gave the
+  empty network). Use a large negative finite coefficient instead.
+- **Coefficients or values whose linear predictor could overflow are refused** (`Error::PredictorOverflow`), by
+  `CompiledStergm::new`, `set_coefs` and `replace_population`. An overflow used to give a wrong draw without an
+  error, or a panic, and thinning refused some cases at `step` with `Error::Unsupported`. The check is
+  conservative: it also refuses some extreme inputs whose predictor stays finite (`edges` at -5e307 alone).
+- **`calibrate` checks the number of proposals it recommends, on a finer default ladder.** The ladder is now every
+  1/8 from 1/8 to 4, instead of doubling. Each step is also read at every candidate times the safety factor, when
+  that is below the reference, at no extra proposal (new field of the report, `products`). The threshold is now
+  the smallest candidate from which every number read, up to that candidate times the safety factor, passes.
+  Failures above the initial recommendation are retested once, on `replicates` more steps and the flows first
+  tested (new field `Candidate::passes_retest`): a pass there counts, and the threshold must exceed every repeated
+  failure. A retest about doubles the time and draws more random numbers. The recommendation is still the
+  threshold times the safety factor, now a number that passed, or one making the reference's number of proposals;
+  above the reference there is none, where 0.1.1 recommended a number it had not measured. `calibrate` now refuses
+  a candidate that makes as many proposals as the reference on the network (`Error::InvalidControl`). A
+  recommendation can be higher or lower than 0.1.1's.
+- **Faster loading of edges,** when a model is compiled and at every `replace_population`: each edge is looked up
+  once in the edge index instead of twice, and the index's slots take 12 bytes instead of 16. At 100,000 nodes,
+  `replace_population` takes about 30% less time.
+- **Faster separable steps:** drawing which edges persist no longer looks each edge up among those just formed,
+  and computes a probability again only when the linear predictor changes. A step with an exact formation draw
+  takes about a fifth less time at 100,000 nodes.
+- **Documentation:** before a larger run, calibrate at its size, or at a smaller one with similar dynamics per
+  node and enough replicates; a calibration compares mean flows only, and its margin does not bound the long-run
+  error; `blocks` give their dyads probability 0, where ergm's `blocks()` holds them at their current state; the
+  README's ergm formula now has the example spec's 21 statistics.
+
 ## 0.1.1 (2026-12-28)
 
 - **Faster draws by types when only the edges coefficient changes,** as when it follows the population's size at

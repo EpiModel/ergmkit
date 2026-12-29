@@ -39,7 +39,7 @@ use crate::compile::term::NetworkView;
 use crate::math::logistic;
 use crate::network::{Degrees, Network};
 use crate::{Attributes, Dyad, Error, EtaParts, Model, StergmModel};
-use dyadindep::{DrawCache, draw_dyadindep_cached};
+use dyadindep::{DrawCache, draw_dyadindep};
 use rand::{Rng, RngExt};
 use scorer::PartsScorer;
 
@@ -128,8 +128,7 @@ impl DynamicNetwork {
     ) -> Result<u64, Error> {
         let n = match draw {
             Draw::Types => {
-                draw_dyadindep_cached(&mut self.y, model, parts.coefs(), attributes, rng, cache)?
-                    .into()
+                draw_dyadindep(&mut self.y, model, parts.coefs(), attributes, rng, cache)?.into()
             }
             Draw::Thinning => thinning::draw_thinned(&mut self.y, model, parts, attributes, rng)?,
         };
@@ -154,7 +153,7 @@ impl DynamicNetwork {
     /// [`step_chain`](Self::step_chain), calling `observe(k, self)` after the
     /// k-th proposal (from 1), before the end of the step: the calibration
     /// reads the step's state after each candidate's number of proposals.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)] // a step's inputs, plus the observer
     pub(crate) fn step_chain_observed(
         &mut self,
         model: &StergmModel,

@@ -150,7 +150,7 @@ The returned count is the formation chain's (0 for an exact formation draw).
 
 - `DynamicNetwork::draw_exact(model, parts, attributes, draw, cache, rng)` in *src/engine/mod.rs*, on the
   formation model
-  - `Draw::Types` → `draw_dyadindep_cached` in *src/engine/dyadindep.rs*:
+  - `Draw::Types` → `draw_dyadindep` in *src/engine/dyadindep.rs*:
     - `Types::of`: nodes grouped by their tuple of every attribute the model reads (their code, in mixed radix
       over the attributes' levels: `code_space`), types in order of first appearance;
     - `DrawCache::prepare`: the hazards of pairs of attribute codes are kept while the coefficients stay the
