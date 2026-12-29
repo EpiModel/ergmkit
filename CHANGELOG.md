@@ -13,14 +13,16 @@ The chains are unchanged.
   `replace_population`. It used to give the opposite of what it asks, without an error (`isolates = -Inf` gave the
   empty network). Use a large negative finite coefficient instead.
 - **Coefficients or values whose linear predictor could overflow are refused** (`Error::PredictorOverflow`), by
-  `CompiledStergm::new`, `set_coefs` and `replace_population`. They used to give a wrong draw without an error,
-  or a panic. Thinning refused some of them at `step`, with `Error::Unsupported`.
-- **`calibrate` recommends only a number of proposals that passed.** The threshold is now the smallest candidate
-  from which every larger one passes, not the smallest that passes, and the recommendation is the smallest number
-  measured (a candidate or the reference) at least the threshold times the safety factor. A recommendation can
-  move up, or disappear when the largest candidate fails; with the default settings, a threshold of 4 now
-  recommends 16 instead of 8. `calibrate` also refuses a candidate whose product with the safety factor exceeds
-  the reference, and one that makes as many proposals as the reference on the network.
+  `CompiledStergm::new`, `set_coefs` and `replace_population`. An overflow used to give a wrong draw without an
+  error, or a panic, and thinning refused some cases at `step` with `Error::Unsupported`. The check is
+  conservative: it also refuses some extreme inputs whose predictor stays finite (`edges` at -5e307 alone).
+- **`calibrate` no longer recommends a number of proposals that failed.** The threshold is now the smallest
+  candidate that passes along with every larger one, not just the smallest that passes, and the recommendation is
+  the smallest number measured (a candidate or the reference) at least the threshold times the safety factor. A
+  recommendation can move up, or disappear when the largest candidate fails; with the default settings, a
+  threshold of 4 now recommends 16 instead of 8. `Calibration::validate` and `calibrate` now refuse a ladder in
+  which any candidate times the safety factor exceeds the reference. `calibrate` also refuses one in which a
+  candidate makes as many proposals as the reference on the network. Both give `Error::InvalidControl`.
 - **Faster loading of edges,** when a model is compiled and at every `replace_population`: each edge is looked up
   once in the edge index instead of twice, and the index's slots take 12 bytes instead of 16. At 100,000 nodes,
   `replace_population` takes about 30% less time.

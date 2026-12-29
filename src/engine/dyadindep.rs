@@ -10,9 +10,9 @@
 //!
 //! The dyads of all pairs of types, one after the other, form a Bernoulli
 //! sequence: a dyad is an edge when an Exp(1) variable falls in its slot, as
-//! wide as its pair's hazard. An exponential either ends in a pair of types (an
-//! edge, then a fresh exponential) or carries over to the next pair minus that
-//! pair's total hazard (memoryless).
+//! wide as its pair's hazard. An exponential either falls in the current pair
+//! (an edge, then a fresh exponential) or carries over to the next pair, minus
+//! the total hazard of the current pair's remaining dyads (memoryless).
 //!
 //! [`DrawCache`] keeps the hazards of pairs of node codes across draws: a
 //! step's `DynamicNetwork::draw_exact` passes the compiled model's cache to
